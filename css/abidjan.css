@@ -361,3 +361,20 @@ body:not(.home) .cring{display:none}
 body.dense .cring b{display:none}
 body.dense .cring.on b,body.dense .cring:hover b{display:block}
 body.dense .cring svg{width:30px;height:30px}
+
+/* ---------- replier / déplier les panneaux de l'accueil ---------- */
+.fold{display:inline-flex;align-items:center;gap:6px;margin-left:auto;background:none;border:1px solid var(--rule-strong);border-radius:2px;padding:4px 10px;
+  color:var(--muted);font-family:var(--label);font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-size:.76rem}
+.fold:hover{color:var(--ink);border-color:var(--accent)}
+.fold .ic{width:15px;height:15px;transition:transform .25s}
+.folded .fold .ic,.fold[aria-expanded="false"] .ic{transform:rotate(180deg)}
+/* panneau des jeux replié : il ne reste que la barre « Ville » */
+.hq-play.folded{gap:0;padding-block:10px}
+.hq-play.folded .hq-title,.hq-play.folded .modes{display:none}
+.hq-play.folded .cities{margin:0}
+/* colonne de gauche repliée : seuls les titres des cartouches restent */
+.fold-left{align-self:flex-start;margin-left:0;background:var(--surface);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.hq-left.folded .hq-card>:not(.hq-kick){display:none}
+.hq-left.folded .hq-kick{margin-bottom:0}
+.hq-left.folded .fold-left .ic{transform:rotate(180deg)}
+.hq-left.folded .log-card{min-height:0}

@@ -112,7 +112,8 @@
     <div class="hq-stat"><small><i data-ic="sunrise"></i>Soleil</small><b id="liveSun">…</b></div>
   </div>
 
-  <aside class="hq-left">
+  <aside class="hq-left" id="hqLeft">
+    <button class="fold fold-left" id="leftFold" aria-expanded="true" title="Replier les panneaux"><i data-ic="chevron"></i><span>Replier</span></button>
     <div class="hq-card sel" id="selCard">
       <div class="hq-kick"><span>Commune observée</span><em id="selStatus">Relevé en cours</em></div>
       <div class="sel-main">
@@ -140,6 +141,7 @@
       <span>Ville</span>
       <button data-city="abidjan" aria-pressed="true">Abidjan</button>
       <button data-city="daloa" aria-pressed="false">Daloa</button>
+      <button class="fold" id="playFold" aria-expanded="true" title="Replier le panneau des jeux"><i data-ic="chevron"></i><span>Replier</span></button>
     </div>
     <div class="hq-title">
       <p class="kicker">Atlas d'exploration · Lagune Ébrié</p>

@@ -180,6 +180,20 @@ $('cities').onclick = e => {
 };
 cityTexts();
 
+/* ---------- replier / déplier les panneaux de l'accueil (le choix est gardé) ---------- */
+function setFold(btn, box, folded, key) {
+  box.classList.toggle('folded', folded);
+  btn.setAttribute('aria-expanded', !folded);
+  btn.querySelector('span').textContent = folded ? 'Déplier' : 'Replier';
+  btn.title = folded ? 'Déplier le panneau' : 'Replier le panneau';
+  store.set(key, folded ? '1' : '');
+}
+[['playFold', '.hq-play', 'aq-fold-play'], ['leftFold', '#hqLeft', 'aq-fold-left']].forEach(([id, sel, key]) => {
+  const btn = $(id), box = document.querySelector(sel);
+  setFold(btn, box, store.get(key) === '1', key);
+  btn.onclick = () => { SFX.click(); setFold(btn, box, !box.classList.contains('folded'), key); };
+});
+
 /* ---------- démarrage ---------- */
 $('logFilters').onclick = e => {
   const b = e.target.closest('button[data-f]'); if (!b) return;
