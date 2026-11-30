@@ -19,7 +19,6 @@ css/abidjan.css          style « SIG néon »
 js/abidjan.js            logique du jeu et style de la carte
 js/abidjan-communes.js   contours des 10 communes
 data/communes-abidjan.geojson   les mêmes contours au format GeoJSON
-fil-rouge.html           l'ancien jeu « Fil Rouge » (journée SHS du Centre Léon Bérard), toujours jouable
 ```
 
 ## Données et outils
