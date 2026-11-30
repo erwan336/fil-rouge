@@ -505,6 +505,7 @@ function showMenu() {
   ['find', 'sky', 'mission'].forEach(m => { const b = +store.get('aq-best-' + m) || 0; $('best-' + m).textContent = b ? `Record : ${b} pt` : 'Pas encore de record'; });
   vis(['com-label', ...COM_LAYERS], true);
   hud(); overview(2000); G.spin = true;
+  if (typeof homeOn === 'function') homeOn();           // page d'accueil « centre de contrôle » (js/abidjan-live.js)
 }
 function spin(t = 0) {
   if (G.spin && !map.isMoving() && !document.hidden) map.setBearing(map.getBearing() + .04);
@@ -522,6 +523,7 @@ function spin(t = 0) {
 /* ---------- Lancer un mode ---------- */
 function start(mode) {
   SFX.click(); $('menu').hidden = true; $('end').hidden = true; G.spin = false;
+  if (typeof homeOff === 'function') homeOff();
   Object.assign(G, { mode, k: 0, score: 0, streak: 0, res: [], locked: true });
   clearStates(); clearMission(); stopFlight(true); $('card').hidden = true;
   if (mode === 'explore') {

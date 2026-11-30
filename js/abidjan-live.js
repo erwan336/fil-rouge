@@ -1,0 +1,170 @@
+/* =====================================================================
+   ABIDJAN QUEST · page d'accueil « centre de contrôle »
+   - fond satellite sombre, communes entourées d'anneaux animés
+   - données EN DIRECT (gratuites, sans clé) :
+       météo et soleil  → Open-Meteo (api.open-meteo.com)
+       qualité de l'air → Open-Meteo Air Quality
+       état de la mer   → Open-Meteo Marine (au large de Port-Bouët)
+       trafic réel      → TomTom, seulement si une clé est mise dans js/config.js
+   ===================================================================== */
+
+const ABJ = { lat: 5.32, lon: -4.02 };
+/* bâtiments typés par commune (calculés depuis data/batiments-abidjan.geojson, même ordre que BTYPES) */
+const BT_COUNT = { 'Abobo': [239, 20, 52, 51, 6, 18, 6, 997], 'Adjamé': [377, 27, 3, 99, 8, 10, 8, 26], 'Attécoubé': [83, 0, 1, 0, 0, 1, 0, 3],
+  'Cocody': [3212, 120, 1, 96, 21, 20, 3, 507], 'Koumassi': [715, 9, 9, 10, 2, 10, 0, 103], 'Marcory': [448, 80, 28, 3, 13, 9, 0, 11],
+  'Plateau': [57, 54, 2, 3, 1, 2, 8, 7], 'Port-Bouët': [574, 34, 114, 2, 0, 2, 0, 11], 'Treichville': [189, 27, 63, 2, 4, 4, 0, 0],
+  'Yopougon': [1859, 19, 16, 69, 2, 19, 0, 259] };
+
+/* ---------- petits outils ---------- */
+const hhmm = d => d.toLocaleTimeString('fr-FR', { timeZone: 'Africa/Abidjan', hour: '2-digit', minute: '2-digit' });
+const nf = (n, d = 0) => Number(n).toLocaleString('fr-FR', { maximumFractionDigits: d });
+const WMO = c => c === 0 ? ['☀️', 'Ciel dégagé'] : c <= 2 ? ['🌤️', 'Peu nuageux'] : c === 3 ? ['☁️', 'Couvert'] : c <= 48 ? ['🌫️', 'Brume'] :
+  c <= 57 ? ['🌦️', 'Bruine'] : c <= 67 ? ['🌧️', 'Pluie'] : c <= 77 ? ['🌨️', 'Neige'] : c <= 82 ? ['🌧️', 'Averses'] : ['⛈️', 'Orage'];
+const AIR = v => v <= 15 ? ['Bon', 'ok'] : v <= 35 ? ['Moyen', 'mid'] : v <= 55 ? ['Médiocre', 'warn'] : ['Mauvais', 'bad'];
+const CARD = deg => ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+async function getJSON(url) { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); }
+
+/* ---------- journal des événements ---------- */
+const LOG = [];
+let logFilter = 'all';
+function addLog(kind, text) {
+  LOG.unshift({ t: new Date(), kind, text }); LOG.length = Math.min(LOG.length, 40);
+  renderLog();
+}
+function renderLog() {
+  const L = { alerte: 'ALERTE', info: 'INFO', trafic: 'TRAFIC', zone: 'ZONE', jeu: 'JEU' };
+  $('logList').innerHTML = LOG.filter(e => logFilter === 'all' || (logFilter === 'alerte' ? e.kind === 'alerte' : e.kind !== 'alerte'))
+    .slice(0, 12).map(e => `<li class="${e.kind}"><b>${L[e.kind]}</b><time>${hhmm(e.t)}</time><span>${e.text}</span></li>`).join('')
+    || '<li class="info"><span>Rien à signaler.</span></li>';
+}
+
+/* ---------- capteurs en direct ---------- */
+const LIVE = { wx: null, air: null, sea: null, at: null };
+function renderSensors() {
+  const wx = LIVE.wx, air = LIVE.air, sea = LIVE.sea;
+  const rows = [
+    ['🌡️', 'Météo · Plateau', wx ? `${nf(wx.temperature_2m, 1)} °C · ${WMO(wx.weather_code)[1]}` : 'en attente…', wx ? 'ok' : 'wait'],
+    ['💨', 'Vent', wx ? `${nf(wx.wind_speed_10m)} km/h · ${CARD(wx.wind_direction_10m)}` : '…', wx ? (wx.wind_speed_10m >= 30 ? 'warn' : 'ok') : 'wait'],
+    ['🫁', 'Air · PM2,5', air ? `${nf(air.pm2_5, 1)} µg/m³ · ${AIR(air.pm2_5)[0]}` : '…', air ? AIR(air.pm2_5)[1] : 'wait'],
+    ['🌊', 'Mer · Port-Bouët', sea ? `vagues ${nf(sea.wave_height, 1)} m · eau ${nf(sea.sea_surface_temperature, 1)} °C` : '…', sea ? (sea.wave_height >= 2 ? 'warn' : 'ok') : 'wait'],
+    ['🚦', 'Trafic', CONFIG.tomtomKey ? 'réel · TomTom' : `simulation · ${typeof cars !== 'undefined' ? cars.length : 0} véhicules`, CONFIG.tomtomKey ? 'ok' : 'mid'],
+    ['🏢', 'Bâtiments typés', '14 670 · OpenStreetMap', 'ok']
+  ];
+  $('sensors').innerHTML = rows.map(([i, k, v, st]) => `<li class="${st}"><i>${i}</i><span>${k}</span><b>${v}</b><em></em></li>`).join('');
+  $('liveAge').textContent = LIVE.at ? `mis à jour ${hhmm(LIVE.at)}` : 'connexion…';
+}
+function renderTop() {
+  const wx = LIVE.wx, air = LIVE.air, sea = LIVE.sea;
+  if (wx) {
+    const [ic, txt] = WMO(wx.weather_code);
+    $('liveWx').textContent = `${ic} ${nf(wx.temperature_2m, 1)} °C`; $('liveWx').title = txt;
+    $('liveWind').textContent = `${nf(wx.wind_speed_10m)} km/h ${CARD(wx.wind_direction_10m)}`;
+    $('liveHum').textContent = `${nf(wx.relative_humidity_2m)} %`;
+  }
+  if (air) { const [t, c] = AIR(air.pm2_5); $('liveAir').innerHTML = `<span class="q ${c}">${t}</span> ${nf(air.pm2_5, 1)}`; }
+  if (sea) $('liveSea').textContent = `${nf(sea.wave_height, 1)} m · ${nf(sea.sea_surface_temperature, 1)} °C`;
+  if (LIVE.sun) $('liveSun').textContent = `↑ ${LIVE.sun[0]} · ↓ ${LIVE.sun[1]}`;
+}
+async function loadWeather(first) {
+  try {
+    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${ABJ.lat}&longitude=${ABJ.lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,precipitation&daily=sunrise,sunset&timezone=Africa%2FAbidjan&forecast_days=1`);
+    const prev = LIVE.wx; LIVE.wx = j.current; LIVE.at = new Date();
+    LIVE.sun = [j.daily.sunrise[0].slice(11, 16), j.daily.sunset[0].slice(11, 16)];
+    const w = LIVE.wx;
+    if (first || !prev || Math.abs(prev.temperature_2m - w.temperature_2m) >= .5) addLog('info', `Météo : ${nf(w.temperature_2m, 1)} °C, ${WMO(w.weather_code)[1].toLowerCase()}, humidité ${nf(w.relative_humidity_2m)} %.`);
+    if (w.wind_speed_10m >= 30) addLog('alerte', `Vent fort : ${nf(w.wind_speed_10m)} km/h venant du ${CARD(w.wind_direction_10m)}.`);
+    if (w.precipitation > 0) addLog('alerte', `Pluie en cours (${nf(w.precipitation, 1)} mm) : routes glissantes, prudence.`);
+    if (w.temperature_2m >= 33) addLog('alerte', `Forte chaleur : ${nf(w.temperature_2m, 1)} °C. Pensez à boire de l'eau.`);
+  } catch (e) { if (first) addLog('alerte', 'Météo indisponible (pas de connexion ?).'); }
+  renderTop(); renderSensors();
+}
+async function loadAirSea(first) {
+  try {
+    const a = await getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${ABJ.lat}&longitude=${ABJ.lon}&current=pm2_5,pm10`);
+    LIVE.air = a.current; const [t] = AIR(a.current.pm2_5);
+    addLog(a.current.pm2_5 > 35 ? 'alerte' : 'info', `Qualité de l'air ${t.toLowerCase()} : PM2,5 = ${nf(a.current.pm2_5, 1)} µg/m³.`);
+  } catch (e) { if (first) addLog('alerte', 'Qualité de l\'air indisponible.'); }
+  try {
+    const m = await getJSON('https://marine-api.open-meteo.com/v1/marine?latitude=5.2&longitude=-4.0&current=wave_height,sea_surface_temperature');
+    LIVE.sea = m.current;
+    addLog(m.current.wave_height >= 2 ? 'alerte' : 'info', `Mer à Port-Bouët : vagues de ${nf(m.current.wave_height, 1)} m, eau à ${nf(m.current.sea_surface_temperature, 1)} °C.`);
+  } catch (e) { /* mer indisponible : on ignore */ }
+  renderTop(); renderSensors();
+}
+
+/* ---------- trafic réel TomTom (si une clé est fournie) ---------- */
+function addTomTom() {
+  if (!CONFIG.tomtomKey || map.getSource('tt-flow')) return;
+  map.addSource('tt-flow', { type: 'raster', tileSize: 256, attribution: 'Trafic © TomTom',
+    tiles: [`https://api.tomtom.com/traffic/map/4/tile/flow/relative0-dark/{z}/{x}/{y}.png?key=${encodeURIComponent(CONFIG.tomtomKey)}&tileSize=256`] });
+  map.addLayer({ id: 'tt-flow', type: 'raster', source: 'tt-flow', minzoom: 10, paint: { 'raster-opacity': .85 } }, 'rail');
+  addLog('trafic', 'Trafic réel TomTom activé.');
+}
+
+/* ---------- commune sélectionnée (change toute seule, ou au clic) ---------- */
+let selIdx = 0, selTimer = null, rings = [];
+function selectCommune(c, fromUser) {
+  selIdx = COMS.indexOf(c);
+  const n = BT_COUNT[c.name] || [], total = n.reduce((a, b) => a + b, 0) || 1;
+  $('selNum').textContent = String(selIdx + 1).padStart(2, '0');
+  $('selName').textContent = c.name;
+  $('selTag').textContent = FACTS[c.name].text;
+  $('selStats').innerHTML = `<dt>Superficie</dt><dd>${nf(c.area, 1)} km²</dd><dt>Taille</dt><dd>${c.rank === 1 ? 'la plus grande' : c.rank === COMS.length ? 'la plus petite' : c.rank + 'e / 10'}</dd>
+    <dt>Bâtiments typés</dt><dd>${nf(total)}</dd><dt>Position</dt><dd>${Math.abs(c.label[1]).toFixed(3)}° N · ${Math.abs(c.label[0]).toFixed(3)}° O</dd>`;
+  $('selBars').innerHTML = BTYPES.map((b, i) => n[i] ? `<i style="flex:${n[i]};background:${b.color}" title="${b.label} : ${n[i]}"></i>` : '').join('');
+  rings.forEach(r => r.getElement().classList.toggle('on', r._com === c));
+  replay($('selCard'));
+  if (fromUser) { addLog('zone', `Zone surveillée : ${c.name}.`); SFX.click(); }
+}
+function cycle() { clearInterval(selTimer); selTimer = setInterval(() => { if (G.mode == null && !document.hidden) selectCommune(COMS[(selIdx + 1) % COMS.length]); }, 7000); }
+
+/* ---------- anneaux animés sur chaque commune ---------- */
+function addRings() {
+  if (rings.length) return;
+  rings = COMS.map(c => {
+    const el = document.createElement('button'); el.className = 'cring'; el.setAttribute('aria-label', 'Sélectionner ' + c.name);
+    el.innerHTML = `<svg viewBox="0 0 80 80" aria-hidden="true"><circle class="r1" cx="40" cy="40" r="34"/><circle class="r2" cx="40" cy="40" r="25"/><circle class="r3" cx="40" cy="40" r="5"/></svg>
+      <b>${c.name.toUpperCase()}</b><small>${nf(c.area, 1)} km²</small>`;
+    el.onclick = e => { e.stopPropagation(); selectCommune(c, true); cycle(); };
+    const m = new maplibregl.Marker({ element: el }).setLngLat(c.label).addTo(map); m._com = c; return m;
+  });
+}
+function removeRings() { rings.forEach(r => r.remove()); rings = []; }
+
+/* ---------- entrer / sortir de l'accueil ---------- */
+function homeOn() {
+  document.body.classList.add('home');
+  addRings(); selectCommune(COMS[selIdx]); cycle();
+  map.fitBounds(ALL_BBOX, { padding: innerWidth > 900 ? { top: 150, bottom: 140, left: 380, right: 90 } : { top: 120, bottom: 150, left: 10, right: 10 },
+    pitch: 50, bearing: -12, duration: 2200 });
+  if (mapReady) {
+    vis(['com-label'], false);
+    vis(['sat'], true); vis(PLAN_FILLS, false);
+    map.setPaintProperty('sat', 'raster-brightness-max', theme === 'light' ? .9 : .5);
+    map.setPaintProperty('bld', 'fill-extrusion-opacity', .5);
+  }
+}
+function homeOff() {
+  document.body.classList.remove('home');
+  removeRings(); clearInterval(selTimer);
+  if (mapReady) { map.setPaintProperty('sat', 'raster-brightness-max', 1); applyBasemap(basemap, true); }
+}
+
+/* ---------- boussole et horloge ---------- */
+map.on('rotate', () => { $('compass').style.transform = `rotate(${-map.getBearing()}deg)`; });
+setInterval(() => { $('liveClock').textContent = new Date().toLocaleTimeString('fr-FR', { timeZone: 'Africa/Abidjan' }); }, 1000);
+
+/* ---------- démarrage ---------- */
+$('logFilters').onclick = e => {
+  const b = e.target.closest('button[data-f]'); if (!b) return;
+  logFilter = b.dataset.f; document.querySelectorAll('#logFilters button').forEach(x => x.classList.toggle('on', x === b)); renderLog();
+};
+addLog('info', 'Centre de contrôle en ligne. Données en direct : Open-Meteo.');
+renderSensors();
+map.on('load', () => {
+  addTomTom();
+  loadWeather(true); loadAirSea(true);
+  setInterval(() => loadWeather(false), 10 * 60 * 1000);       // météo : toutes les 10 minutes
+  setInterval(() => loadAirSea(false), 30 * 60 * 1000);        // air et mer : toutes les 30 minutes
+  setInterval(() => { if (typeof cars !== 'undefined' && cars.length && G.mode == null) { addLog('trafic', `${cars.length} véhicules ${CONFIG.tomtomKey ? 'affichés' : 'simulés'} sur les grands axes.`); renderSensors(); } }, 45000);
+});

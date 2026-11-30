@@ -84,28 +84,65 @@
   <span class="ruler-out" id="rulerOut" hidden></span>
 </div>
 
-<!-- ========== Menu ========== -->
-<section class="overlay" id="menu">
-  <div class="menu-box">
-    <p class="kicker">Jeu de carte 3D · 10 communes · tout public</p>
-    <h1>Abidjan<span>Quest</span></h1>
-    <p class="lead">Survole Babi en 3D. Retrouve ses communes, pars en mission à la recherche de lieux célèbres et mesure la ville comme un vrai géographe.</p>
+<!-- ========== Accueil : centre de contrôle (données en direct + jeux) ========== -->
+<section class="hq" id="menu">
+  <!-- bandeau des données en direct -->
+  <div class="hq-top" id="hqTop">
+    <span class="live"><i></i>EN DIRECT</span>
+    <div class="hq-stat"><small>Heure d'Abidjan</small><b id="liveClock">--:--:--</b></div>
+    <div class="hq-stat"><small>Météo</small><b id="liveWx">…</b></div>
+    <div class="hq-stat"><small>Vent</small><b id="liveWind">…</b></div>
+    <div class="hq-stat"><small>Humidité</small><b id="liveHum">…</b></div>
+    <div class="hq-stat"><small>Air (PM2,5)</small><b id="liveAir">…</b></div>
+    <div class="hq-stat"><small>Océan · Port-Bouët</small><b id="liveSea">…</b></div>
+    <div class="hq-stat"><small>Soleil</small><b id="liveSun">…</b></div>
+  </div>
+
+  <!-- colonne de gauche -->
+  <aside class="hq-left">
+    <div class="hq-card sel" id="selCard">
+      <div class="hq-kick"><span>◎ Commune sélectionnée</span><em id="selStatus">EN SURVEILLANCE</em></div>
+      <div class="sel-main">
+        <div class="sel-ring" aria-hidden="true"><i></i><b id="selNum">01</b></div>
+        <div><h2 id="selName">—</h2><p id="selTag"></p></div>
+      </div>
+      <dl class="sel-stats" id="selStats"></dl>
+      <div class="sel-bars" id="selBars" aria-label="Bâtiments par type"></div>
+    </div>
+
+    <div class="hq-card">
+      <div class="hq-kick"><span>📡 Capteurs en direct</span><em id="liveAge">mise à jour…</em></div>
+      <ul class="sensors" id="sensors"></ul>
+    </div>
+
+    <div class="hq-card log-card">
+      <div class="hq-kick"><span>⚠ Journal</span>
+        <span class="log-filters" id="logFilters"><button data-f="all" class="on">Tout</button><button data-f="alerte">Alertes</button><button data-f="info">Infos</button></span></div>
+      <ol class="log" id="logList"></ol>
+    </div>
+  </aside>
+
+  <!-- jeux -->
+  <div class="hq-play">
+    <div class="hq-title"><p class="kicker">Jeu de carte 3D · 10 communes · tout public</p><h1>Abidjan<span>Quest</span></h1></div>
     <div class="modes">
       <button class="mode" data-mode="find">
         <i>🎯</i><b>Trouve la commune</b><span>Un nom s'affiche : touche-la sur la carte. Vite, les points baissent !</span><em id="best-find"></em>
       </button>
       <button class="mode" data-mode="sky">
-        <i>✈️</i><b>Survol en avion</b><span>Décolle de l'aéroport et survole un quartier mystère. Dans quelle commune es-tu ?</span><em id="best-sky"></em>
+        <i>✈️</i><b>Survol en avion</b><span>Décolle de l'aéroport et survole un quartier mystère.</span><em id="best-sky"></em>
       </button>
       <button class="mode" data-mode="mission">
-        <i>🕵️</i><b>Missions</b><span>Trouve un lieu célèbre grâce aux pistes : cathédrale, pont, stade, marché…</span><em id="best-mission"></em>
+        <i>🕵️</i><b>Missions</b><span>Trouve un lieu célèbre grâce aux pistes.</span><em id="best-mission"></em>
       </button>
       <button class="mode" data-mode="explore">
-        <i>🧭</i><b>Explorer</b><span>Balade-toi librement, ouvre les fiches, mesure les distances.</span><em>Sans chrono</em>
+        <i>🧭</i><b>Explorer</b><span>Balade libre, fiches, mesures.</span><em>Sans chrono</em>
       </button>
     </div>
-    <p class="small">Astuce : clic droit (ou deux doigts) pour incliner et tourner la carte.</p>
   </div>
+
+  <!-- boussole -->
+  <div class="compass" id="compass" aria-hidden="true"><i>N</i><span>E</span><span>S</span><span>O</span></div>
 </section>
 
 <!-- ========== Fin de partie ========== -->
@@ -128,6 +165,8 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="js/abidjan-communes.js"></script>
+<script src="js/config.js"></script>
 <script src="js/abidjan.js"></script>
+<script src="js/abidjan-live.js"></script>
 </body>
 </html>
