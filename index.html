@@ -40,12 +40,20 @@
   </div>
   <div class="hud-tools">
     <button class="icon" id="legendBtn" aria-label="Légende des bâtiments" title="Légende des bâtiments" aria-pressed="false"><i data-ic="layers"></i></button>
-    <button class="icon" id="satBtn" aria-label="Fond satellite" title="Fond satellite" aria-pressed="false"><i data-ic="satellite"></i></button>
+    <button class="icon" id="satBtn" aria-label="Fond de carte" title="Fond de carte" aria-haspopup="true" aria-expanded="false"><i data-ic="satellite"></i></button>
     <button class="icon" id="trafficBtn" aria-label="Circulation" title="Circulation" aria-pressed="true"><i data-ic="route"></i></button>
     <button class="icon" id="themeBtn" aria-label="Mode jour ou nuit" title="Mode jour / nuit"><i data-ic="sun"></i></button>
     <button class="icon" id="muteBtn" aria-label="Son" title="Son"><i data-ic="sound"></i></button>
   </div>
 </header>
+
+<!-- ========== Choix du fond de carte ========== -->
+<div class="basemenu" id="baseMenu" role="menu" hidden>
+  <p class="kicker">Fond de carte</p>
+  <button role="menuitemradio" data-base="sat"><i class="sw sw-sat"></i><span><b>Satellite</b><small>Imagerie réelle</small></span></button>
+  <button role="menuitemradio" data-base="clair"><i class="sw sw-clair"></i><span><b>Plan clair</b><small>Fond blanc d'atlas</small></span></button>
+  <button role="menuitemradio" data-base="sombre"><i class="sw sw-sombre"></i><span><b>Plan sombre</b><small>Nuit lagunaire</small></span></button>
+</div>
 
 <!-- ========== Consigne de la manche ========== -->
 <div class="prompt" id="prompt" hidden>
@@ -128,6 +136,11 @@
   </aside>
 
   <div class="hq-play">
+    <div class="cities" id="cities" role="group" aria-label="Choisir la ville">
+      <span>Ville</span>
+      <button data-city="abidjan" aria-pressed="true">Abidjan</button>
+      <button data-city="daloa" aria-pressed="false">Daloa</button>
+    </div>
     <div class="hq-title">
       <p class="kicker">Atlas d'exploration · Lagune Ébrié</p>
       <h1>Abidjan<span>Quest</span></h1>
@@ -173,6 +186,8 @@
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/abidjan-communes.js"></script>
+<script src="js/daloa-quartiers.js"></script>
+<script src="js/daloa.js"></script>
 <script src="js/config.js"></script>
 <script src="js/abidjan.js"></script>
 <script src="js/abidjan-live.js"></script>

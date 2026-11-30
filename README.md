@@ -1,7 +1,7 @@
 # Abidjan Quest
 
-Jeu de carte 3D, simple et tout public, sur les **10 communes d'Abidjan** (Abobo, Adjamé, Attécoubé, Cocody,
-Koumassi, Marcory, Plateau, Port-Bouët, Treichville, Yopougon).
+Jeu de carte 3D, simple et tout public, sur deux villes de Côte d'Ivoire : **Abidjan** (10 communes) et **Daloa** (22 quartiers).
+Le choix de la ville se fait sur l'accueil (adresse avec `#daloa` pour ouvrir directement Daloa).
 
 ## Accueil : centre de contrôle en direct
 
@@ -32,7 +32,15 @@ js/config.js             réglages (clé TomTom optionnelle)
 js/abidjan-communes.js   contours des 10 communes
 data/communes-abidjan.geojson   les mêmes contours au format GeoJSON
 data/batiments-abidjan.geojson  14 670 bâtiments dont le type est connu (OpenStreetMap)
+js/daloa.js              réglages de Daloa (missions, aéroport, textes)
+js/daloa-quartiers.js    zones des 22 quartiers de Daloa
+data/quartiers-daloa.geojson   les mêmes zones au format GeoJSON
+data/batiments-daloa.geojson   659 bâtiments typés de Daloa (OpenStreetMap)
 ```
+
+## Daloa : des zones approximatives
+
+OpenStreetMap ne donne que des **points** pour les quartiers de Daloa, pas leurs contours. Le jeu trace donc des **polygones de Thiessen** : chaque endroit est rattaché au point de quartier le plus proche, dans la commune de Daloa et à moins de 1,6 km d'un quartier. Les limites sont donc approximatives.
 
 ## Données et outils
 

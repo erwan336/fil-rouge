@@ -334,3 +334,30 @@ body:not(.home) .cring{display:none}
 }
 @media (max-width:420px){.hud-tools{gap:0}.icon{width:29px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- menu du fond de carte ---------- */
+.basemenu{position:fixed;top:58px;right:max(10px,env(safe-area-inset-right));width:240px;padding:10px;z-index:9;display:flex;flex-direction:column;gap:4px;
+  background:var(--surface-solid);border:1px solid var(--rule-strong);border-radius:3px;box-shadow:var(--shadow);animation:drop2 .25s}
+.basemenu .kicker{font-size:.78rem;margin:0 0 4px 4px}
+.basemenu button{display:flex;align-items:center;gap:12px;background:none;border:1px solid transparent;border-radius:2px;padding:6px;text-align:left;color:var(--ink)}
+.basemenu button:hover{border-color:var(--rule-strong)}
+.basemenu button[aria-checked="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.basemenu b{display:block;font-family:var(--display);font-weight:500;font-size:.98rem}
+.basemenu small{display:block;color:var(--muted);font-size:.76rem}
+.sw{width:52px;height:36px;flex:none;border:1px solid var(--rule-strong);border-radius:2px}
+.sw-sat{background:radial-gradient(circle at 30% 40%,#6f7a4a 0 18%,transparent 19%),linear-gradient(160deg,#2f4a2c 0 45%,#1d4a5e 46% 62%,#3c5a33 63%)}
+.sw-clair{background:linear-gradient(160deg,#ebe5d6 0 45%,#9fc6d7 46% 62%,#e8e1d1 63%);box-shadow:inset 0 0 0 1px rgba(19,38,47,.1)}
+.sw-sombre{background:linear-gradient(160deg,#10242d 0 45%,#0d3b52 46% 62%,#163a2a 63%)}
+
+/* ---------- choix de la ville ---------- */
+.cities{grid-column:1/-1;display:flex;align-items:center;gap:4px;margin:-4px 0 -6px}
+.cities span{font-family:var(--label);font-weight:600;letter-spacing:.16em;text-transform:uppercase;font-size:.76rem;color:var(--muted);margin-right:6px}
+.cities button{background:none;border:1px solid var(--rule-strong);border-radius:2px;padding:4px 14px;font-family:var(--display);font-weight:500;font-size:.95rem;color:var(--muted)}
+.cities button:hover{color:var(--ink);border-color:var(--accent)}
+.cities button[aria-pressed="true"]{color:#fff8ee;background:var(--accent);border-color:var(--accent)}
+@media (max-width:900px){.cities{grid-column:1/-1;margin:0 0 6px}}
+
+/* ville aux nombreuses zones : sur l'accueil, seul le nom de la zone observée s'affiche près du marqueur */
+body.dense .cring b{display:none}
+body.dense .cring.on b,body.dense .cring:hover b{display:block}
+body.dense .cring svg{width:30px;height:30px}
