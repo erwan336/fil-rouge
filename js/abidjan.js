@@ -1,7 +1,8 @@
 /* =====================================================================
    ABIDJAN QUEST · logique du jeu
-   3 modes : « Trouve la commune », « Vue du ciel », « Explorer »
+   4 modes : « Trouve la commune », « Survol en avion », « Missions », « Explorer »
    Carte : MapLibre GL JS + tuiles vectorielles OpenFreeMap (sans clé)
+   Bâtiments typés : data/batiments-abidjan.geojson (OpenStreetMap)
    ===================================================================== */
 
 const $ = id => document.getElementById(id);
@@ -30,6 +31,60 @@ const FACTS = {
                    hint: "Je suis la plus grande commune, tout à l'ouest." }
 };
 
+/* ---------- Missions : lieux célèbres (coordonnées OpenStreetMap) ----------
+   r = rayon de réussite en km ; pistes = de la plus vague à la plus précise */
+const MISSIONS = [
+  { name: 'Cathédrale Saint-Paul', type: 'Un lieu de culte', at: [-4.02003, 5.33282], r: .4,
+    pistes: ['Je suis dans la commune du Plateau.', 'Je domine la lagune Ébrié, au nord du Plateau.', 'Je suis une grande cathédrale moderne, avec une tour très inclinée.'] },
+  { name: 'Aéroport Félix-Houphouët-Boigny', type: 'Un lieu de transport', at: [-3.92595, 5.26493], r: 1.8,
+    pistes: ['Je suis à Port-Bouët.', "Je suis tout près de l'océan Atlantique.", 'Les avions décollent et atterrissent chez moi.'] },
+  { name: 'Stade Félix-Houphouët-Boigny', type: 'Un lieu de sport', at: [-4.01852, 5.32830], r: .4,
+    pistes: ['Je suis au Plateau, au bord de la lagune.', 'Les Éléphants y ont joué de grands matchs.', 'Je suis un stade qui porte le nom du premier président.'] },
+  { name: 'Hôtel Ivoire', type: 'Un hôtel', at: [-4.00504, 5.32661], r: .5,
+    pistes: ['Je suis à Cocody.', 'Je suis au bord de la lagune, face au Plateau.', 'Je suis un hôtel très célèbre, avec une grande tour.'] },
+  { name: 'Pont Henri-Konan-Bédié', type: 'Un pont', at: [-3.98016, 5.31789], r: .7,
+    pistes: ['Je relie Cocody et Marcory.', "Je traverse la lagune Ébrié, à l'est des autres ponts.", 'Je suis un pont à péage ouvert en 2014.'] },
+  { name: 'Pont Félix-Houphouët-Boigny', type: 'Un pont', at: [-4.01930, 5.31188], r: .45,
+    pistes: ['Je relie le Plateau et Treichville.', 'Je porte le nom du premier président.', "Je suis le plus à l'ouest des deux vieux ponts du Plateau."] },
+  { name: 'Parc national du Banco', type: 'Un espace naturel', at: [-4.05197, 5.39241], r: 2,
+    pistes: ['Je suis entre Yopougon, Attécoubé et Abobo.', 'Je suis une grande forêt.', 'Je suis un parc national en pleine ville.'] },
+  { name: 'Université Félix-Houphouët-Boigny', type: "Un lieu d'études", at: [-3.98713, 5.34274], r: .7,
+    pistes: ['Je suis à Cocody.', "Des milliers d'étudiants viennent chez moi chaque jour.", 'Je suis la grande université qui porte le nom du premier président.'] },
+  { name: 'Musée des Civilisations', type: 'Un lieu de culture', at: [-4.02417, 5.33355], r: .35,
+    pistes: ['Je suis au Plateau.', 'Je suis tout près de la cathédrale Saint-Paul.', "Je garde des masques et des objets d'art de tout le pays."] },
+  { name: 'Palais de la Culture', type: 'Un lieu de culture', at: [-4.01258, 5.31225], r: .4,
+    pistes: ['Je suis à Treichville.', 'Je suis au bord de la lagune, près du pont Charles-de-Gaulle.', 'Concerts, spectacles et expositions ont lieu chez moi.'] },
+  { name: 'Phare de Port-Bouët', type: 'Un repère', at: [-3.95785, 5.25090], r: .4,
+    pistes: ['Je suis à Port-Bouët.', 'Je suis tout près de la plage.', 'La nuit, ma lumière guide les bateaux.'] },
+  { name: 'Canal de Vridi', type: "Un ouvrage sur l'eau", at: [-4.01184, 5.25688], r: .8,
+    pistes: ['Je suis à Port-Bouët.', "Je relie la lagune à l'océan.", 'Les gros bateaux passent par moi pour entrer dans le port.'] },
+  { name: 'PlaYce Marcory', type: 'Un centre commercial', at: [-3.99199, 5.30228], r: .35,
+    pistes: ['Je suis à Marcory, en Zone 4.', 'On vient chez moi faire ses courses et se promener.', 'Je suis un grand centre commercial moderne.'] },
+  { name: 'Rue Princesse', type: 'Un lieu de fête', at: [-4.08534, 5.34699], r: .7,
+    pistes: ['Je suis à Yopougon.', 'La nuit, la musique ne s\'arrête jamais chez moi.', 'Je suis une rue célèbre pour ses maquis.'] },
+  { name: "Zoo d'Abidjan", type: 'Un lieu de loisirs', at: [-4.00553, 5.38019], r: .5,
+    pistes: ['Je suis à Cocody, au nord de la commune.', 'Les familles viennent me voir le week-end.', "Des animaux de toute l'Afrique habitent chez moi."] },
+  { name: "Port autonome d'Abidjan", type: 'Un lieu de travail', at: [-4.02306, 5.30428], r: 1,
+    pistes: ['Je suis à Treichville.', "Je suis au bord de l'eau.", "Les bateaux de marchandises s'arrêtent chez moi."] },
+  { name: 'CHU de Treichville', type: 'Un lieu de santé', at: [-4.00356, 5.29119], r: .45,
+    pistes: ['Je suis à Treichville.', 'Je suis un grand hôpital.', 'On y soigne les malades et on y forme les médecins.'] },
+  { name: 'Assemblée nationale', type: 'Un lieu de pouvoir', at: [-4.02015, 5.32883], r: .35,
+    pistes: ['Je suis au Plateau.', 'Les députés se réunissent chez moi.', 'Je suis juste à côté du stade Félix-Houphouët-Boigny.'] }
+];
+
+/* ---------- Types de bâtiments (même ordre que la propriété « c » du fichier) ---------- */
+const BTYPES = [
+  { key: 'habitat',   label: 'Habitat',                 color: '#ffd166' },
+  { key: 'commerce',  label: 'Commerces et bureaux',    color: '#ff4fa3' },
+  { key: 'industrie', label: 'Industrie et entrepôts',  color: '#9b7bff' },
+  { key: 'education', label: 'Écoles et universités',   color: '#3fa9ff' },
+  { key: 'sante',     label: 'Santé',                   color: '#ff3b3b' },
+  { key: 'culte',     label: 'Églises et mosquées',     color: '#ff8c1a' },
+  { key: 'admin',     label: 'Administration',          color: '#f2f2f2' },
+  { key: 'chantier',  label: 'En construction',         color: '#8a979e' }
+];
+const BT_COLOR = ['match', ['get', 'c'], ...BTYPES.flatMap((b, i) => [i, b.color]), '#888'];
+
 /* ---------- Petite géométrie SIG ---------- */
 const RAD = Math.PI / 180, R_EARTH = 6378137;
 const polysOf = f => f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
@@ -38,6 +93,11 @@ function inRing(p, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.l
 const inFeature = (p, f) => polysOf(f).some(poly => inRing(p, poly[0]) && !poly.slice(1).some(h => inRing(p, h)));
 function bboxOf(f) { let w = 180, s = 90, e = -180, n = -90; polysOf(f).forEach(p => p[0].forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); })); return [w, s, e, n]; }
 function km(a, b) { const dLat = (b[1] - a[1]) * RAD, dLon = (b[0] - a[0]) * RAD; const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * RAD) * Math.cos(b[1] * RAD) * Math.sin(dLon / 2) ** 2; return 2 * 6371 * Math.asin(Math.sqrt(h)); }
+const heading = (a, b) => Math.atan2((b[0] - a[0]) * Math.cos(a[1] * RAD), b[1] - a[1]) / RAD;      // 0 = nord, 90 = est
+const DIRS = ['le nord', 'le nord-est', "l'est", 'le sud-est', 'le sud', 'le sud-ouest', "l'ouest", 'le nord-ouest'];
+const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+const dirIndex = deg => Math.round(((deg % 360) + 360) % 360 / 45) % 8;
+const fmtKm = d => d < 1 ? `${Math.round(d * 1000 / 10) * 10} m` : `${d.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km`;
 function randomInside(f, rand = Math.random) { const [w, s, e, n] = bboxOf(f); for (let k = 0; k < 500; k++) { const p = [w + rand() * (e - w), s + rand() * (n - s)]; if (inFeature(p, f)) return p; } return [(w + e) / 2, (s + n) / 2]; }
 /** Point pour l'étiquette : le point intérieur le plus éloigné des bords (approximation par grille) */
 function labelPoint(f) {
@@ -58,6 +118,7 @@ const COMS = COMMUNES.features.map(f => {
 });
 COMS.slice().sort((a, b) => b.area - a.area).forEach((c, i) => c.rank = i + 1);
 const byId = id => COMS.find(c => c.id === id);
+const communeAt = p => COMS.find(c => inFeature(p, c.f));
 const ALL_BBOX = COMS.reduce((b, c) => [Math.min(b[0], c.bbox[0]), Math.min(b[1], c.bbox[1]), Math.max(b[2], c.bbox[2]), Math.max(b[3], c.bbox[3])], [180, 90, -180, -90]);
 
 /* ---------- Sons (synthétisés, pas de fichier) ---------- */
@@ -72,9 +133,10 @@ function beep(freqs, dur = .12, type = 'sine', vol = .08) {
   } catch (e) { /* pas de son : tant pis */ }
 }
 const SFX = { ok: () => beep([660, 880, 1320], .1), ko: () => beep([220, 160], .18, 'sawtooth', .05), click: () => beep([520], .05, 'triangle', .04),
-  win: () => beep([523, 659, 784, 1046, 1318], .13), tick: () => beep([1000], .04, 'square', .03) };
+  win: () => beep([523, 659, 784, 1046, 1318], .13), tick: () => beep([1000], .04, 'square', .03),
+  jet: () => beep([180, 240, 320, 420], .22, 'sawtooth', .025) };
 
-/* ---------- Stockage du meilleur score (ce navigateur seulement) ---------- */
+/* ---------- Stockage (ce navigateur seulement) ---------- */
 const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* navigation privée */ } } };
 
@@ -82,21 +144,30 @@ const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { 
    LA CARTE
    ===================================================================== */
 const OMT = 'openmaptiles';
+const EMPTY = { type: 'FeatureCollection', features: [] };
+const STATE = (k) => ['boolean', ['feature-state', k], false];
+const LANDUSE_TINT = (base, res, com, ind, edu, san) => ['match', ['get', 'class'],
+  'residential', res, ['commercial', 'retail'], com, ['industrial', 'railway'], ind,
+  ['school', 'university', 'college', 'kindergarten'], edu, 'hospital', san, base];
+
 const STYLE = {
   version: 8,
   glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-  /* brume à l'horizon quand la caméra est inclinée */
   sky: { 'sky-color': '#05090d', 'horizon-color': '#0c2b2b', 'fog-color': '#05090d', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': 0 },
   sources: {
     [OMT]: { type: 'vector', url: 'https://tiles.openfreemap.org/planet',
       attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>' },
+    btypes: { type: 'geojson', data: 'data/batiments-abidjan.geojson' },
     communes: { type: 'geojson', data: COMMUNES },
     labels: { type: 'geojson', data: { type: 'FeatureCollection', features: COMS.map(c => ({ type: 'Feature', id: c.id, properties: { name: c.name }, geometry: { type: 'Point', coordinates: c.label } })) } },
-    ruler: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
+    ruler: { type: 'geojson', data: EMPTY },
+    mission: { type: 'geojson', data: EMPTY },
+    trail: { type: 'geojson', data: EMPTY, lineMetrics: true }
   },
   layers: [
     { id: 'bg', type: 'background', paint: { 'background-color': '#05090d' } },
-    { id: 'landuse', type: 'fill', source: OMT, 'source-layer': 'landuse', paint: { 'fill-color': '#0a1117', 'fill-opacity': .9 } },
+    { id: 'landuse', type: 'fill', source: OMT, 'source-layer': 'landuse',
+      paint: { 'fill-color': LANDUSE_TINT('#0a1117', '#17150a', '#1a0c16', '#110f22', '#08152a', '#220b0b'), 'fill-opacity': .95 } },
     { id: 'green', type: 'fill', source: OMT, 'source-layer': 'landcover', filter: ['match', ['get', 'class'], ['wood', 'grass', 'wetland', 'farmland'], true, false],
       paint: { 'fill-color': '#0b2219', 'fill-opacity': .85 } },
     { id: 'park', type: 'fill', source: OMT, 'source-layer': 'park', paint: { 'fill-color': '#0c2a1d', 'fill-opacity': .8 } },
@@ -117,44 +188,104 @@ const STYLE = {
         'line-width': ['interpolate', ['linear'], ['zoom'], 9, .6, 16, 4] } },
     { id: 'rail', type: 'line', source: OMT, 'source-layer': 'transportation', filter: ['==', ['get', 'class'], 'rail'],
       paint: { 'line-color': '#7b5cff', 'line-opacity': .6, 'line-width': 1.2, 'line-dasharray': [2, 2] } },
-    /* halos orange qui « respirent » au centre des communes (effet de la vidéo) */
+    /* halos orange qui « respirent » au centre des communes */
     { id: 'com-pulse', type: 'circle', source: 'labels', paint: { 'circle-color': '#ff9f1c', 'circle-blur': 1, 'circle-opacity': .22,
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 26, 15, 120], 'circle-pitch-alignment': 'map' } },
-    /* surface des communes (sous les bâtiments) */
     { id: 'com-fill', type: 'fill', source: 'communes', paint: {
-      'fill-color': ['case', ['boolean', ['feature-state', 'bad'], false], '#ff4d6d', ['boolean', ['feature-state', 'good'], false], '#39ff9c', '#19e3c2'],
-      'fill-opacity': ['case', ['boolean', ['feature-state', 'bad'], false], .35, ['boolean', ['feature-state', 'good'], false], .22,
-        ['boolean', ['feature-state', 'hover'], false], .14, .03] } },
-    /* bâtiments en 3D */
+      'fill-color': ['case', STATE('bad'), '#ff4d6d', STATE('good'), '#39ff9c', '#19e3c2'],
+      'fill-opacity': ['case', STATE('bad'), .35, STATE('good'), .22, STATE('hover'), .14, .03] } },
+    /* bâtiments en 3D : d'abord tous les bâtiments (type inconnu)… */
     { id: 'bld', type: 'fill-extrusion', source: OMT, 'source-layer': 'building', minzoom: 13, filter: ['!', ['has', 'hide_3d']], paint: {
       'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#0f4a39', 12, '#1a9a68', 35, '#2fe08a', 90, '#b6ffd9'],
-      'fill-extrusion-height': ['*', ['coalesce', ['get', 'render_height'], 6], 2.6],
+      'fill-extrusion-height': ['*', ['coalesce', ['get', 'render_height'], 5], 2.6],
       'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
       'fill-extrusion-opacity': .88 } },
     { id: 'bld-hi', type: 'fill-extrusion', source: OMT, 'source-layer': 'building', minzoom: 13, filter: ['==', ['get', 'render_height'], -1], paint: {
       'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#2bff95', 40, '#b6ffd9'],
-      'fill-extrusion-height': ['*', ['coalesce', ['get', 'render_height'], 6], 3],
+      'fill-extrusion-height': ['+', ['*', ['coalesce', ['get', 'render_height'], 5], 2.6], .6],
       'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
       'fill-extrusion-opacity': .95 } },
-    /* contours des communes : halo + trait */
+    /* … puis, par-dessus, les bâtiments dont le type est connu, en couleur
+       (empreinte légèrement agrandie et plus haute : elle recouvre le bâtiment gris) */
+    { id: 'bt', type: 'fill-extrusion', source: 'btypes', minzoom: 12.5, paint: {
+      'fill-extrusion-color': BT_COLOR,
+      'fill-extrusion-height': ['+', ['*', ['coalesce', ['get', 'h'], 5], 2.6], 1.5],
+      'fill-extrusion-opacity': .95 } },
     { id: 'com-glow', type: 'line', source: 'communes', layout: { 'line-join': 'round' }, paint: {
-      'line-color': ['case', ['boolean', ['feature-state', 'bad'], false], '#ff4d6d', ['boolean', ['feature-state', 'good'], false], '#39ff9c', '#19e3c2'],
-      'line-width': ['case', ['boolean', ['feature-state', 'good'], false], 14, ['boolean', ['feature-state', 'bad'], false], 12, 6],
-      'line-blur': 8, 'line-opacity': ['case', ['any', ['boolean', ['feature-state', 'good'], false], ['boolean', ['feature-state', 'bad'], false]], .8, .25] } },
+      'line-color': ['case', STATE('bad'), '#ff4d6d', STATE('good'), '#39ff9c', '#19e3c2'],
+      'line-width': ['case', STATE('good'), 14, STATE('bad'), 12, 6],
+      'line-blur': 8, 'line-opacity': ['case', ['any', STATE('good'), STATE('bad')], .8, .25] } },
     { id: 'com-line', type: 'line', source: 'communes', layout: { 'line-join': 'round' }, paint: {
-      'line-color': ['case', ['boolean', ['feature-state', 'bad'], false], '#ff8fa3', ['boolean', ['feature-state', 'good'], false], '#c8ffe4', '#5cffd6'],
-      'line-width': ['case', ['any', ['boolean', ['feature-state', 'good'], false], ['boolean', ['feature-state', 'bad'], false], ['boolean', ['feature-state', 'hover'], false]], 2.6, 1.2],
+      'line-color': ['case', STATE('bad'), '#ff8fa3', STATE('good'), '#c8ffe4', '#5cffd6'],
+      'line-width': ['case', ['any', STATE('good'), STATE('bad'), STATE('hover')], 2.6, 1.2],
       'line-opacity': .9 } },
     { id: 'ruler-line', type: 'line', source: 'ruler', filter: ['==', ['geometry-type'], 'LineString'],
       paint: { 'line-color': '#ff9f1c', 'line-width': 3, 'line-dasharray': [2, 1.2] } },
     { id: 'ruler-pt', type: 'circle', source: 'ruler', filter: ['==', ['geometry-type'], 'Point'],
       paint: { 'circle-radius': 5, 'circle-color': '#ff9f1c', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } },
+    /* mission : essais (rouges), lieu à trouver (vert), trait entre les deux */
+    { id: 'mis-zone', type: 'circle', source: 'mission', filter: ['==', ['get', 'k'], 'target'],
+      paint: { 'circle-color': '#39ff9c', 'circle-opacity': .18, 'circle-stroke-color': '#39ff9c', 'circle-stroke-width': 2,
+        'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 10, ['*', ['get', 'r'], 6.6], 16, ['*', ['get', 'r'], 422]], 'circle-pitch-alignment': 'map' } },
+    { id: 'mis-line', type: 'line', source: 'mission', filter: ['==', ['geometry-type'], 'LineString'],
+      paint: { 'line-color': '#ff9f1c', 'line-width': 2.5, 'line-dasharray': [2, 1.5] } },
+    { id: 'mis-pt', type: 'circle', source: 'mission', filter: ['==', ['geometry-type'], 'Point'],
+      paint: { 'circle-radius': ['match', ['get', 'k'], 'target', 9, 7], 'circle-color': ['match', ['get', 'k'], 'target', '#39ff9c', '#ff4d6d'],
+        'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } },
+    { id: 'mis-label', type: 'symbol', source: 'mission', filter: ['has', 'label'], layout: {
+      'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-offset': [0, -1.4], 'text-allow-overlap': true },
+      paint: { 'text-color': '#ffffff', 'text-halo-color': '#05090d', 'text-halo-width': 2 } },
+    /* traînée blanche derrière l'avion */
+    { id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round' },
+      paint: { 'line-width': 4, 'line-blur': 1.5, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(255,255,255,0)', 1, 'rgba(255,255,255,.85)'] } },
     { id: 'com-label', type: 'symbol', source: 'labels', layout: {
       'text-field': ['upcase', ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-letter-spacing': .12,
       'text-size': ['interpolate', ['linear'], ['zoom'], 10, 11, 14, 18], 'text-allow-overlap': true },
       paint: { 'text-color': '#e8fff6', 'text-halo-color': '#05090d', 'text-halo-width': 2, 'text-halo-blur': 1 } }
   ]
 };
+
+/* ---------- Mode sombre / mode clair ---------- */
+const THEME_PAINT = [
+  ['bg', 'background-color', '#05090d', '#eef2ef'],
+  ['landuse', 'fill-color', LANDUSE_TINT('#0a1117', '#17150a', '#1a0c16', '#110f22', '#08152a', '#220b0b'),
+                            LANDUSE_TINT('#e6ece7', '#f6efd2', '#f8dfeb', '#e7e2fa', '#dcebfb', '#f9dddd')],
+  ['green', 'fill-color', '#0b2219', '#cfe7d2'],
+  ['park', 'fill-color', '#0c2a1d', '#c2e3c8'],
+  ['water', 'fill-color', '#061f2b', '#a7d4ea'],
+  ['water-glow', 'line-color', '#19e3c2', '#4aa6cf'],
+  ['aeroway', 'line-color', '#2b3d49', '#c7ced3'],
+  ['road-minor', 'line-color', '#163039', '#ffffff'],
+  ['road-glow', 'line-opacity', .25, 0],
+  ['road-main', 'line-color', ['match', ['get', 'class'], ['motorway', 'trunk'], '#5cffd6', '#13a993'],
+                              ['match', ['get', 'class'], ['motorway', 'trunk'], '#ff9f1c', '#f3c66b']],
+  ['bld', 'fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#0f4a39', 12, '#1a9a68', 35, '#2fe08a', 90, '#b6ffd9'],
+                                  ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#dfe3df', 35, '#c9d1cb', 90, '#aeb9b1']],
+  ['bld-hi', 'fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#2bff95', 40, '#b6ffd9'], '#86e3b6'],
+  ['com-line', 'line-color', ['case', STATE('bad'), '#ff8fa3', STATE('good'), '#c8ffe4', '#5cffd6'], ['case', STATE('bad'), '#e0284d', STATE('good'), '#0a8f5a', '#0f8f7a']],
+  ['com-label', 'text-color', '#e8fff6', '#0d2a22'],
+  ['com-label', 'text-halo-color', '#05090d', '#ffffff'],
+  ['mis-label', 'text-color', '#ffffff', '#0d2a22'],
+  ['mis-label', 'text-halo-color', '#05090d', '#ffffff'],
+  ['bt', 'fill-extrusion-color', BT_COLOR, ['match', ['get', 'c'], 6, '#5b6b8c', BT_COLOR]],    // administration : blanc → bleu ardoise en clair
+  ['trail', 'line-gradient', ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(255,255,255,0)', 1, 'rgba(255,255,255,.85)'],
+                             ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(40,60,80,0)', 1, 'rgba(40,60,80,.55)']]
+];
+const SKY = {
+  dark:  { 'sky-color': '#05090d', 'horizon-color': '#0c2b2b', 'fog-color': '#05090d', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': 0 },
+  light: { 'sky-color': '#bfdcee', 'horizon-color': '#f2f6f3', 'fog-color': '#eef2ef', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': 0 }
+};
+let theme = store.get('aq-theme') === 'light' ? 'light' : 'dark', mapReady = false;
+function applyTheme(t) {
+  theme = t; store.set('aq-theme', t);
+  document.body.classList.toggle('light', t === 'light');
+  document.querySelector('meta[name="theme-color"]').content = t === 'light' ? '#eef2ef' : '#05090d';
+  $('themeBtn').textContent = t === 'light' ? '🌙' : '☀️';
+  $('legendList') && renderLegend();
+  if (!mapReady) return;
+  THEME_PAINT.forEach(([l, p, d, li]) => { try { map.setPaintProperty(l, p, t === 'light' ? li : d); } catch (e) { /* couche absente */ } });
+  try { map.setSky(SKY[t]); } catch (e) { /* ancien navigateur */ }
+}
 
 const map = new maplibregl.Map({
   container: 'map', style: STYLE, bounds: ALL_BBOX, fitBoundsOptions: { padding: 40 },
@@ -164,65 +295,130 @@ const overview = (duration = 1600) => map.fitBounds(ALL_BBOX, { padding: { top: 
 const flyCommune = (c, opt = {}) => map.fitBounds(c.bbox, { padding: { top: 140, bottom: 60, left: innerWidth > 760 ? 400 : 30, right: 40 },
   pitch: 58, bearing: (Math.random() - .5) * 60, maxZoom: 15.2, duration: 2200, ...opt });
 
-/* Tuiles injoignables : on prévient, le jeu reste jouable avec les contours */
 let tileErr = 0;
 map.on('error', e => { if (e && e.sourceId === OMT && ++tileErr > 3) $('offline').hidden = false; });
 
 /* =====================================================================
+   LÉGENDE DES BÂTIMENTS (on peut allumer / éteindre chaque type)
+   ===================================================================== */
+const btOn = new Set(BTYPES.map((_, i) => i));
+let otherOn = true;
+function renderLegend() {
+  const other = theme === 'light' ? '#cfd6d0' : '#1a9a68';
+  $('legendList').innerHTML = BTYPES.map((b, i) => `<li><button data-i="${i}" class="${btOn.has(i) ? '' : 'off'}">
+      <i style="background:${theme === 'light' && i === 6 ? '#5b6b8c' : b.color}"></i>${b.label}</button></li>`).join('')
+    + `<li><button data-i="other" class="${otherOn ? '' : 'off'}"><i style="background:${other}"></i>Autres bâtiments (type inconnu)</button></li>`;
+}
+function applyLegend() {
+  if (!map.getLayer('bt')) return;
+  map.setFilter('bt', ['in', ['get', 'c'], ['literal', [...btOn]]]);
+  vis(['bld'], otherOn && $('tool3d').getAttribute('aria-pressed') === 'true');
+}
+function showLegend(on) { $('legend').hidden = !on; $('legendBtn').setAttribute('aria-pressed', on); }
+
+/* =====================================================================
+   L'AVION (mode survol)
+   ===================================================================== */
+const AIRPORT = [-3.92595, 5.26493];
+const PLANE_SVG = `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 2c2.6 0 4.2 3.2 4.2 7.4V25l22.8 12.6v6.2L36.2 37v13.4l7.6 5.6v5L32 58l-11.8 3v-5l7.6-5.6V37L5 43.8v-6.2L27.8 25V9.4C27.8 5.2 29.4 2 32 2z"/></svg>`;
+let plane = null, planePos = AIRPORT.slice(), flight = null, trail = [];
+function getPlane() {
+  if (!plane) {
+    const el = document.createElement('div'); el.className = 'plane'; el.innerHTML = PLANE_SVG;
+    plane = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(planePos).addTo(map);
+  }
+  plane.getElement().classList.remove('gone');
+  return plane;
+}
+function setTrail(pts) { const s = map.getSource('trail'); if (s) s.setData(pts.length > 1 ? { type: 'Feature', geometry: { type: 'LineString', coordinates: pts } } : EMPTY); }
+function stopFlight(hide) {
+  if (flight) cancelAnimationFrame(flight.raf); flight = null;
+  if (hide && plane) plane.getElement().classList.add('gone');
+  if (hide) { trail = []; setTrail(trail); }
+}
+/** L'avion vole de sa position jusqu'à « to », la caméra le suit ; puis il tourne au-dessus du quartier */
+function flyPlane(to, done) {
+  stopFlight(false);
+  const from = planePos.slice(), d = km(from, to), dur = Math.min(7000, Math.max(3200, 2400 + d * 260));
+  const hd = heading(from, to), p = getPlane(), z0 = Math.min(map.getZoom(), 13.5), t0 = performance.now();
+  p.setRotation(hd); trail = [from]; SFX.jet();
+  const step = now => {
+    const t = Math.min(1, (now - t0) / dur), e = t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+    planePos = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
+    p.setLngLat(planePos); trail.push(planePos); if (trail.length > 70) trail.shift(); setTrail(trail);
+    map.jumpTo({ center: planePos, zoom: z0 + (15.3 - z0) * e - 1.6 * Math.sin(Math.PI * t), pitch: 50 + 14 * e, bearing: hd });
+    if (t < 1) flight.raf = requestAnimationFrame(step); else { orbit(to, hd); done && done(); }
+  };
+  flight = { raf: requestAnimationFrame(step) };
+}
+/** Tour au-dessus du point (rayon ~400 m) */
+function orbit(center, startHd) {
+  const R = .0036, t0 = performance.now(), a0 = (startHd - 90) * RAD;
+  const step = now => {
+    const a = a0 + (now - t0) / 1000 * .32;
+    planePos = [center[0] + R * Math.sin(a) / Math.cos(center[1] * RAD), center[1] + R * Math.cos(a)];
+    plane.setLngLat(planePos); plane.setRotation(a / RAD + 90);
+    trail.push(planePos); if (trail.length > 90) trail.shift(); setTrail(trail);
+    flight.raf = requestAnimationFrame(step);
+  };
+  flight = { raf: requestAnimationFrame(step) };
+}
+
+/* =====================================================================
    ÉTAT DU JEU
    ===================================================================== */
-const ROUNDS = { find: 10, sky: 8 };
-const TIME = { find: 12, sky: 20 };                   // secondes par manche
-const G = { mode: null, list: [], k: 0, score: 0, streak: 0, best: 0, res: [], locked: true, hintUsed: false, t0: 0, timer: null, spin: false };
-let marked = [];                                      // communes coloriées (à effacer)
+const ROUNDS = { find: 10, sky: 8, mission: 6 };
+const TIME = { find: 12, sky: 20 };                   // secondes par manche (pas de chrono en mission)
+const MAXPT = { find: 200, sky: 200, mission: 300 };  // points « parfaits » par manche
+const NAMES = { find: '🎯 Trouve la commune', sky: '✈️ Survol', mission: '🕵️ Missions', explore: '🧭 Explorer' };
+const G = { mode: null, list: [], k: 0, score: 0, streak: 0, res: [], locked: true, hintUsed: false, t0: 0, timer: null, spin: false,
+  tries: 3, pistes: 1, guesses: [] };
+let marked = [];
 
 function setState(id, st) { map.setFeatureState({ source: 'communes', id }, st); marked.push(id); }
 function clearStates() { marked.forEach(id => map.setFeatureState({ source: 'communes', id }, { good: false, bad: false })); marked = []; highlight(null); }
-/** Bâtiments de la commune en vert vif (si le navigateur sait filtrer « within ») */
 function highlight(c) {
   try { map.setFilter('bld-hi', c ? ['all', ['!', ['has', 'hide_3d']], ['within', c.f]] : ['==', ['get', 'render_height'], -1]); } catch (e) { /* filtre non pris en charge */ }
 }
 const vis = (layers, on) => layers.forEach(l => map.getLayer(l) && map.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none'));
+const COM_LAYERS = ['com-glow', 'com-line', 'com-fill', 'com-pulse'];
 
-function toast(msg, kind = '') {
+function toast(msg, kind = '', ms = 1100) {
   const t = $('toast'); t.textContent = msg; t.className = `toast show ${kind}`;
-  clearTimeout(toast.h); toast.h = setTimeout(() => t.className = 'toast', 1100);
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.className = 'toast', ms);
 }
 function hud() {
-  const names = { find: '🎯 Trouve la commune', sky: '🚁 Vue du ciel', explore: '🧭 Explorer' };
-  $('modeChip').textContent = G.mode ? names[G.mode] : '';
-  $('roundChip').textContent = G.mode && G.mode !== 'explore' ? `Manche ${Math.min(G.k + 1, G.list.length)}/${G.list.length}` : '';
-  $('scoreChip').textContent = G.mode && G.mode !== 'explore' ? `${G.score} pt` : '';
+  const game = G.mode && G.mode !== 'explore';
+  $('modeChip').textContent = G.mode ? NAMES[G.mode] : '';
+  $('roundChip').textContent = game ? `${G.mode === 'mission' ? 'Mission' : 'Manche'} ${Math.min(G.k + 1, G.list.length)}/${G.list.length}` : '';
+  $('scoreChip').textContent = game ? `${G.score} pt` : '';
   $('streakChip').textContent = G.streak >= 2 ? `🔥 x${G.streak}` : '';
 }
-function showCard(c, tag, tagKind, withNext) {
-  const F = FACTS[c.name];
-  $('cardTag').textContent = tag || F.tag; $('cardTag').className = 'tag ' + (tagKind || '');
-  $('cardName').textContent = c.name;
-  $('cardText').textContent = F.text;
-  $('cardStats').innerHTML = `<dt>Superficie</dt><dd>${c.area.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km²</dd>
-    <dt>Taille</dt><dd>${c.rank === 1 ? 'la plus grande' : c.rank === COMS.length ? 'la plus petite' : c.rank + 'e sur ' + COMS.length}</dd>
-    <dt>Coordonnées</dt><dd>${Math.abs(c.label[1]).toFixed(3)}° N · ${Math.abs(c.label[0]).toFixed(3)}° O</dd>`;
-  $('nextBtn').hidden = !withNext;
+function replay(el) { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
+function showCard({ tag, tagKind = '', name, text, stats, next }) {
+  $('cardTag').textContent = tag; $('cardTag').className = 'tag ' + tagKind;
+  $('cardName').textContent = name; $('cardText').textContent = text; $('cardStats').innerHTML = stats;
+  $('nextBtn').hidden = !next;
   $('nextBtn').textContent = G.k + 1 >= G.list.length ? 'Voir mon score ▸' : 'Suivant ▸';
-  $('card').hidden = false;
-  // relance l'animation d'entrée
-  $('card').style.animation = 'none'; void $('card').offsetWidth; $('card').style.animation = '';
+  $('card').hidden = false; replay($('card'));
 }
+const communeStats = c => `<dt>Superficie</dt><dd>${c.area.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km²</dd>
+  <dt>Taille</dt><dd>${c.rank === 1 ? 'la plus grande' : c.rank === COMS.length ? 'la plus petite' : c.rank + 'e sur ' + COMS.length}</dd>
+  <dt>Coordonnées</dt><dd>${Math.abs(c.label[1]).toFixed(3)}° N · ${Math.abs(c.label[0]).toFixed(3)}° O</dd>`;
+const communeCard = (c, tag, tagKind, next) => showCard({ tag: tag || FACTS[c.name].tag, tagKind, name: c.name, text: FACTS[c.name].text, stats: communeStats(c), next });
 
 /* ---------- Menu ---------- */
 function showMenu() {
-  stopTimer(); G.mode = null; G.locked = true; clearStates(); setRuler(false);
+  stopTimer(); stopFlight(true); G.mode = null; G.locked = true; clearStates(); setRuler(false); clearMission();
   ['prompt', 'choices', 'card', 'tools', 'end'].forEach(id => $(id).hidden = true);
-  $('menu').hidden = false;
-  ['find', 'sky'].forEach(m => { const b = +store.get('aq-best-' + m) || 0; $('best-' + m).textContent = b ? `Record : ${b} pt` : 'Pas encore de record'; });
-  vis(['com-label'], true); vis(['com-glow', 'com-line', 'com-fill', 'com-pulse'], true);
+  $('menu').hidden = false; showLegend(false);
+  ['find', 'sky', 'mission'].forEach(m => { const b = +store.get('aq-best-' + m) || 0; $('best-' + m).textContent = b ? `Record : ${b} pt` : 'Pas encore de record'; });
+  vis(['com-label', ...COM_LAYERS], true);
   hud(); overview(2000); G.spin = true;
 }
-/* La caméra tourne doucement autour d'Abidjan sur le menu */
 function spin(t = 0) {
   if (G.spin && !map.isMoving() && !document.hidden) map.setBearing(map.getBearing() + .04);
-  if (t - (spin.last || 0) > 120 && map.getLayer('com-pulse') && !document.hidden) {   // 8 fois par seconde suffit
+  if (t - (spin.last || 0) > 120 && map.getLayer('com-pulse') && !document.hidden) {
     spin.last = t; map.setPaintProperty('com-pulse', 'circle-opacity', .12 + .12 * Math.sin(t / 700));
   }
   requestAnimationFrame(spin);
@@ -232,39 +428,43 @@ function spin(t = 0) {
 function start(mode) {
   SFX.click(); $('menu').hidden = true; $('end').hidden = true; G.spin = false;
   Object.assign(G, { mode, k: 0, score: 0, streak: 0, res: [], locked: true });
-  clearStates(); $('card').hidden = true;
+  clearStates(); clearMission(); stopFlight(true); $('card').hidden = true;
   if (mode === 'explore') {
-    $('tools').hidden = false; vis(['com-label'], true); vis(['com-glow', 'com-line', 'com-fill', 'com-pulse'], true);
-    hud(); overview(); toast('Touche une commune !'); G.locked = false; return;
+    $('tools').hidden = false; vis(['com-label', ...COM_LAYERS], true); showLegend(innerWidth > 760);
+    hud(); overview(); toast('Touche une commune ou un bâtiment !', '', 1600); G.locked = false; return;
   }
+  if (mode === 'mission') { G.list = shuffle(MISSIONS).slice(0, ROUNDS.mission); hud(); missionRound(); return; }
+  if (mode === 'sky') { planePos = AIRPORT.slice(); toast('✈️ Décollage de l\'aéroport FHB !', '', 1500); }
   G.list = shuffle(COMS).slice(0, ROUNDS[mode]);
   hud(); round();
+}
+
+function promptReset(kick, name, timed) {
+  $('promptKick').textContent = kick; $('promptName').textContent = name;
+  $('promptHint').textContent = ''; $('hintBtn').disabled = false;
+  $('hintBtn').hidden = !timed; $('timeFill').parentNode.hidden = !timed;
+  $('pistes').hidden = timed; $('missionRow').hidden = timed;
+  $('prompt').hidden = false; replay($('prompt'));
+  $('timeFill').style.width = '100%';
 }
 
 function round() {
   const c = G.list[G.k]; G.hintUsed = false; G.locked = true;
   clearStates(); $('card').hidden = true; $('choices').hidden = true;
-  $('promptKick').textContent = G.mode === 'find' ? 'Trouve la commune' : 'Dans quelle commune es-tu ?';
-  $('promptName').textContent = G.mode === 'find' ? c.name : '???';
-  $('promptHint').textContent = ''; $('hintBtn').disabled = false;
-  $('prompt').hidden = false; $('prompt').style.animation = 'none'; void $('prompt').offsetWidth; $('prompt').style.animation = '';
-  $('timeFill').style.width = '100%';
+  promptReset(G.mode === 'find' ? 'Trouve la commune' : 'Dans quelle commune es-tu ?', G.mode === 'find' ? c.name : '???', true);
   hud();
   if (G.mode === 'find') {
-    vis(['com-label'], false); vis(['com-glow', 'com-line', 'com-fill', 'com-pulse'], true);
+    vis(['com-label'], false); vis(COM_LAYERS, true);
     overview(1200);
     map.once('moveend', () => { G.locked = false; startTimer(); });
   } else {
-    vis(['com-label', 'com-glow', 'com-line', 'com-fill', 'com-pulse'], false);
+    vis(['com-label', ...COM_LAYERS], false);
     const p = randomInside(c.f);
-    map.flyTo({ center: p, zoom: 15.4, pitch: 64, bearing: Math.random() * 360, duration: 2600, essential: true });
-    map.once('moveend', () => {
-      if (G.list[G.k] !== c) return;
-      // l'hélico tourne lentement au-dessus du quartier
+    flyPlane(p, () => {
+      if (G.list[G.k] !== c || G.mode !== 'sky') return;
       map.easeTo({ bearing: map.getBearing() + 120, duration: TIME.sky * 1000, easing: t => t });
-      const opts = shuffle([c, ...COMS.filter(x => x !== c).sort((a, b) => km(a.label, c.label) - km(b.label, c.label)).slice(0, 2),
-        ...shuffle(COMS.filter(x => x !== c)).slice(0, 4)].filter((x, i, a) => a.indexOf(x) === i).slice(0, 4));
-      if (!opts.includes(c)) opts[0] = c;
+      const near = COMS.filter(x => x !== c).sort((a, b) => km(a.label, c.label) - km(b.label, c.label)).slice(0, 2);
+      const opts = [c, ...near, ...shuffle(COMS.filter(x => x !== c && !near.includes(x))).slice(0, 1)];
       $('choices').innerHTML = shuffle(opts).map(o => `<button data-id="${o.id}">${o.name}</button>`).join('');
       $('choices').hidden = false; G.locked = false; startTimer();
     });
@@ -283,42 +483,103 @@ function startTimer() {
 }
 function stopTimer() { clearInterval(G.timer); G.timer = null; }
 
-/* ---------- Réponse ---------- */
+function shake() { document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake'); }
+
+/* ---------- Réponse (communes) ---------- */
 function answer(id) {
   if (G.locked) return; G.locked = true; stopTimer(); map.stop();
+  if (G.mode === 'sky') stopFlight(true);
   const c = G.list[G.k], ok = id === c.id;
   const T = TIME[G.mode] * 1000, left = Math.max(0, T - (performance.now() - G.t0));
-  let pts = 0;
   if (ok) {
     G.streak++;
-    pts = Math.round(100 + 100 * left / T) - (G.hintUsed ? 30 : 0);
-    if (G.streak >= 3) pts += 25 * (G.streak - 2);                  // bonus de série
+    let pts = Math.round(100 + 100 * left / T) - (G.hintUsed ? 30 : 0);
+    if (G.streak >= 3) pts += 25 * (G.streak - 2);
     G.score += pts; SFX.ok(); toast(`+${pts}${G.streak >= 3 ? '  🔥' : ''}`, 'ok');
   } else {
-    G.streak = 0; SFX.ko(); toast(id == null ? '⏱ Temps écoulé !' : 'Raté !', 'ko');
-    document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake');
+    G.streak = 0; SFX.ko(); toast(id == null ? '⏱ Temps écoulé !' : 'Raté !', 'ko'); shake();
     if (id != null) setState(id, { bad: true });
   }
   G.res.push({ name: c.name, ok });
   setState(c.id, { good: true }); highlight(c);
-  vis(['com-glow', 'com-line', 'com-fill', 'com-pulse'], true);
+  vis(COM_LAYERS, true);
   if (G.mode === 'sky') document.querySelectorAll('#choices button').forEach(b => {
     b.disabled = true; if (+b.dataset.id === c.id) b.classList.add('good'); else if (+b.dataset.id === id) b.classList.add('bad'); });
   $('promptName').textContent = c.name;
   hud();
-  setTimeout(() => { flyCommune(c); showCard(c, ok ? '✓ Bien joué' : '✗ C\'était ici', ok ? 'ok' : 'ko', true); }, 500);
-  if (G.mode === 'sky') setTimeout(() => { if (G.locked) $('choices').hidden = true; }, 1600);   // on laisse voir la fiche
+  setTimeout(() => { flyCommune(c); communeCard(c, ok ? '✓ Bien joué' : '✗ C\'était ici', ok ? 'ok' : 'ko', true); }, 500);
+  if (G.mode === 'sky') setTimeout(() => { if (G.locked) $('choices').hidden = true; }, 1600);
 }
+
+/* =====================================================================
+   MODE MISSIONS : trouver un lieu célèbre grâce aux pistes
+   ===================================================================== */
+function clearMission() { G.guesses = []; const s = map.getSource && map.getSource('mission'); if (s) s.setData(EMPTY); }
+function drawMission(target) {
+  const feats = G.guesses.map((g, i) => ({ type: 'Feature', properties: { k: 'guess', label: `${i + 1}` }, geometry: { type: 'Point', coordinates: g } }));
+  if (target) {
+    const m = G.list[G.k];
+    feats.push({ type: 'Feature', properties: { k: 'target', r: m.r, label: m.name }, geometry: { type: 'Point', coordinates: m.at } });
+    if (G.guesses.length) feats.push({ type: 'Feature', properties: { k: 'line' }, geometry: { type: 'LineString', coordinates: [G.guesses[G.guesses.length - 1], m.at] } });
+  }
+  map.getSource('mission').setData({ type: 'FeatureCollection', features: feats });
+}
+function paintPistes() {
+  const m = G.list[G.k];
+  $('pistes').innerHTML = m.pistes.slice(0, G.pistes).map((p, i) => `<li><b>Piste ${i + 1}</b> ${p}</li>`).join('');
+  $('pisteBtn').disabled = G.pistes >= m.pistes.length || G.locked;
+  $('tries').innerHTML = `Essais : ${'<i class="on">●</i>'.repeat(G.tries)}${'<i>●</i>'.repeat(3 - G.tries)}`;
+}
+function missionRound() {
+  const m = G.list[G.k]; Object.assign(G, { tries: 3, pistes: 1, locked: false });
+  clearMission(); clearStates(); $('card').hidden = true;
+  vis(['com-label', 'com-glow', 'com-line', 'com-fill'], true); vis(['com-pulse'], false);
+  promptReset(`Mission ${G.k + 1} · ${m.type}`, 'Trouve-moi !', false);
+  paintPistes(); hud(); overview(1400); map.getCanvas().style.cursor = 'crosshair';
+  toast('Touche la carte à l\'endroit du lieu', '', 1600);
+}
+function missionGuess(p) {
+  if (G.locked) return;
+  const m = G.list[G.k], d = km(p, m.at);
+  G.guesses.push(p);
+  if (d <= m.r) { missionEnd(true, d); return; }
+  G.tries--; drawMission(false);
+  const hot = d < .8 ? '🔥 Brûlant !' : d < 2 ? '♨️ Chaud' : d < 4.5 ? '🌤 Tiède' : '❄️ Froid';
+  const di = dirIndex(heading(p, m.at));
+  SFX.ko(); shake();
+  if (G.tries <= 0) { missionEnd(false, d); return; }
+  $('promptHint').textContent = `${hot} · à ${fmtKm(d)} · va vers ${DIRS[di]} ${ARROWS[di]}`;
+  paintPistes();
+}
+function missionEnd(ok, d) {
+  G.locked = true;
+  const m = G.list[G.k], tryNo = 3 - G.tries + (ok ? 1 : 0);
+  let pts = 0;
+  if (ok) { pts = Math.max(50, [300, 200, 100][tryNo - 1] - 40 * (G.pistes - 1)); G.score += pts; G.streak++; SFX.ok(); toast(`🎯 Trouvé ! +${pts}`, 'ok', 1400); }
+  else { G.streak = 0; toast('Mission ratée…', 'ko'); }
+  G.res.push({ name: m.name, ok });
+  drawMission(true); paintPistes(); hud();
+  $('promptName').textContent = m.name; $('promptHint').textContent = '';
+  const c = communeAt(m.at);
+  setTimeout(() => {
+    map.flyTo({ center: m.at, zoom: m.r > 1 ? 13.2 : 15.6, pitch: 60, bearing: (Math.random() - .5) * 80, duration: 2400 });
+    showCard({ tag: ok ? `✓ Mission réussie en ${tryNo} essai${tryNo > 1 ? 's' : ''}` : '✗ C\'était ici', tagKind: ok ? 'ok' : 'ko',
+      name: m.name, text: m.pistes.join(' '),
+      stats: `<dt>Type</dt><dd>${m.type}</dd><dt>Commune</dt><dd>${c ? c.name : 'Abidjan'}</dd>
+        <dt>Ton essai</dt><dd>${ok ? 'dans la zone 🎯' : 'à ' + fmtKm(d)}</dd><dt>Pistes</dt><dd>${G.pistes} sur ${m.pistes.length}</dd>`, next: true });
+  }, 600);
+}
+
 function next() {
   if (G.mode === 'explore') { $('card').hidden = true; return; }
   SFX.click(); G.k++;
-  if (G.k >= G.list.length) end(); else round();
+  if (G.k >= G.list.length) end(); else if (G.mode === 'mission') missionRound(); else round();
 }
 
 /* ---------- Fin ---------- */
 function end() {
-  stopTimer(); clearStates(); ['prompt', 'choices', 'card'].forEach(id => $(id).hidden = true);
-  const max = G.list.length * 200, r = G.score / max, good = G.res.filter(x => x.ok).length;
+  stopTimer(); stopFlight(true); clearStates(); clearMission(); ['prompt', 'choices', 'card'].forEach(id => $(id).hidden = true);
+  const max = G.list.length * MAXPT[G.mode], r = G.score / max, good = G.res.filter(x => x.ok).length;
   const stars = r >= .75 ? 3 : r >= .5 ? 2 : good ? 1 : 0;
   const titles = ['Touriste curieux', 'Passager du gbaka', 'Enfant de Babi', "Boss d'Abidjan 👑"];
   const key = 'aq-best-' + G.mode, best = +store.get(key) || 0, record = G.score > best;
@@ -326,14 +587,14 @@ function end() {
   $('endKick').textContent = record ? '🏆 Nouveau record !' : 'Partie terminée';
   $('endStars').innerHTML = [0, 1, 2].map(i => `<span class="${i < stars ? '' : 'off'}">★</span>`).join('');
   $('endTitle').textContent = titles[stars];
-  $('endScore').textContent = `${G.score} points · ${good}/${G.list.length} communes trouvées${best && !record ? ` · record ${best}` : ''}`;
+  $('endScore').textContent = `${G.score} points · ${good}/${G.list.length} ${G.mode === 'mission' ? 'missions réussies' : 'communes trouvées'}${best && !record ? ` · record ${best}` : ''}`;
   $('endRecap').innerHTML = G.res.map(x => `<li class="${x.ok ? 'ok' : 'ko'}">${x.ok ? '✓' : '✗'} ${x.name}</li>`).join('');
   $('end').hidden = false; SFX.win();
-  vis(['com-label'], true); overview(2200); G.spin = true;
+  vis(['com-label', ...COM_LAYERS], true); overview(2200); G.spin = true;
 }
 
 /* =====================================================================
-   OUTIL « MESURER » (mode Explorer) : comme dans un vrai SIG
+   OUTIL « MESURER » (mode Explorer)
    ===================================================================== */
 let ruler = false, rulerPts = [];
 function setRuler(on) {
@@ -352,13 +613,27 @@ function drawRuler() {
   }
 }
 
+/* ---------- Bulle d'identification d'un bâtiment (mode Explorer) ---------- */
+let popup = null;
+function identify(f, lngLat) {
+  const b = BTYPES[f.properties.c], h = f.properties.h || 5;
+  popup && popup.remove();
+  popup = new maplibregl.Popup({ className: 'aq-pop', closeButton: true, maxWidth: '260px', offset: 10 })
+    .setLngLat(lngLat)
+    .setHTML(`<span class="pop-type"><i style="background:${b.color}"></i>${b.label}</span>
+      <b>${f.properties.n ? f.properties.n.replace(/[<>&]/g, '') : 'Bâtiment sans nom'}</b>
+      <small>Hauteur estimée : ${h} m${h <= 5 ? ' (valeur par défaut)' : ''}</small>`)
+    .addTo(map);
+}
+
 /* =====================================================================
    ÉVÉNEMENTS
    ===================================================================== */
 map.on('load', () => {
+  mapReady = true; applyTheme(theme); renderLegend();
   let hov = null;
   map.on('mousemove', 'com-fill', e => {
-    if (G.mode === 'sky' || ruler) return;
+    if (G.mode === 'sky' || G.mode === 'mission' || ruler) return;
     const id = e.features[0].id; if (hov === id) return;
     if (hov != null) map.setFeatureState({ source: 'communes', id: hov }, { hover: false });
     hov = id; map.setFeatureState({ source: 'communes', id }, { hover: true });
@@ -366,18 +641,25 @@ map.on('load', () => {
   });
   map.on('mouseleave', 'com-fill', () => {
     if (hov != null) map.setFeatureState({ source: 'communes', id: hov }, { hover: false });
-    hov = null; if (!ruler) map.getCanvas().style.cursor = '';
+    hov = null; if (!ruler) map.getCanvas().style.cursor = G.mode === 'mission' ? 'crosshair' : '';
   });
   map.on('click', e => {
     if (G.mode === 'explore' && ruler) { rulerPts.push([e.lngLat.lng, e.lngLat.lat]); SFX.click(); drawRuler(); return; }
+    if (G.mode === 'mission') { missionGuess([e.lngLat.lng, e.lngLat.lat]); return; }
+    if (G.mode === 'explore') {
+      const b = map.queryRenderedFeatures(e.point, { layers: ['bt'] })[0];
+      if (b) { SFX.click(); identify(b, e.lngLat); return; }
+    }
     const f = map.queryRenderedFeatures(e.point, { layers: ['com-fill'] })[0];
     if (!f) return;
     if (G.mode === 'find') answer(f.id);
     else if (G.mode === 'explore') {
       const c = byId(f.id); clearStates(); setState(c.id, { good: true }); highlight(c);
-      SFX.click(); flyCommune(c); showCard(c, null, '', false);
+      SFX.click(); flyCommune(c); communeCard(c, null, '', false);
     }
   });
+  map.on('mouseenter', 'bt', () => { if (G.mode === 'explore' && !ruler) map.getCanvas().style.cursor = 'help'; });
+  map.on('mouseleave', 'bt', () => { if (G.mode === 'explore' && !ruler) map.getCanvas().style.cursor = ''; });
   showMenu(); spin();
 });
 
@@ -389,15 +671,27 @@ $('hintBtn').onclick = () => {
   if (G.locked || G.hintUsed) return; G.hintUsed = true; $('hintBtn').disabled = true;
   $('promptHint').textContent = '💡 ' + FACTS[G.list[G.k].name].hint; SFX.click();
 };
+$('pisteBtn').onclick = () => {
+  if (G.locked || G.mode !== 'mission' || G.pistes >= G.list[G.k].pistes.length) return;
+  G.pistes++; SFX.click(); paintPistes();
+};
 $('againBtn').onclick = () => start(G.mode);
 $('menuBtn').onclick = showMenu;
 $('homeBtn').onclick = showMenu;
 $('muteBtn').onclick = () => { muted = !muted; $('muteBtn').textContent = muted ? '🔇' : '🔊'; };
+$('themeBtn').onclick = () => { SFX.click(); applyTheme(theme === 'light' ? 'dark' : 'light'); };
+$('legendBtn').onclick = () => showLegend($('legend').hidden);
+$('legendList').onclick = e => {
+  const b = e.target.closest('button[data-i]'); if (!b) return; SFX.click();
+  if (b.dataset.i === 'other') otherOn = !otherOn; else { const i = +b.dataset.i; btOn.has(i) ? btOn.delete(i) : btOn.add(i); }
+  renderLegend(); applyLegend();
+};
 $('toolRuler').onclick = () => setRuler(!ruler);
-$('tool3d').onclick = () => { const on = $('tool3d').getAttribute('aria-pressed') !== 'true'; $('tool3d').setAttribute('aria-pressed', on); vis(['bld', 'bld-hi'], on); };
+$('tool3d').onclick = () => { const on = $('tool3d').getAttribute('aria-pressed') !== 'true'; $('tool3d').setAttribute('aria-pressed', on); vis(['bld-hi', 'bt'], on); applyLegend(); };
 $('toolNames').onclick = () => { const on = $('toolNames').getAttribute('aria-pressed') !== 'true'; $('toolNames').setAttribute('aria-pressed', on); vis(['com-label'], on); };
-$('toolHome').onclick = () => { $('card').hidden = true; clearStates(); overview(); };
+$('toolHome').onclick = () => { $('card').hidden = true; popup && popup.remove(); clearStates(); overview(); };
 document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && !$('card').hidden && !$('nextBtn').hidden) { e.preventDefault(); next(); }
   if (e.key === 'Escape') showMenu();
 });
+applyTheme(theme);
