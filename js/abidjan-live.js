@@ -18,8 +18,8 @@ const BT_COUNT = { 'Abobo': [239, 20, 52, 51, 6, 18, 6, 997], 'Adjamé': [377, 2
 /* ---------- petits outils ---------- */
 const hhmm = d => d.toLocaleTimeString('fr-FR', { timeZone: 'Africa/Abidjan', hour: '2-digit', minute: '2-digit' });
 const nf = (n, d = 0) => Number(n).toLocaleString('fr-FR', { maximumFractionDigits: d });
-const WMO = c => c === 0 ? ['☀️', 'Ciel dégagé'] : c <= 2 ? ['🌤️', 'Peu nuageux'] : c === 3 ? ['☁️', 'Couvert'] : c <= 48 ? ['🌫️', 'Brume'] :
-  c <= 57 ? ['🌦️', 'Bruine'] : c <= 67 ? ['🌧️', 'Pluie'] : c <= 77 ? ['🌨️', 'Neige'] : c <= 82 ? ['🌧️', 'Averses'] : ['⛈️', 'Orage'];
+const WMO = c => c === 0 ? ['sun', 'Ciel dégagé'] : c <= 2 ? ['cloudsun', 'Peu nuageux'] : c === 3 ? ['cloud', 'Couvert'] : c <= 48 ? ['fog', 'Brume'] :
+  c <= 57 ? ['rain', 'Bruine'] : c <= 67 ? ['rain', 'Pluie'] : c <= 77 ? ['rain', 'Neige'] : c <= 82 ? ['rain', 'Averses'] : ['storm', 'Orage'];
 const AIR = v => v <= 15 ? ['Bon', 'ok'] : v <= 35 ? ['Moyen', 'mid'] : v <= 55 ? ['Médiocre', 'warn'] : ['Mauvais', 'bad'];
 const CARD = deg => ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(((deg % 360) + 360) % 360 / 45) % 8];
 async function getJSON(url) { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); }
@@ -43,21 +43,21 @@ const LIVE = { wx: null, air: null, sea: null, at: null };
 function renderSensors() {
   const wx = LIVE.wx, air = LIVE.air, sea = LIVE.sea;
   const rows = [
-    ['🌡️', 'Météo · Plateau', wx ? `${nf(wx.temperature_2m, 1)} °C · ${WMO(wx.weather_code)[1]}` : 'en attente…', wx ? 'ok' : 'wait'],
-    ['💨', 'Vent', wx ? `${nf(wx.wind_speed_10m)} km/h · ${CARD(wx.wind_direction_10m)}` : '…', wx ? (wx.wind_speed_10m >= 30 ? 'warn' : 'ok') : 'wait'],
-    ['🫁', 'Air · PM2,5', air ? `${nf(air.pm2_5, 1)} µg/m³ · ${AIR(air.pm2_5)[0]}` : '…', air ? AIR(air.pm2_5)[1] : 'wait'],
-    ['🌊', 'Mer · Port-Bouët', sea ? `vagues ${nf(sea.wave_height, 1)} m · eau ${nf(sea.sea_surface_temperature, 1)} °C` : '…', sea ? (sea.wave_height >= 2 ? 'warn' : 'ok') : 'wait'],
-    ['🚦', 'Trafic', CONFIG.tomtomKey ? 'réel · TomTom' : `simulation · ${typeof cars !== 'undefined' ? cars.length : 0} véhicules`, CONFIG.tomtomKey ? 'ok' : 'mid'],
-    ['🏢', 'Bâtiments typés', '14 670 · OpenStreetMap', 'ok']
+    ['thermo', 'Météo · Plateau', wx ? `${nf(wx.temperature_2m, 1)} °C · ${WMO(wx.weather_code)[1]}` : 'en attente…', wx ? 'ok' : 'wait'],
+    ['wind', 'Vent', wx ? `${nf(wx.wind_speed_10m)} km/h · ${CARD(wx.wind_direction_10m)}` : '…', wx ? (wx.wind_speed_10m >= 30 ? 'warn' : 'ok') : 'wait'],
+    ['air', 'Air · PM2,5', air ? `${nf(air.pm2_5, 1)} µg/m³ · ${AIR(air.pm2_5)[0]}` : '…', air ? AIR(air.pm2_5)[1] : 'wait'],
+    ['wave', 'Mer · Port-Bouët', sea ? `vagues ${nf(sea.wave_height, 1)} m · eau ${nf(sea.sea_surface_temperature, 1)} °C` : '…', sea ? (sea.wave_height >= 2 ? 'warn' : 'ok') : 'wait'],
+    ['route', 'Trafic', CONFIG.tomtomKey ? 'réel · TomTom' : `simulation · ${typeof cars !== 'undefined' ? cars.length : 0} véhicules`, CONFIG.tomtomKey ? 'ok' : 'mid'],
+    ['building', 'Bâtiments typés', '14 670 · OpenStreetMap', 'ok']
   ];
-  $('sensors').innerHTML = rows.map(([i, k, v, st]) => `<li class="${st}"><i>${i}</i><span>${k}</span><b>${v}</b><em></em></li>`).join('');
+  $('sensors').innerHTML = rows.map(([i, k, v, st]) => `<li class="${st}"><i>${ICON(i)}</i><span>${k}</span><b>${v}</b><em></em></li>`).join('');
   $('liveAge').textContent = LIVE.at ? `mis à jour ${hhmm(LIVE.at)}` : 'connexion…';
 }
 function renderTop() {
   const wx = LIVE.wx, air = LIVE.air, sea = LIVE.sea;
   if (wx) {
     const [ic, txt] = WMO(wx.weather_code);
-    $('liveWx').textContent = `${ic} ${nf(wx.temperature_2m, 1)} °C`; $('liveWx').title = txt;
+    $('liveWx').innerHTML = `${ICON(ic)} ${nf(wx.temperature_2m, 1)} °C`; $('liveWx').title = txt;
     $('liveWind').textContent = `${nf(wx.wind_speed_10m)} km/h ${CARD(wx.wind_direction_10m)}`;
     $('liveHum').textContent = `${nf(wx.relative_humidity_2m)} %`;
   }
@@ -123,8 +123,9 @@ function addRings() {
   if (rings.length) return;
   rings = COMS.map(c => {
     const el = document.createElement('button'); el.className = 'cring'; el.setAttribute('aria-label', 'Sélectionner ' + c.name);
-    el.innerHTML = `<svg viewBox="0 0 80 80" aria-hidden="true"><circle class="r1" cx="40" cy="40" r="34"/><circle class="r2" cx="40" cy="40" r="25"/><circle class="r3" cx="40" cy="40" r="5"/></svg>
-      <b>${c.name.toUpperCase()}</b><small>${nf(c.area, 1)} km²</small>`;
+    el.innerHTML = `<svg viewBox="0 0 80 80" aria-hidden="true"><circle class="r1" cx="40" cy="40" r="20"/><circle class="r2" cx="40" cy="40" r="30"/>
+        <path class="tk" d="M40 12v10M40 58v10M12 40h10M58 40h10"/><circle class="r3" cx="40" cy="40" r="2.6"/></svg>
+      <b>${c.name}</b><small>${Math.abs(c.label[1]).toFixed(2)}°N · ${Math.abs(c.label[0]).toFixed(2)}°O</small>`;
     el.onclick = e => { e.stopPropagation(); selectCommune(c, true); cycle(); };
     const m = new maplibregl.Marker({ element: el }).setLngLat(c.label).addTo(map); m._com = c; return m;
   });
@@ -135,12 +136,12 @@ function removeRings() { rings.forEach(r => r.remove()); rings = []; }
 function homeOn() {
   document.body.classList.add('home');
   addRings(); selectCommune(COMS[selIdx]); cycle();
-  map.fitBounds(ALL_BBOX, { padding: innerWidth > 900 ? { top: 150, bottom: 140, left: 380, right: 90 } : { top: 120, bottom: 150, left: 10, right: 10 },
+  if (!userTouched) map.fitBounds(ALL_BBOX, { padding: innerWidth > 900 ? { top: 150, bottom: 140, left: 380, right: 90 } : { top: 120, bottom: 150, left: 10, right: 10 },
     pitch: 50, bearing: -12, duration: 2200 });
   if (mapReady) {
     vis(['com-label'], false);
     vis(['sat'], true); vis(PLAN_FILLS, false);
-    map.setPaintProperty('sat', 'raster-brightness-max', theme === 'light' ? .9 : .5);
+    map.setPaintProperty('sat', 'raster-brightness-max', theme === 'light' ? 1 : .82);
     map.setPaintProperty('bld', 'fill-extrusion-opacity', .5);
   }
 }

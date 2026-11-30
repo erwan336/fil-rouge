@@ -74,14 +74,14 @@ const MISSIONS = [
 
 /* ---------- Types de bâtiments (même ordre que la propriété « c » du fichier) ---------- */
 const BTYPES = [
-  { key: 'habitat',   label: 'Habitat',                 color: '#ffd166' },
-  { key: 'commerce',  label: 'Commerces et bureaux',    color: '#ff4fa3' },
-  { key: 'industrie', label: 'Industrie et entrepôts',  color: '#9b7bff' },
-  { key: 'education', label: 'Écoles et universités',   color: '#3fa9ff' },
-  { key: 'sante',     label: 'Santé',                   color: '#ff3b3b' },
-  { key: 'culte',     label: 'Églises et mosquées',     color: '#ff8c1a' },
-  { key: 'admin',     label: 'Administration',          color: '#f2f2f2' },
-  { key: 'chantier',  label: 'En construction',         color: '#8a979e' }
+  { key: 'habitat',   label: 'Habitat',                 color: '#d6b06e' },   // sable
+  { key: 'commerce',  label: 'Commerces et bureaux',    color: '#c0573e' },   // terre cuite
+  { key: 'industrie', label: 'Industrie et entrepôts',  color: '#7a6f9b' },   // ardoise
+  { key: 'education', label: 'Écoles et universités',   color: '#3f8fb5' },   // lagune claire
+  { key: 'sante',     label: 'Santé',                   color: '#b8323a' },   // rouge brique
+  { key: 'culte',     label: 'Églises et mosquées',     color: '#e0b84f' },   // or
+  { key: 'admin',     label: 'Administration',          color: '#e9e1cf' },   // papier
+  { key: 'chantier',  label: 'En construction',         color: '#8d8a80' }    // pierre
 ];
 const BT_COLOR = ['match', ['get', 'c'], ...BTYPES.flatMap((b, i) => [i, b.color]), '#888'];
 
@@ -151,7 +151,16 @@ const LANDUSE_TINT = (base, res, com, ind, edu, san) => ['match', ['get', 'class
   ['school', 'university', 'college', 'kindergarten'], edu, 'hospital', san, base];
 
 /* Routes : une couleur par type de voie (autoroute, nationale, principale, secondaire) */
-const ROAD_COLOR = ['match', ['get', 'class'], 'motorway', '#ff2e88', 'trunk', '#ff8a00', 'primary', '#ffd400', '#19e3c2'];
+const ROAD_COLOR = ['match', ['get', 'class'], 'motorway', '#d08a4f', 'trunk', '#d6b06e', 'primary', '#efe8d9', '#9fb5b8'];
+const ROAD_COLOR_LIGHT = ['match', ['get', 'class'], 'motorway', '#b5652f', 'trunk', '#c9973f', 'primary', '#fbf7ee', '#f3ede0'];
+/* Quadrillage géographique (toutes les 3 minutes d'arc) avec ses coordonnées */
+const dm = (v, h) => { const a = Math.abs(v), d = Math.floor(a + 1e-9), m = Math.round((a - d) * 60); return `${d}°${String(m).padStart(2, '0')}′${h}`; };
+const GRATICULE = (() => {
+  const f = [], W = -4.30, E = -3.75, S = 5.15, N = 5.55;
+  for (let x = W; x <= E + 1e-9; x += .05) f.push({ type: 'Feature', properties: { t: dm(x, 'O') }, geometry: { type: 'LineString', coordinates: [[x, S], [x, N]] } });
+  for (let y = S; y <= N + 1e-9; y += .05) f.push({ type: 'Feature', properties: { t: dm(y, 'N') }, geometry: { type: 'LineString', coordinates: [[W, y], [E, y]] } });
+  return { type: 'FeatureCollection', features: f };
+})();
 /* Circulation : on récupère les grandes routes visibles à l'écran, puis des « voitures »
    avancent le long de ces lignes (vitesse selon le type de route). Seul le petit calque
    des voitures est mis à jour : le fond de carte n'est jamais recalculé. */
@@ -203,13 +212,13 @@ function sprite(rgb) {                                  // petit halo lumineux p
   r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.18, `rgba(${rgb},1)`); r.addColorStop(.45, `rgba(${rgb},.45)`); r.addColorStop(1, `rgba(${rgb},0)`);
   g.fillStyle = r; g.fillRect(0, 0, 32, 32); return c;
 }
-const SPRITES = { dark: [sprite('255,236,170'), sprite('255,45,85')], light: [sprite('30,90,230'), sprite('225,29,72')] };
+const SPRITES = { dark: [sprite('250,236,205'), sprite('230,96,64')], light: [sprite('19,38,47'), sprite('184,50,58')] };
 function drawCars() {
   const W = carCanvas.clientWidth, H = carCanvas.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
   if (carCanvas.width !== Math.round(W * dpr) || carCanvas.height !== Math.round(H * dpr)) { carCanvas.width = Math.round(W * dpr); carCanvas.height = Math.round(H * dpr); }
   carCtx.setTransform(dpr, 0, 0, dpr, 0, 0); carCtx.clearRect(0, 0, W, H);
   if (!traffic || !cars.length) return;
-  const z = map.getZoom(), size = Math.max(5, Math.min(22, (z - 9.5) * 3.4)), half = size / 2;
+  const z = map.getZoom(), size = Math.max(4, Math.min(15, (z - 9.5) * 2.4)), half = size / 2;
   const [spA, spB] = SPRITES[theme];
   carCtx.globalCompositeOperation = theme === 'light' ? 'source-over' : 'lighter';
   for (const c of cars) {
@@ -222,7 +231,7 @@ function drawCars() {
 const STYLE = {
   version: 8,
   glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-  sky: { 'sky-color': '#05090d', 'horizon-color': '#0c2b2b', 'fog-color': '#05090d', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': 0 },
+  sky: { 'sky-color': '#0b1d26', 'horizon-color': '#1b3b47', 'fog-color': '#0b1d26', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': 0 },
   sources: {
     [OMT]: { type: 'vector', url: 'https://tiles.openfreemap.org/planet',
       attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>' },
@@ -234,7 +243,8 @@ const STYLE = {
     labels: { type: 'geojson', data: { type: 'FeatureCollection', features: COMS.map(c => ({ type: 'Feature', id: c.id, properties: { name: c.name }, geometry: { type: 'Point', coordinates: c.label } })) } },
     ruler: { type: 'geojson', data: EMPTY },
     mission: { type: 'geojson', data: EMPTY },
-    trail: { type: 'geojson', data: EMPTY, lineMetrics: true }
+    trail: { type: 'geojson', data: EMPTY, lineMetrics: true },
+    grid: { type: 'geojson', data: GRATICULE }
   },
   layers: [
     { id: 'bg', type: 'background', paint: { 'background-color': '#05090d' } },
@@ -245,7 +255,7 @@ const STYLE = {
       paint: { 'fill-color': '#0b2219', 'fill-opacity': .85 } },
     { id: 'park', type: 'fill', source: OMT, 'source-layer': 'park', paint: { 'fill-color': '#0c2a1d', 'fill-opacity': .8 } },
     { id: 'water', type: 'fill', source: OMT, 'source-layer': 'water', paint: { 'fill-color': '#061f2b' } },
-    { id: 'water-glow', type: 'line', source: OMT, 'source-layer': 'water', paint: { 'line-color': '#19e3c2', 'line-opacity': .45, 'line-width': 2.5, 'line-blur': 2 } },
+    { id: 'water-glow', type: 'line', source: OMT, 'source-layer': 'water', paint: { 'line-color': '#3f8fb0', 'line-opacity': .6, 'line-width': 1 } },
     { id: 'aeroway', type: 'line', source: OMT, 'source-layer': 'aeroway', paint: { 'line-color': '#2b3d49', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1, 16, 14] } },
     { id: 'road-minor', type: 'line', source: OMT, 'source-layer': 'transportation', minzoom: 12,
       filter: ['match', ['get', 'class'], ['minor', 'service', 'tertiary'], true, false],
@@ -259,13 +269,17 @@ const STYLE = {
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': ROAD_COLOR, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, .7, 16, 5] } },
     { id: 'rail', type: 'line', source: OMT, 'source-layer': 'transportation', filter: ['==', ['get', 'class'], 'rail'],
-      paint: { 'line-color': '#7b5cff', 'line-opacity': .6, 'line-width': 1.2, 'line-dasharray': [2, 2] } },
+      paint: { 'line-color': '#8a8fa6', 'line-opacity': .7, 'line-width': 1.2, 'line-dasharray': [3, 2] } },
+    /* quadrillage géodésique et coordonnées */
+    { id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': 'rgba(239,232,217,.13)', 'line-width': .7, 'line-dasharray': [2, 3] } },
+    { id: 'grid-label', type: 'symbol', source: 'grid', layout: { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-field': ['get', 't'],
+      'text-font': ['Noto Sans Regular'], 'text-size': 10, 'text-letter-spacing': .08 }, paint: { 'text-color': 'rgba(239,232,217,.55)', 'text-halo-color': 'rgba(11,29,38,.8)', 'text-halo-width': 1.2 } },
     /* halos orange qui « respirent » au centre des communes */
-    { id: 'com-pulse', type: 'circle', source: 'labels', paint: { 'circle-color': '#ff9f1c', 'circle-blur': 1, 'circle-opacity': .22,
+    { id: 'com-pulse', type: 'circle', source: 'labels', paint: { 'circle-color': '#c8834a', 'circle-blur': 1, 'circle-opacity': 0,
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 26, 15, 120], 'circle-pitch-alignment': 'map' } },
     { id: 'com-fill', type: 'fill', source: 'communes', paint: {
-      'fill-color': ['case', STATE('bad'), '#ff4d6d', STATE('good'), '#39ff9c', '#19e3c2'],
-      'fill-opacity': ['case', STATE('bad'), .35, STATE('good'), .22, STATE('hover'), .14, .03] } },
+      'fill-color': ['case', STATE('bad'), '#e2604f', STATE('good'), '#c8834a', '#efe8d9'],
+      'fill-opacity': ['case', STATE('bad'), .3, STATE('good'), .16, STATE('hover'), .09, .01] } },
     /* bâtiments en 3D : d'abord tous les bâtiments (type inconnu)… */
     { id: 'bld', type: 'fill-extrusion', source: OMT, 'source-layer': 'building', minzoom: 13, filter: ['!', ['has', 'hide_3d']], paint: {
       'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#0f4a39', 12, '#1a9a68', 35, '#2fe08a', 90, '#b6ffd9'],
@@ -284,25 +298,25 @@ const STYLE = {
       'fill-extrusion-height': ['+', ['*', ['coalesce', ['get', 'h'], 5], 2.6], 1.5],
       'fill-extrusion-opacity': .95 } },
     { id: 'com-glow', type: 'line', source: 'communes', layout: { 'line-join': 'round' }, paint: {
-      'line-color': ['case', STATE('bad'), '#ff4d6d', STATE('good'), '#39ff9c', '#19e3c2'],
-      'line-width': ['case', STATE('good'), 14, STATE('bad'), 12, 6],
-      'line-blur': 8, 'line-opacity': ['case', ['any', STATE('good'), STATE('bad')], .8, .25] } },
+      'line-color': ['case', STATE('bad'), '#e2604f', '#c8834a'],
+      'line-width': ['case', STATE('good'), 9, STATE('bad'), 9, 0],
+      'line-blur': 6, 'line-opacity': ['case', ['any', STATE('good'), STATE('bad')], .45, 0] } },
     { id: 'com-line', type: 'line', source: 'communes', layout: { 'line-join': 'round' }, paint: {
-      'line-color': ['case', STATE('bad'), '#ff8fa3', STATE('good'), '#c8ffe4', '#5cffd6'],
-      'line-width': ['case', ['any', STATE('good'), STATE('bad'), STATE('hover')], 2.6, 1.2],
-      'line-opacity': .9 } },
+      'line-color': ['case', STATE('bad'), '#ff9a8a', STATE('good'), '#e9a56a', '#efe8d9'],
+      'line-width': ['case', ['any', STATE('good'), STATE('bad')], 2.6, STATE('hover'), 1.8, 1.1],
+      'line-dasharray': [5, 2.5], 'line-opacity': .85 } },
     { id: 'ruler-line', type: 'line', source: 'ruler', filter: ['==', ['geometry-type'], 'LineString'],
-      paint: { 'line-color': '#ff9f1c', 'line-width': 3, 'line-dasharray': [2, 1.2] } },
+      paint: { 'line-color': '#d6b06e', 'line-width': 2.5, 'line-dasharray': [2, 1.2] } },
     { id: 'ruler-pt', type: 'circle', source: 'ruler', filter: ['==', ['geometry-type'], 'Point'],
-      paint: { 'circle-radius': 5, 'circle-color': '#ff9f1c', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } },
+      paint: { 'circle-radius': 5, 'circle-color': '#d6b06e', 'circle-stroke-color': '#0b1d26', 'circle-stroke-width': 1.5 } },
     /* mission : essais (rouges), lieu à trouver (vert), trait entre les deux */
     { id: 'mis-zone', type: 'circle', source: 'mission', filter: ['==', ['get', 'k'], 'target'],
-      paint: { 'circle-color': '#39ff9c', 'circle-opacity': .18, 'circle-stroke-color': '#39ff9c', 'circle-stroke-width': 2,
+      paint: { 'circle-color': '#c8834a', 'circle-opacity': .16, 'circle-stroke-color': '#c8834a', 'circle-stroke-width': 1.5,
         'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 10, ['*', ['get', 'r'], 6.6], 16, ['*', ['get', 'r'], 422]], 'circle-pitch-alignment': 'map' } },
     { id: 'mis-line', type: 'line', source: 'mission', filter: ['==', ['geometry-type'], 'LineString'],
-      paint: { 'line-color': '#ff9f1c', 'line-width': 2.5, 'line-dasharray': [2, 1.5] } },
+      paint: { 'line-color': '#d6b06e', 'line-width': 2, 'line-dasharray': [2, 1.5] } },
     { id: 'mis-pt', type: 'circle', source: 'mission', filter: ['==', ['geometry-type'], 'Point'],
-      paint: { 'circle-radius': ['match', ['get', 'k'], 'target', 9, 7], 'circle-color': ['match', ['get', 'k'], 'target', '#39ff9c', '#ff4d6d'],
+      paint: { 'circle-radius': ['match', ['get', 'k'], 'target', 9, 7], 'circle-color': ['match', ['get', 'k'], 'target', '#c8834a', '#e2604f'],
         'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } },
     { id: 'mis-label', type: 'symbol', source: 'mission', filter: ['has', 'label'], layout: {
       'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-offset': [0, -1.4], 'text-allow-overlap': true },
@@ -311,7 +325,7 @@ const STYLE = {
     { id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round' },
       paint: { 'line-width': 4, 'line-blur': 1.5, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(255,255,255,0)', 1, 'rgba(255,255,255,.85)'] } },
     { id: 'com-label', type: 'symbol', source: 'labels', layout: {
-      'text-field': ['upcase', ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-letter-spacing': .12,
+      'text-field': ['upcase', ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-letter-spacing': .24,
       'text-size': ['interpolate', ['linear'], ['zoom'], 10, 11, 14, 18], 'text-allow-overlap': true },
       paint: { 'text-color': '#e8fff6', 'text-halo-color': '#05090d', 'text-halo-width': 2, 'text-halo-blur': 1 } }
   ]
@@ -319,32 +333,36 @@ const STYLE = {
 
 /* ---------- Mode sombre / mode clair ---------- */
 const THEME_PAINT = [
-  ['bg', 'background-color', '#05090d', '#eef2ef'],
-  ['landuse', 'fill-color', LANDUSE_TINT('#0a1117', '#17150a', '#1a0c16', '#110f22', '#08152a', '#220b0b'),
-                            LANDUSE_TINT('#e6ece7', '#f6efd2', '#f8dfeb', '#e7e2fa', '#dcebfb', '#f9dddd')],
-  ['green', 'fill-color', '#0b2219', '#cfe7d2'],
-  ['park', 'fill-color', '#0c2a1d', '#c2e3c8'],
-  ['water', 'fill-color', '#061f2b', '#a7d4ea'],
-  ['water-glow', 'line-color', '#19e3c2', '#4aa6cf'],
-  ['aeroway', 'line-color', '#2b3d49', '#c7ced3'],
-  ['road-minor', 'line-color', '#163039', '#ffffff'],
-  ['road-glow', 'line-opacity', .35, .18],
-  ['road-main', 'line-color', ROAD_COLOR, ['match', ['get', 'class'], 'motorway', '#e0206f', 'trunk', '#f07800', 'primary', '#e8b800', '#0fa38c']],
-  ['bld', 'fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#0f4a39', 12, '#1a9a68', 35, '#2fe08a', 90, '#b6ffd9'],
-                                  ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#dfe3df', 35, '#c9d1cb', 90, '#aeb9b1']],
-  ['bld-hi', 'fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#2bff95', 40, '#b6ffd9'], '#86e3b6'],
-  ['com-line', 'line-color', ['case', STATE('bad'), '#ff8fa3', STATE('good'), '#c8ffe4', '#5cffd6'], ['case', STATE('bad'), '#e0284d', STATE('good'), '#0a8f5a', '#0f8f7a']],
-  ['com-label', 'text-color', '#e8fff6', '#0d2a22'],
-  ['com-label', 'text-halo-color', '#05090d', '#ffffff'],
-  ['mis-label', 'text-color', '#ffffff', '#0d2a22'],
-  ['mis-label', 'text-halo-color', '#05090d', '#ffffff'],
-  ['bt', 'fill-extrusion-color', BT_COLOR, ['match', ['get', 'c'], 6, '#5b6b8c', BT_COLOR]],    // administration : blanc → bleu ardoise en clair
+  ['bg', 'background-color', '#0b1d26', '#ebe5d6'],
+  ['landuse', 'fill-color', LANDUSE_TINT('#10242d', '#17292b', '#2a2026', '#1d2233', '#13283a', '#2b1c1f'),
+                            LANDUSE_TINT('#e8e1d1', '#efe3c6', '#f0d9cf', '#dedbe8', '#d6e4ec', '#f1d6d3')],
+  ['green', 'fill-color', '#163a2a', '#c9dbbf'],
+  ['park', 'fill-color', '#19412f', '#bdd5b0'],
+  ['water', 'fill-color', '#0d3b52', '#9fc6d7'],
+  ['water-glow', 'line-color', '#3f8fb0', '#5b95ad'],
+  ['aeroway', 'line-color', '#2c4652', '#cfc7b6'],
+  ['road-minor', 'line-color', '#1f3a46', '#fbf8f1'],
+  ['road-glow', 'line-opacity', .12, 0],
+  ['road-glow', 'line-color', ROAD_COLOR, ROAD_COLOR_LIGHT],
+  ['road-main', 'line-color', ROAD_COLOR, ROAD_COLOR_LIGHT],
+  ['bld', 'fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#294550', 30, '#3f5f69', 90, '#7d979c'],
+                                  ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#ddd5c4', 35, '#cbc1ad', 90, '#b3a891']],
+  ['bld-hi', 'fill-extrusion-color', '#b98a5e', '#d9b48a'],
+  ['com-line', 'line-color', ['case', STATE('bad'), '#ff9a8a', STATE('good'), '#e9a56a', '#efe8d9'], ['case', STATE('bad'), '#b8323a', STATE('good'), '#a8612b', '#13262f']],
+  ['com-label', 'text-color', '#f3ede0', '#13262f'],
+  ['com-label', 'text-halo-color', '#0b1d26', '#f6f2e9'],
+  ['mis-label', 'text-color', '#f3ede0', '#13262f'],
+  ['mis-label', 'text-halo-color', '#0b1d26', '#f6f2e9'],
+  ['grid', 'line-color', 'rgba(239,232,217,.13)', 'rgba(19,38,47,.16)'],
+  ['grid-label', 'text-color', 'rgba(239,232,217,.55)', 'rgba(19,38,47,.7)'],
+  ['grid-label', 'text-halo-color', 'rgba(11,29,38,.8)', 'rgba(246,242,233,0)'],
+  ['bt', 'fill-extrusion-color', BT_COLOR, ['match', ['get', 'c'], 6, '#2f3e46', BT_COLOR]],    // administration : papier → encre en mode jour
   ['trail', 'line-gradient', ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(255,255,255,0)', 1, 'rgba(255,255,255,.85)'],
                              ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(40,60,80,0)', 1, 'rgba(40,60,80,.55)']]
 ];
 const SKY = {
-  dark:  { 'sky-color': '#05090d', 'horizon-color': '#0c2b2b', 'fog-color': '#05090d', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': 0 },
-  light: { 'sky-color': '#bfdcee', 'horizon-color': '#f2f6f3', 'fog-color': '#eef2ef', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': 0 }
+  dark:  { 'sky-color': '#0b1d26', 'horizon-color': '#1b3b47', 'fog-color': '#0b1d26', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': 0 },
+  light: { 'sky-color': '#c9dbe4', 'horizon-color': '#efe9dc', 'fog-color': '#ebe5d6', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': 0 }
 };
 let theme = store.get('aq-theme') === 'light' ? 'light' : 'dark', mapReady = false;
 /* ---------- Fond de carte : plan ou satellite ---------- */
@@ -358,14 +376,14 @@ function applyBasemap(b, quiet) {
   vis(['sat'], sat); vis(PLAN_FILLS, !sat);
   map.setPaintProperty('bld', 'fill-extrusion-opacity', sat ? .55 : .88);
   map.setPaintProperty('com-fill', 'fill-opacity', ['case', STATE('bad'), .35, STATE('good'), .22, STATE('hover'), .14, sat ? 0 : .03]);
-  if (!quiet) toast(sat ? '🛰️ Vue satellite' : '🗺️ Vue plan', '', 900);
+  if (!quiet) toast(sat ? 'Vue satellite' : 'Vue plan', '', 900);
 }
 
 function applyTheme(t) {
   theme = t; store.set('aq-theme', t);
   document.body.classList.toggle('light', t === 'light');
-  document.querySelector('meta[name="theme-color"]').content = t === 'light' ? '#eef2ef' : '#05090d';
-  $('themeBtn').textContent = t === 'light' ? '🌙' : '☀️';
+  document.querySelector('meta[name="theme-color"]').content = t === 'light' ? '#ebe5d6' : '#0b1d26';
+  $('themeBtn').innerHTML = ICON(t === 'light' ? 'moon' : 'sun');
   $('legendList') && renderLegend();
   if (!mapReady) return;
   THEME_PAINT.forEach(([l, p, d, li]) => { try { map.setPaintProperty(l, p, t === 'light' ? li : d); } catch (e) { /* couche absente */ } });
@@ -384,6 +402,9 @@ const flyCommune = (c, opt = {}) => map.fitBounds(c.bbox, { padding: { top: 140,
 let roadTimer = null;
 const scheduleRoads = () => { clearTimeout(roadTimer); roadTimer = setTimeout(collectRoads, 350); };
 map.on('moveend', scheduleRoads);
+/* rotation automatique de l'accueil : elle s'arrête dès qu'on touche la carte */
+let userTouched = false;            // vrai dès que la personne a bougé la carte elle-même : on ne la recadre plus à sa place
+['dragstart', 'rotatestart', 'pitchstart', 'zoomstart', 'touchstart', 'wheel'].forEach(ev => map.on(ev, e => { if (e.originalEvent) { G.spin = false; userTouched = true; } }));
 map.on('idle', () => { if (traffic && !cars.length) scheduleRoads(); });
 let tileErr = 0;
 map.on('error', e => { if (e && e.sourceId === OMT && ++tileErr > 3) $('offline').hidden = false; });
@@ -394,9 +415,9 @@ map.on('error', e => { if (e && e.sourceId === OMT && ++tileErr > 3) $('offline'
 const btOn = new Set(BTYPES.map((_, i) => i));
 let otherOn = true;
 function renderLegend() {
-  const other = theme === 'light' ? '#cfd6d0' : '#1a9a68';
+  const other = theme === 'light' ? '#cbc1ad' : '#3f5f69';
   $('legendList').innerHTML = BTYPES.map((b, i) => `<li><button data-i="${i}" class="${btOn.has(i) ? '' : 'off'}">
-      <i style="background:${theme === 'light' && i === 6 ? '#5b6b8c' : b.color}"></i>${b.label}</button></li>`).join('')
+      <i style="background:${theme === 'light' && i === 6 ? '#2f3e46' : b.color}"></i>${b.label}</button></li>`).join('')
     + `<li><button data-i="other" class="${otherOn ? '' : 'off'}"><i style="background:${other}"></i>Autres bâtiments (type inconnu)</button></li>`;
 }
 function applyLegend() {
@@ -460,7 +481,7 @@ function orbit(center, startHd) {
 const ROUNDS = { find: 10, sky: 8, mission: 6 };
 const TIME = { find: 12, sky: 20 };                   // secondes par manche (pas de chrono en mission)
 const MAXPT = { find: 200, sky: 200, mission: 300 };  // points « parfaits » par manche
-const NAMES = { find: '🎯 Trouve la commune', sky: '✈️ Survol', mission: '🕵️ Missions', explore: '🧭 Explorer' };
+const NAMES = { find: 'Trouve la commune', sky: 'Survol', mission: 'Missions', explore: 'Explorer' };
 const G = { mode: null, list: [], k: 0, score: 0, streak: 0, res: [], locked: true, hintUsed: false, t0: 0, timer: null, spin: false,
   tries: 3, pistes: 1, guesses: [] };
 let marked = [];
@@ -482,14 +503,14 @@ function hud() {
   $('modeChip').textContent = G.mode ? NAMES[G.mode] : '';
   $('roundChip').textContent = game ? `${G.mode === 'mission' ? 'Mission' : 'Manche'} ${Math.min(G.k + 1, G.list.length)}/${G.list.length}` : '';
   $('scoreChip').textContent = game ? `${G.score} pt` : '';
-  $('streakChip').textContent = G.streak >= 2 ? `🔥 x${G.streak}` : '';
+  $('streakChip').textContent = G.streak >= 2 ? `Série ×${G.streak}` : '';
 }
 function replay(el) { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
 function showCard({ tag, tagKind = '', name, text, stats, next }) {
   $('cardTag').textContent = tag; $('cardTag').className = 'tag ' + tagKind;
   $('cardName').textContent = name; $('cardText').textContent = text; $('cardStats').innerHTML = stats;
   $('nextBtn').hidden = !next;
-  $('nextBtn').textContent = G.k + 1 >= G.list.length ? 'Voir mon score ▸' : 'Suivant ▸';
+  $('nextBtn').textContent = G.k + 1 >= G.list.length ? 'Voir mon score' : 'Suivant';
   $('card').hidden = false; replay($('card'));
 }
 const communeStats = c => `<dt>Superficie</dt><dd>${c.area.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km²</dd>
@@ -504,7 +525,7 @@ function showMenu() {
   $('menu').hidden = false; showLegend(false);
   ['find', 'sky', 'mission'].forEach(m => { const b = +store.get('aq-best-' + m) || 0; $('best-' + m).textContent = b ? `Record : ${b} pt` : 'Pas encore de record'; });
   vis(['com-label', ...COM_LAYERS], true);
-  hud(); overview(2000); G.spin = true;
+  hud(); if (!userTouched) { overview(2000); G.spin = true; }
   if (typeof homeOn === 'function') homeOn();           // page d'accueil « centre de contrôle » (js/abidjan-live.js)
 }
 function spin(t = 0) {
@@ -514,9 +535,6 @@ function spin(t = 0) {
     // vitesse ramenée à l'échelle de l'écran : on voit bouger les voitures à tous les zooms
     stepCars(dt * Math.pow(2, 15 - map.getZoom())); drawCars();
   }
-  if (t - (spin.last || 0) > 120 && map.getLayer('com-pulse') && !document.hidden) {
-    spin.last = t; map.setPaintProperty('com-pulse', 'circle-opacity', .12 + .12 * Math.sin(t / 700));
-  }
   requestAnimationFrame(spin);
 }
 
@@ -524,6 +542,7 @@ function spin(t = 0) {
 function start(mode) {
   SFX.click(); $('menu').hidden = true; $('end').hidden = true; G.spin = false;
   if (typeof homeOff === 'function') homeOff();
+  userTouched = false;                         // chaque partie recadre la carte
   Object.assign(G, { mode, k: 0, score: 0, streak: 0, res: [], locked: true });
   clearStates(); clearMission(); stopFlight(true); $('card').hidden = true;
   if (mode === 'explore') {
@@ -531,7 +550,7 @@ function start(mode) {
     hud(); overview(); toast('Touche une commune ou un bâtiment !', '', 1600); G.locked = false; return;
   }
   if (mode === 'mission') { G.list = shuffle(MISSIONS).slice(0, ROUNDS.mission); hud(); missionRound(); return; }
-  if (mode === 'sky') { planePos = AIRPORT.slice(); toast('✈️ Décollage de l\'aéroport FHB !', '', 1500); }
+  if (mode === 'sky') { planePos = AIRPORT.slice(); toast('Décollage · aéroport FHB', '', 1500); }
   G.list = shuffle(COMS).slice(0, ROUNDS[mode]);
   hud(); round();
 }
@@ -592,7 +611,7 @@ function answer(id) {
     G.streak++;
     let pts = Math.round(100 + 100 * left / T) - (G.hintUsed ? 30 : 0);
     if (G.streak >= 3) pts += 25 * (G.streak - 2);
-    G.score += pts; SFX.ok(); toast(`+${pts}${G.streak >= 3 ? '  🔥' : ''}`, 'ok');
+    G.score += pts; SFX.ok(); toast(`+${pts}${G.streak >= 3 ? ' · série' : ''}`, 'ok');
   } else {
     G.streak = 0; SFX.ko(); toast(id == null ? '⏱ Temps écoulé !' : 'Raté !', 'ko'); shake();
     if (id != null) setState(id, { bad: true });
@@ -604,7 +623,7 @@ function answer(id) {
     b.disabled = true; if (+b.dataset.id === c.id) b.classList.add('good'); else if (+b.dataset.id === id) b.classList.add('bad'); });
   $('promptName').textContent = c.name;
   hud();
-  setTimeout(() => { flyCommune(c); communeCard(c, ok ? '✓ Bien joué' : '✗ C\'était ici', ok ? 'ok' : 'ko', true); }, 500);
+  setTimeout(() => { flyCommune(c); communeCard(c, ok ? 'Bien joué' : 'C\'était ici', ok ? 'ok' : 'ko', true); }, 500);
   if (G.mode === 'sky') setTimeout(() => { if (G.locked) $('choices').hidden = true; }, 1600);
 }
 
@@ -625,7 +644,7 @@ function paintPistes() {
   const m = G.list[G.k];
   $('pistes').innerHTML = m.pistes.slice(0, G.pistes).map((p, i) => `<li><b>Piste ${i + 1}</b> ${p}</li>`).join('');
   $('pisteBtn').disabled = G.pistes >= m.pistes.length || G.locked;
-  $('tries').innerHTML = `Essais : ${'<i class="on">●</i>'.repeat(G.tries)}${'<i>●</i>'.repeat(3 - G.tries)}`;
+  $('tries').innerHTML = `Essais ${'<i class="on"></i>'.repeat(G.tries)}${'<i></i>'.repeat(3 - G.tries)}`;
 }
 function missionRound() {
   const m = G.list[G.k]; Object.assign(G, { tries: 3, pistes: 1, locked: false });
@@ -641,18 +660,18 @@ function missionGuess(p) {
   G.guesses.push(p);
   if (d <= m.r) { missionEnd(true, d); return; }
   G.tries--; drawMission(false);
-  const hot = d < .8 ? '🔥 Brûlant !' : d < 2 ? '♨️ Chaud' : d < 4.5 ? '🌤 Tiède' : '❄️ Froid';
+  const hot = d < .8 ? '<span class="heat h3">Brûlant</span>' : d < 2 ? '<span class="heat h2">Chaud</span>' : d < 4.5 ? '<span class="heat h1">Tiède</span>' : '<span class="heat h0">Froid</span>';
   const di = dirIndex(heading(p, m.at));
   SFX.ko(); shake();
   if (G.tries <= 0) { missionEnd(false, d); return; }
-  $('promptHint').textContent = `${hot} · à ${fmtKm(d)} · va vers ${DIRS[di]} ${ARROWS[di]}`;
+  $('promptHint').innerHTML = `${hot} à ${fmtKm(d)} · va vers ${DIRS[di]} ${ARROWS[di]}`;
   paintPistes();
 }
 function missionEnd(ok, d) {
   G.locked = true;
   const m = G.list[G.k], tryNo = 3 - G.tries + (ok ? 1 : 0);
   let pts = 0;
-  if (ok) { pts = Math.max(50, [300, 200, 100][tryNo - 1] - 40 * (G.pistes - 1)); G.score += pts; G.streak++; SFX.ok(); toast(`🎯 Trouvé ! +${pts}`, 'ok', 1400); }
+  if (ok) { pts = Math.max(50, [300, 200, 100][tryNo - 1] - 40 * (G.pistes - 1)); G.score += pts; G.streak++; SFX.ok(); toast(`Trouvé · +${pts}`, 'ok', 1400); }
   else { G.streak = 0; toast('Mission ratée…', 'ko'); }
   G.res.push({ name: m.name, ok });
   drawMission(true); paintPistes(); hud();
@@ -660,10 +679,10 @@ function missionEnd(ok, d) {
   const c = communeAt(m.at);
   setTimeout(() => {
     map.flyTo({ center: m.at, zoom: m.r > 1 ? 13.2 : 15.6, pitch: 60, bearing: (Math.random() - .5) * 80, duration: 2400 });
-    showCard({ tag: ok ? `✓ Mission réussie en ${tryNo} essai${tryNo > 1 ? 's' : ''}` : '✗ C\'était ici', tagKind: ok ? 'ok' : 'ko',
+    showCard({ tag: ok ? `Mission réussie en ${tryNo} essai${tryNo > 1 ? 's' : ''}` : 'C\'était ici', tagKind: ok ? 'ok' : 'ko',
       name: m.name, text: m.pistes.join(' '),
       stats: `<dt>Type</dt><dd>${m.type}</dd><dt>Commune</dt><dd>${c ? c.name : 'Abidjan'}</dd>
-        <dt>Ton essai</dt><dd>${ok ? 'dans la zone 🎯' : 'à ' + fmtKm(d)}</dd><dt>Pistes</dt><dd>${G.pistes} sur ${m.pistes.length}</dd>`, next: true });
+        <dt>Ton essai</dt><dd>${ok ? 'dans la zone' : 'à ' + fmtKm(d)}</dd><dt>Pistes</dt><dd>${G.pistes} sur ${m.pistes.length}</dd>`, next: true });
   }, 600);
 }
 
@@ -678,11 +697,11 @@ function end() {
   stopTimer(); stopFlight(true); clearStates(); clearMission(); ['prompt', 'choices', 'card'].forEach(id => $(id).hidden = true);
   const max = G.list.length * MAXPT[G.mode], r = G.score / max, good = G.res.filter(x => x.ok).length;
   const stars = r >= .75 ? 3 : r >= .5 ? 2 : good ? 1 : 0;
-  const titles = ['Touriste curieux', 'Passager du gbaka', 'Enfant de Babi', "Boss d'Abidjan 👑"];
+  const titles = ['Touriste curieux', 'Passager du gbaka', 'Enfant de Babi', "Boss d'Abidjan"];
   const key = 'aq-best-' + G.mode, best = +store.get(key) || 0, record = G.score > best;
   if (record) store.set(key, G.score);
-  $('endKick').textContent = record ? '🏆 Nouveau record !' : 'Partie terminée';
-  $('endStars').innerHTML = [0, 1, 2].map(i => `<span class="${i < stars ? '' : 'off'}">★</span>`).join('');
+  $('endKick').textContent = record ? 'Nouveau record' : 'Partie terminée';
+  $('endStars').innerHTML = [0, 1, 2].map(i => `<span class="${i < stars ? 'on' : 'off'}">${ICON('star')}</span>`).join('');
   $('endTitle').textContent = titles[stars];
   $('endScore').textContent = `${G.score} points · ${good}/${G.list.length} ${G.mode === 'mission' ? 'missions réussies' : 'communes trouvées'}${best && !record ? ` · record ${best}` : ''}`;
   $('endRecap').innerHTML = G.res.map(x => `<li class="${x.ok ? 'ok' : 'ko'}">${x.ok ? '✓' : '✗'} ${x.name}</li>`).join('');
@@ -706,7 +725,7 @@ function drawRuler() {
   if (map.getSource('ruler')) map.getSource('ruler').setData({ type: 'FeatureCollection', features: feats });
   if (rulerPts.length > 1) {
     let d = 0; for (let i = 1; i < rulerPts.length; i++) d += km(rulerPts[i - 1], rulerPts[i]);
-    $('rulerOut').textContent = `📏 ${d.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} km · ${rulerPts.length} points`;
+    $('rulerOut').textContent = `${d.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} km · ${rulerPts.length} points`;
   }
 }
 
@@ -767,16 +786,16 @@ $('nextBtn').onclick = next;
 $('cardClose').onclick = () => { if (G.mode === 'explore' || G.mode == null) { $('card').hidden = true; clearStates(); } else next(); };
 $('hintBtn').onclick = () => {
   if (G.locked || G.hintUsed) return; G.hintUsed = true; $('hintBtn').disabled = true;
-  $('promptHint').textContent = '💡 ' + FACTS[G.list[G.k].name].hint; SFX.click();
+  $('promptHint').textContent = FACTS[G.list[G.k].name].hint; SFX.click();
 };
 $('pisteBtn').onclick = () => {
   if (G.locked || G.mode !== 'mission' || G.pistes >= G.list[G.k].pistes.length) return;
   G.pistes++; SFX.click(); paintPistes();
 };
 $('againBtn').onclick = () => start(G.mode);
-$('menuBtn').onclick = showMenu;
-$('homeBtn').onclick = showMenu;
-$('muteBtn').onclick = () => { muted = !muted; $('muteBtn').textContent = muted ? '🔇' : '🔊'; };
+$('menuBtn').onclick = () => { userTouched = false; showMenu(); };
+$('homeBtn').onclick = () => { userTouched = false; showMenu(); };
+$('muteBtn').onclick = () => { muted = !muted; $('muteBtn').innerHTML = ICON(muted ? 'mute' : 'sound'); $('muteBtn').setAttribute('aria-pressed', muted); };
 $('satBtn').onclick = () => { SFX.click(); applyBasemap(basemap === 'sat' ? 'plan' : 'sat'); };
 $('trafficBtn').onclick = () => { SFX.click(); traffic = !traffic; $('trafficBtn').setAttribute('aria-pressed', traffic); collectRoads(); drawCars(); };
 $('themeBtn').onclick = () => { SFX.click(); applyTheme(theme === 'light' ? 'dark' : 'light'); };

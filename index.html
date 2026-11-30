@@ -3,41 +3,48 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#05090d">
+<meta name="theme-color" content="#0b1d26">
 <title>Abidjan Quest</title>
-<meta name="description" content="Le jeu de carte 3D des 10 communes d'Abidjan : trouve, survole, explore.">
+<meta name="description" content="Atlas d'exploration en 3D des 10 communes d'Abidjan : survol, missions, données en direct.">
 <!--
-  ABIDJAN QUEST : un jeu SIG simple, tout public, sur les 10 communes d'Abidjan.
-  - Carte 3D : MapLibre GL JS (libre) + tuiles OpenFreeMap (gratuites, sans clé)
-  - Contours des communes : OpenStreetMap (js/abidjan-communes.js)
-  - Logique du jeu : js/abidjan.js · style : css/abidjan.css
+  ABIDJAN QUEST · atlas d'exploration des 10 communes d'Abidjan.
+  - Carte 3D : MapLibre GL JS (libre) + tuiles OpenFreeMap (gratuites, sans clé), imagerie Esri
+  - Contours des communes et bâtiments : OpenStreetMap
+  - Données en direct : Open-Meteo (js/abidjan-live.js)
+  - Logique : js/abidjan.js · icônes : js/icons.js · style : css/abidjan.css
 -->
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2305090d'/%3E%3Cpath d='M8 24V14l4-3v13M14 24V8l5-3v19M21 24V12l4 2v10' fill='%2339ff9c'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%230b1d26'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23c8834a' stroke-width='2'/%3E%3Cpath d='M16 3v6M16 23v6M3 16h6M23 16h6' stroke='%23efe8d9' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="css/abidjan.css">
 </head>
-<body>
+<body class="home">
 
 <div id="map" aria-label="Carte 3D d'Abidjan"></div>
 <div class="vignette" aria-hidden="true"></div>
 
 <!-- ========== Barre du haut ========== -->
 <header class="hud" id="hud">
-  <button class="brand" id="homeBtn" aria-label="Retour au menu"><span class="dot"></span>ABIDJAN<b>QUEST</b></button>
+  <button class="brand" id="homeBtn" aria-label="Retour à l'accueil">
+    <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/></svg>
+    <span>Abidjan<b>Quest</b></span>
+  </button>
   <div class="chips">
     <span class="chip" id="modeChip"></span>
     <span class="chip" id="roundChip"></span>
     <span class="chip score" id="scoreChip"></span>
     <span class="chip streak" id="streakChip"></span>
   </div>
-  <button class="icon" id="legendBtn" aria-label="Afficher la légende des bâtiments" aria-pressed="false">🎨</button>
-  <button class="icon" id="satBtn" aria-label="Fond de carte satellite" aria-pressed="false" title="Satellite">🛰️</button>
-  <button class="icon" id="trafficBtn" aria-label="Afficher la circulation" aria-pressed="true" title="Circulation">🚦</button>
-  <button class="icon" id="themeBtn" aria-label="Passer en mode clair ou sombre">☀️</button>
-  <button class="icon" id="muteBtn" aria-label="Couper ou activer le son">🔊</button>
+  <div class="hud-tools">
+    <button class="icon" id="legendBtn" aria-label="Légende des bâtiments" title="Légende des bâtiments" aria-pressed="false"><i data-ic="layers"></i></button>
+    <button class="icon" id="satBtn" aria-label="Fond satellite" title="Fond satellite" aria-pressed="false"><i data-ic="satellite"></i></button>
+    <button class="icon" id="trafficBtn" aria-label="Circulation" title="Circulation" aria-pressed="true"><i data-ic="route"></i></button>
+    <button class="icon" id="themeBtn" aria-label="Mode jour ou nuit" title="Mode jour / nuit"><i data-ic="sun"></i></button>
+    <button class="icon" id="muteBtn" aria-label="Son" title="Son"><i data-ic="sound"></i></button>
+  </div>
 </header>
 
 <!-- ========== Consigne de la manche ========== -->
@@ -47,101 +54,101 @@
   <div class="bar"><i id="timeFill"></i></div>
   <div class="prompt-row">
     <span id="promptHint"></span>
-    <button class="ghost" id="hintBtn">💡 Indice <em>−30</em></button>
+    <button class="ghost" id="hintBtn"><i data-ic="bulb"></i>Indice <em>−30</em></button>
   </div>
   <ol class="pistes" id="pistes" hidden></ol>
   <div class="prompt-row" id="missionRow" hidden>
     <span class="tries" id="tries"></span>
-    <button class="ghost" id="pisteBtn">🔎 Piste suivante <em>−40</em></button>
+    <button class="ghost" id="pisteBtn"><i data-ic="clue"></i>Piste suivante <em>−40</em></button>
   </div>
 </div>
 
-<!-- ========== Réponses (vue du ciel) ========== -->
+<!-- ========== Réponses (survol) ========== -->
 <div class="choices" id="choices" hidden></div>
 
-<!-- ========== Fiche de la commune (panneau orange) ========== -->
+<!-- ========== Fiche (cartouche) ========== -->
 <aside class="card" id="card" hidden>
-  <div class="card-top"><span class="tag" id="cardTag">Commune</span><button class="x" id="cardClose" aria-label="Fermer">✕</button></div>
+  <div class="card-top"><span class="tag" id="cardTag">Commune</span><button class="x" id="cardClose" aria-label="Fermer"><i data-ic="close"></i></button></div>
   <h2 id="cardName"></h2>
   <p id="cardText"></p>
   <dl class="stats" id="cardStats"></dl>
-  <button class="go" id="nextBtn">Suivant ▸</button>
+  <button class="go" id="nextBtn">Suivant</button>
 </aside>
 
-<!-- ========== Légende des bâtiments (couche SIG) ========== -->
+<!-- ========== Légende des bâtiments ========== -->
 <aside class="legend" id="legend" hidden>
-  <div class="legend-top"><b>Bâtiments</b><small>touche une ligne pour l'allumer / l'éteindre</small></div>
+  <div class="legend-top"><b>Légende · bâtiments</b><small>Touche une ligne pour l'afficher ou la masquer.</small></div>
   <ul id="legendList"></ul>
-  <p class="legend-note">Types déclarés dans OpenStreetMap. Zoome pour voir les bâtiments en 3D.</p>
+  <p class="legend-note">Types déclarés dans OpenStreetMap. Zoome pour voir les volumes.</p>
 </aside>
 
 <!-- ========== Outils du mode Explorer ========== -->
 <div class="tools" id="tools" hidden>
-  <button id="toolRuler" aria-pressed="false">📏 Mesurer</button>
-  <button id="tool3d" aria-pressed="true">🏙️ 3D</button>
-  <button id="toolNames" aria-pressed="true">🏷️ Noms</button>
-  <button id="toolHome">🎯 Recentrer</button>
+  <button id="toolRuler" aria-pressed="false"><i data-ic="ruler"></i>Mesurer</button>
+  <button id="tool3d" aria-pressed="true"><i data-ic="cube"></i>Volumes</button>
+  <button id="toolNames" aria-pressed="true"><i data-ic="label"></i>Noms</button>
+  <button id="toolHome"><i data-ic="recenter"></i>Recentrer</button>
   <span class="ruler-out" id="rulerOut" hidden></span>
 </div>
 
-<!-- ========== Accueil : centre de contrôle (données en direct + jeux) ========== -->
+<!-- ========== Accueil : atlas d'exploration + données en direct ========== -->
 <section class="hq" id="menu">
-  <!-- bandeau des données en direct -->
   <div class="hq-top" id="hqTop">
-    <span class="live"><i></i>EN DIRECT</span>
-    <div class="hq-stat"><small>Heure d'Abidjan</small><b id="liveClock">--:--:--</b></div>
-    <div class="hq-stat"><small>Météo</small><b id="liveWx">…</b></div>
-    <div class="hq-stat"><small>Vent</small><b id="liveWind">…</b></div>
-    <div class="hq-stat"><small>Humidité</small><b id="liveHum">…</b></div>
-    <div class="hq-stat"><small>Air (PM2,5)</small><b id="liveAir">…</b></div>
-    <div class="hq-stat"><small>Océan · Port-Bouët</small><b id="liveSea">…</b></div>
-    <div class="hq-stat"><small>Soleil</small><b id="liveSun">…</b></div>
+    <span class="live"><i></i>En direct</span>
+    <div class="hq-stat"><small>Heure d'Abidjan · GMT</small><b id="liveClock">--:--:--</b></div>
+    <div class="hq-stat"><small><i data-ic="thermo"></i>Météo</small><b id="liveWx">…</b></div>
+    <div class="hq-stat"><small><i data-ic="wind"></i>Vent</small><b id="liveWind">…</b></div>
+    <div class="hq-stat"><small><i data-ic="drop"></i>Humidité</small><b id="liveHum">…</b></div>
+    <div class="hq-stat"><small><i data-ic="air"></i>Air · PM2,5</small><b id="liveAir">…</b></div>
+    <div class="hq-stat"><small><i data-ic="wave"></i>Océan · Port-Bouët</small><b id="liveSea">…</b></div>
+    <div class="hq-stat"><small><i data-ic="sunrise"></i>Soleil</small><b id="liveSun">…</b></div>
   </div>
 
-  <!-- colonne de gauche -->
   <aside class="hq-left">
     <div class="hq-card sel" id="selCard">
-      <div class="hq-kick"><span>◎ Commune sélectionnée</span><em id="selStatus">EN SURVEILLANCE</em></div>
+      <div class="hq-kick"><span>Commune observée</span><em id="selStatus">Relevé en cours</em></div>
       <div class="sel-main">
-        <div class="sel-ring" aria-hidden="true"><i></i><b id="selNum">01</b></div>
-        <div><h2 id="selName">—</h2><p id="selTag"></p></div>
+        <div class="sel-ring" aria-hidden="true"><b id="selNum">01</b></div>
+        <div class="sel-txt"><h2 id="selName">—</h2><p id="selTag"></p></div>
       </div>
       <dl class="sel-stats" id="selStats"></dl>
       <div class="sel-bars" id="selBars" aria-label="Bâtiments par type"></div>
     </div>
 
     <div class="hq-card">
-      <div class="hq-kick"><span>📡 Capteurs en direct</span><em id="liveAge">mise à jour…</em></div>
+      <div class="hq-kick"><span><i data-ic="signal"></i>Capteurs</span><em id="liveAge">connexion…</em></div>
       <ul class="sensors" id="sensors"></ul>
     </div>
 
     <div class="hq-card log-card">
-      <div class="hq-kick"><span>⚠ Journal</span>
+      <div class="hq-kick"><span><i data-ic="journal"></i>Journal de bord</span>
         <span class="log-filters" id="logFilters"><button data-f="all" class="on">Tout</button><button data-f="alerte">Alertes</button><button data-f="info">Infos</button></span></div>
       <ol class="log" id="logList"></ol>
     </div>
   </aside>
 
-  <!-- jeux -->
   <div class="hq-play">
-    <div class="hq-title"><p class="kicker">Jeu de carte 3D · 10 communes · tout public</p><h1>Abidjan<span>Quest</span></h1></div>
+    <div class="hq-title">
+      <p class="kicker">Atlas d'exploration · Lagune Ébrié</p>
+      <h1>Abidjan<span>Quest</span></h1>
+      <p class="coords">5°19′N · 4°01′O · 10 communes · 643 km²</p>
+    </div>
     <div class="modes">
       <button class="mode" data-mode="find">
-        <i>🎯</i><b>Trouve la commune</b><span>Un nom s'affiche : touche-la sur la carte. Vite, les points baissent !</span><em id="best-find"></em>
+        <i data-ic="target"></i><b>Trouve la commune</b><span>Un nom s'affiche : touche la commune sur la carte.</span><em id="best-find"></em>
       </button>
       <button class="mode" data-mode="sky">
-        <i>✈️</i><b>Survol en avion</b><span>Décolle de l'aéroport et survole un quartier mystère.</span><em id="best-sky"></em>
+        <i data-ic="plane"></i><b>Survol en avion</b><span>Décolle de l'aéroport FHB, devine le quartier survolé.</span><em id="best-sky"></em>
       </button>
       <button class="mode" data-mode="mission">
-        <i>🕵️</i><b>Missions</b><span>Trouve un lieu célèbre grâce aux pistes.</span><em id="best-mission"></em>
+        <i data-ic="survey"></i><b>Missions</b><span>Retrouve un lieu célèbre à l'aide des pistes.</span><em id="best-mission"></em>
       </button>
       <button class="mode" data-mode="explore">
-        <i>🧭</i><b>Explorer</b><span>Balade libre, fiches, mesures.</span><em>Sans chrono</em>
+        <i data-ic="compass"></i><b>Explorer</b><span>Carte libre, fiches, mesures de distance.</span><em>Sans chrono</em>
       </button>
     </div>
   </div>
 
-  <!-- boussole -->
   <div class="compass" id="compass" aria-hidden="true"><i>N</i><span>E</span><span>S</span><span>O</span></div>
 </section>
 
@@ -154,8 +161,8 @@
     <p class="end-score" id="endScore"></p>
     <ul class="recap" id="endRecap"></ul>
     <div class="end-act">
-      <button class="go" id="againBtn">↻ Rejouer</button>
-      <button class="ghost" id="menuBtn">Menu</button>
+      <button class="go" id="againBtn"><i data-ic="replay"></i>Rejouer</button>
+      <button class="ghost" id="menuBtn">Accueil</button>
     </div>
   </div>
 </section>
@@ -164,6 +171,7 @@
 <div class="offline" id="offline" hidden>Fond de carte indisponible (pas d'Internet ?) : le jeu continue avec les contours des communes.</div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="js/icons.js"></script>
 <script src="js/abidjan-communes.js"></script>
 <script src="js/config.js"></script>
 <script src="js/abidjan.js"></script>

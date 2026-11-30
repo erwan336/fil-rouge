@@ -27,6 +27,7 @@ index.html               le jeu
 css/abidjan.css          style « SIG néon »
 js/abidjan.js            logique du jeu et style de la carte
 js/abidjan-live.js       page d'accueil « centre de contrôle » et données en direct
+js/icons.js              icônes dessinées (trait fin, style instrument de cartographie)
 js/config.js             réglages (clé TomTom optionnelle)
 js/abidjan-communes.js   contours des 10 communes
 data/communes-abidjan.geojson   les mêmes contours au format GeoJSON
