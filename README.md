@@ -1,30 +1,29 @@
-# Fil Rouge
+# Abidjan Quest
 
-Jeu collaboratif interdisciplinaire (5 à 10 minutes) créé pour une journée SHS au Centre Léon Bérard (Lyon).
-Une maladie, six causes cachées : chaque joueur reçoit sur son téléphone un indice secret lié à sa discipline,
-et l'équipe doit parler pour retrouver les vraies causes sur le mur d'enquête. Chaque cause trouvée allume
-une couche sur une carte SIG du Rhône.
+Jeu de carte 3D, simple et tout public, sur les **10 communes d'Abidjan** (Abobo, Adjamé, Attécoubé, Cocody,
+Koumassi, Marcory, Plateau, Port-Bouët, Treichville, Yopougon).
 
-## Jouer
+## Les 3 modes
 
-- Ouvrir le site sur un grand écran, choisir la maladie et le mode (solo, équipe de 2-3 avec 3 niveaux, grand groupe).
-- Chaque joueur ouvre le même site sur son téléphone, touche « Rejoindre avec mon téléphone » et saisit le code affiché.
-- Aucun serveur : le code suffit pour que chaque téléphone retrouve ses indices.
+- **🎯 Trouve la commune** : un nom s'affiche, il faut toucher la commune sur la carte. Plus on est rapide, plus on gagne de points ; série de bonnes réponses = bonus.
+- **🚁 Vue du ciel** : la caméra survole un quartier en 3D, il faut deviner la commune parmi 4 choix.
+- **🧭 Explorer** : balade libre, fiche de chaque commune (superficie calculée par le SIG), outil « Mesurer » pour les distances.
+
+Un indice est disponible à chaque manche (−30 points). Le meilleur score est gardé dans le navigateur.
 
 ## Structure
 
 ```
-index.html            pages du jeu
-css/                  styles (base, mur d'enquête, SIG, effets d'accueil, finition)
-js/data.js            contenu : disciplines, maladies, pistes et indices
-js/map.js             carte SIG
-js/rhone-data.js      contours du Rhône utilisés par la carte
-js/app.js             logique du jeu
-js/home-fx.js         effets interactifs de l'accueil
-data/                 contours au format GeoJSON
+index.html               le jeu
+css/abidjan.css          style « SIG néon »
+js/abidjan.js            logique du jeu et style de la carte
+js/abidjan-communes.js   contours des 10 communes
+data/communes-abidjan.geojson   les mêmes contours au format GeoJSON
+fil-rouge.html           l'ancien jeu « Fil Rouge » (journée SHS du Centre Léon Bérard), toujours jouable
 ```
 
-## Données
+## Données et outils
 
-- Contour du département : IGN ADMIN EXPRESS. Intercommunalités : geo.api.gouv.fr.
-- **Toutes les valeurs affichées (nombre de malades, revenus, lieux de dépistage…) sont fictives** et servent uniquement au jeu.
+- Carte 3D : [MapLibre GL JS](https://maplibre.org/) (libre) et tuiles [OpenFreeMap](https://openfreemap.org/) (gratuites, sans clé).
+- Contours des communes, routes, eau et bâtiments : © contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL).
+- Le jeu a besoin d'Internet pour le fond de carte ; sans connexion, les contours des communes restent jouables.
