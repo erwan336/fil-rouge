@@ -150,6 +150,75 @@ const LANDUSE_TINT = (base, res, com, ind, edu, san) => ['match', ['get', 'class
   'residential', res, ['commercial', 'retail'], com, ['industrial', 'railway'], ind,
   ['school', 'university', 'college', 'kindergarten'], edu, 'hospital', san, base];
 
+/* Routes : une couleur par type de voie (autoroute, nationale, principale, secondaire) */
+const ROAD_COLOR = ['match', ['get', 'class'], 'motorway', '#ff2e88', 'trunk', '#ff8a00', 'primary', '#ffd400', '#19e3c2'];
+/* Circulation : on récupère les grandes routes visibles à l'écran, puis des « voitures »
+   avancent le long de ces lignes (vitesse selon le type de route). Seul le petit calque
+   des voitures est mis à jour : le fond de carte n'est jamais recalculé. */
+const CAR_SPEED = { motorway: 90, trunk: 70, primary: 52, secondary: 38 };          // mètres « de jeu » par image
+const CARS_MAX = innerWidth < 760 ? 160 : 360;
+let roadLines = [], cars = [];
+const segLen = (a, b) => km(a, b) * 1000;
+function collectRoads() {
+  if (!mapReady || !traffic || map.getZoom() < 10.5) { roadLines = []; cars = []; carCanvas.width && drawCars(); return; }
+  const seen = new Set(); roadLines = [];
+  for (const f of map.queryRenderedFeatures({ layers: ['road-main'] })) {
+    const parts = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
+    for (const pts of parts) {
+      if (pts.length < 2) continue;
+      const key = pts[0].join() + pts[pts.length - 1].join(); if (seen.has(key)) continue; seen.add(key);
+      const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + segLen(pts[i - 1], pts[i]));
+      if (cum[cum.length - 1] < 60) continue;
+      roadLines.push({ pts, cum, len: cum[cum.length - 1], cls: f.properties.class, oneway: f.properties.oneway === 1 });
+    }
+  }
+  const total = roadLines.reduce((a, l) => a + l.len, 0);
+  const n = Math.min(CARS_MAX, Math.round(total / 140));
+  cars = Array.from({ length: n }, () => newCar());
+}
+function newCar() {
+  // une route tirée au hasard, proportionnellement à sa longueur
+  let r = Math.random() * roadLines.reduce((a, l) => a + l.len, 0), line = roadLines[0];
+  for (const l of roadLines) { r -= l.len; if (r <= 0) { line = l; break; } }
+  const dir = line.oneway || Math.random() < .5 ? 1 : -1;
+  return { line, s: Math.random() * line.len, dir, v: (CAR_SPEED[line.cls] || 40) * (.7 + Math.random() * .6) };
+}
+function carPos(c) {
+  const { pts, cum } = c.line; let i = 1; while (i < cum.length - 1 && cum[i] < c.s) i++;
+  const t = (c.s - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), a = pts[i - 1], b = pts[i];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+function stepCars(scale) {
+  for (let k = 0; k < cars.length; k++) {
+    const c = cars[k]; c.s += c.dir * c.v * scale;
+    if (c.s < 0 || c.s > c.line.len) { const n = newCar(); n.s = n.dir > 0 ? 0 : n.line.len; cars[k] = n; }   // une nouvelle voiture entre
+  }
+}
+/* Les voitures sont dessinées sur un calque transparent posé sur la carte (aucun calcul de tuiles) */
+const carCanvas = document.createElement('canvas'), carCtx = carCanvas.getContext('2d');
+carCanvas.className = 'traffic';
+function sprite(rgb) {                                  // petit halo lumineux prêt à l'emploi
+  const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d');
+  const r = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.18, `rgba(${rgb},1)`); r.addColorStop(.45, `rgba(${rgb},.45)`); r.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = r; g.fillRect(0, 0, 32, 32); return c;
+}
+const SPRITES = { dark: [sprite('255,236,170'), sprite('255,45,85')], light: [sprite('30,90,230'), sprite('225,29,72')] };
+function drawCars() {
+  const W = carCanvas.clientWidth, H = carCanvas.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  if (carCanvas.width !== Math.round(W * dpr) || carCanvas.height !== Math.round(H * dpr)) { carCanvas.width = Math.round(W * dpr); carCanvas.height = Math.round(H * dpr); }
+  carCtx.setTransform(dpr, 0, 0, dpr, 0, 0); carCtx.clearRect(0, 0, W, H);
+  if (!traffic || !cars.length) return;
+  const z = map.getZoom(), size = Math.max(5, Math.min(22, (z - 9.5) * 3.4)), half = size / 2;
+  const [spA, spB] = SPRITES[theme];
+  carCtx.globalCompositeOperation = theme === 'light' ? 'source-over' : 'lighter';
+  for (const c of cars) {
+    const p = map.project(carPos(c));
+    if (p.x < -20 || p.y < -20 || p.x > W + 20 || p.y > H + 20) continue;
+    carCtx.drawImage(c.dir > 0 ? spA : spB, p.x - half, p.y - half, size, size);
+  }
+}
+
 const STYLE = {
   version: 8,
   glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
@@ -157,6 +226,9 @@ const STYLE = {
   sources: {
     [OMT]: { type: 'vector', url: 'https://tiles.openfreemap.org/planet',
       attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>' },
+    sat: { type: 'raster', tileSize: 256, maxzoom: 19,
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      attribution: 'Imagerie © Esri, Maxar, Earthstar Geographics' },
     btypes: { type: 'geojson', data: 'data/batiments-abidjan.geojson' },
     communes: { type: 'geojson', data: COMMUNES },
     labels: { type: 'geojson', data: { type: 'FeatureCollection', features: COMS.map(c => ({ type: 'Feature', id: c.id, properties: { name: c.name }, geometry: { type: 'Point', coordinates: c.label } })) } },
@@ -166,6 +238,7 @@ const STYLE = {
   },
   layers: [
     { id: 'bg', type: 'background', paint: { 'background-color': '#05090d' } },
+    { id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 300, 'raster-saturation': -.1, 'raster-contrast': .08 } },
     { id: 'landuse', type: 'fill', source: OMT, 'source-layer': 'landuse',
       paint: { 'fill-color': LANDUSE_TINT('#0a1117', '#17150a', '#1a0c16', '#110f22', '#08152a', '#220b0b'), 'fill-opacity': .95 } },
     { id: 'green', type: 'fill', source: OMT, 'source-layer': 'landcover', filter: ['match', ['get', 'class'], ['wood', 'grass', 'wetland', 'farmland'], true, false],
@@ -180,12 +253,11 @@ const STYLE = {
     { id: 'road-glow', type: 'line', source: OMT, 'source-layer': 'transportation',
       filter: ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary'], true, false],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#19e3c2', 'line-opacity': .25, 'line-blur': 4, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 2, 16, 16] } },
+      paint: { 'line-color': ROAD_COLOR, 'line-opacity': .35, 'line-blur': 5, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3, 16, 20] } },
     { id: 'road-main', type: 'line', source: OMT, 'source-layer': 'transportation',
       filter: ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary'], true, false],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk'], '#5cffd6', '#13a993'],
-        'line-width': ['interpolate', ['linear'], ['zoom'], 9, .6, 16, 4] } },
+      paint: { 'line-color': ROAD_COLOR, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, .7, 16, 5] } },
     { id: 'rail', type: 'line', source: OMT, 'source-layer': 'transportation', filter: ['==', ['get', 'class'], 'rail'],
       paint: { 'line-color': '#7b5cff', 'line-opacity': .6, 'line-width': 1.2, 'line-dasharray': [2, 2] } },
     /* halos orange qui « respirent » au centre des communes */
@@ -256,9 +328,8 @@ const THEME_PAINT = [
   ['water-glow', 'line-color', '#19e3c2', '#4aa6cf'],
   ['aeroway', 'line-color', '#2b3d49', '#c7ced3'],
   ['road-minor', 'line-color', '#163039', '#ffffff'],
-  ['road-glow', 'line-opacity', .25, 0],
-  ['road-main', 'line-color', ['match', ['get', 'class'], ['motorway', 'trunk'], '#5cffd6', '#13a993'],
-                              ['match', ['get', 'class'], ['motorway', 'trunk'], '#ff9f1c', '#f3c66b']],
+  ['road-glow', 'line-opacity', .35, .18],
+  ['road-main', 'line-color', ROAD_COLOR, ['match', ['get', 'class'], 'motorway', '#e0206f', 'trunk', '#f07800', 'primary', '#e8b800', '#0fa38c']],
   ['bld', 'fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#0f4a39', 12, '#1a9a68', 35, '#2fe08a', 90, '#b6ffd9'],
                                   ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#dfe3df', 35, '#c9d1cb', 90, '#aeb9b1']],
   ['bld-hi', 'fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#2bff95', 40, '#b6ffd9'], '#86e3b6'],
@@ -276,6 +347,20 @@ const SKY = {
   light: { 'sky-color': '#bfdcee', 'horizon-color': '#f2f6f3', 'fog-color': '#eef2ef', 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .55, 'atmosphere-blend': 0 }
 };
 let theme = store.get('aq-theme') === 'light' ? 'light' : 'dark', mapReady = false;
+/* ---------- Fond de carte : plan ou satellite ---------- */
+let basemap = store.get('aq-base') === 'sat' ? 'sat' : 'plan', traffic = true;
+const PLAN_FILLS = ['landuse', 'green', 'park', 'water'];
+function applyBasemap(b, quiet) {
+  basemap = b; store.set('aq-base', b);
+  $('satBtn').setAttribute('aria-pressed', b === 'sat');
+  if (!mapReady) return;
+  const sat = b === 'sat';
+  vis(['sat'], sat); vis(PLAN_FILLS, !sat);
+  map.setPaintProperty('bld', 'fill-extrusion-opacity', sat ? .55 : .88);
+  map.setPaintProperty('com-fill', 'fill-opacity', ['case', STATE('bad'), .35, STATE('good'), .22, STATE('hover'), .14, sat ? 0 : .03]);
+  if (!quiet) toast(sat ? '🛰️ Vue satellite' : '🗺️ Vue plan', '', 900);
+}
+
 function applyTheme(t) {
   theme = t; store.set('aq-theme', t);
   document.body.classList.toggle('light', t === 'light');
@@ -295,6 +380,11 @@ const overview = (duration = 1600) => map.fitBounds(ALL_BBOX, { padding: { top: 
 const flyCommune = (c, opt = {}) => map.fitBounds(c.bbox, { padding: { top: 140, bottom: 60, left: innerWidth > 760 ? 400 : 30, right: 40 },
   pitch: 58, bearing: (Math.random() - .5) * 60, maxZoom: 15.2, duration: 2200, ...opt });
 
+/* après chaque déplacement de la carte, on repère les routes visibles (avec un petit délai) */
+let roadTimer = null;
+const scheduleRoads = () => { clearTimeout(roadTimer); roadTimer = setTimeout(collectRoads, 350); };
+map.on('moveend', scheduleRoads);
+map.on('idle', () => { if (traffic && !cars.length) scheduleRoads(); });
 let tileErr = 0;
 map.on('error', e => { if (e && e.sourceId === OMT && ++tileErr > 3) $('offline').hidden = false; });
 
@@ -418,6 +508,11 @@ function showMenu() {
 }
 function spin(t = 0) {
   if (G.spin && !map.isMoving() && !document.hidden) map.setBearing(map.getBearing() + .04);
+  if (cars.length && !document.hidden) {
+    const dt = Math.min(.1, (t - (spin.flow || t)) / 1000); spin.flow = t;
+    // vitesse ramenée à l'échelle de l'écran : on voit bouger les voitures à tous les zooms
+    stepCars(dt * Math.pow(2, 15 - map.getZoom())); drawCars();
+  }
   if (t - (spin.last || 0) > 120 && map.getLayer('com-pulse') && !document.hidden) {
     spin.last = t; map.setPaintProperty('com-pulse', 'circle-opacity', .12 + .12 * Math.sin(t / 700));
   }
@@ -630,7 +725,8 @@ function identify(f, lngLat) {
    ÉVÉNEMENTS
    ===================================================================== */
 map.on('load', () => {
-  mapReady = true; applyTheme(theme); renderLegend();
+  map.getContainer().appendChild(carCanvas);
+  mapReady = true; applyTheme(theme); renderLegend(); applyBasemap(basemap, true);
   let hov = null;
   map.on('mousemove', 'com-fill', e => {
     if (G.mode === 'sky' || G.mode === 'mission' || ruler) return;
@@ -679,6 +775,8 @@ $('againBtn').onclick = () => start(G.mode);
 $('menuBtn').onclick = showMenu;
 $('homeBtn').onclick = showMenu;
 $('muteBtn').onclick = () => { muted = !muted; $('muteBtn').textContent = muted ? '🔇' : '🔊'; };
+$('satBtn').onclick = () => { SFX.click(); applyBasemap(basemap === 'sat' ? 'plan' : 'sat'); };
+$('trafficBtn').onclick = () => { SFX.click(); traffic = !traffic; $('trafficBtn').setAttribute('aria-pressed', traffic); collectRoads(); drawCars(); };
 $('themeBtn').onclick = () => { SFX.click(); applyTheme(theme === 'light' ? 'dark' : 'light'); };
 $('legendBtn').onclick = () => showLegend($('legend').hidden);
 $('legendList').onclick = e => {

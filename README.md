@@ -10,7 +10,7 @@ Koumassi, Marcory, Plateau, Port-Bouët, Treichville, Yopougon).
 - **🕵️ Missions** : retrouver un lieu célèbre (cathédrale, pont, stade, marché…) grâce à des pistes ; 3 essais, avec « chaud / froid », la distance et la direction.
 - **🧭 Explorer** : balade libre, fiche de chaque commune (superficie calculée par le SIG), bulle d'information sur les bâtiments, outil « Mesurer ».
 
-Bouton ☀️ / 🌙 : mode clair ou sombre. Bouton 🎨 : légende des bâtiments par type (habitat, commerces, industrie, écoles, santé, culte, administration, chantiers), chaque type peut être allumé ou éteint.
+Bouton ☀️ / 🌙 : mode clair ou sombre. Bouton 🛰️ : fond satellite (imagerie Esri). Bouton 🚦 : circulation animée (voitures lumineuses sur les grandes routes, colorées par type de voie). Bouton 🎨 : légende des bâtiments par type (habitat, commerces, industrie, écoles, santé, culte, administration, chantiers), chaque type peut être allumé ou éteint.
 
 Un indice est disponible à chaque manche (−30 points). Le meilleur score est gardé dans le navigateur.
 
@@ -28,5 +28,6 @@ data/batiments-abidjan.geojson  14 670 bâtiments dont le type est connu (OpenSt
 ## Données et outils
 
 - Carte 3D : [MapLibre GL JS](https://maplibre.org/) (libre) et tuiles [OpenFreeMap](https://openfreemap.org/) (gratuites, sans clé).
+- Fond satellite : imagerie © Esri, Maxar, Earthstar Geographics (Esri World Imagery).
 - Contours des communes, routes, eau et bâtiments : © contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL).
 - Le jeu a besoin d'Internet pour le fond de carte ; sans connexion, les contours des communes restent jouables.
