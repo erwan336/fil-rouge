@@ -675,3 +675,6 @@ kbd{display:inline-block;min-width:20px;padding:1px 5px;margin-right:2px;border:
 .sp-sel small{display:block;color:var(--muted);font-family:var(--mono);font-size:.68rem;margin-top:2px}
 .sp-sel button{grid-column:1/-1;background:none;border:1px solid var(--rule-strong);border-radius:2px;padding:5px;font-size:.76rem;color:var(--ink)}
 .sp-sel button:hover{border-color:var(--accent)}
+
+/* une ligne SOTRA choisie : on masque les repères des autres communes */
+body.line-focus .cring:not(.on){opacity:.25}

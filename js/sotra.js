@@ -59,11 +59,30 @@
     try { localStorage.setItem('aq-sotra-com', JSON.stringify([...picked])); } catch (e) { /* rien */ }
   }
   /* choisir une ligne : son itinéraire est tracé, la carte s'y cadre, et seuls ses bus roulent */
+  /* mode « itinéraire seul » : quand une ligne est choisie, on masque les routes, la circulation
+     et les autres communes ; seules restent la ligne et les communes qu'elle traverse */
+  const ROADS = ['road-minor', 'road-glow', 'road-main', 'rail', 'street-name', 'aeroway'];
+  let roadVis = null;
+  function focusMode(l) {
+    if (l) {
+      if (!roadVis) roadVis = ROADS.map(id => [id, map.getLayer(id) ? map.getLayoutProperty(id, 'visibility') || 'visible' : null]);
+      vis(ROADS, false);
+      const f = ['in', ['get', 'name'], ['literal', l.coms]];
+      ['com-fill', 'com-line', 'com-glow'].forEach(id => map.getLayer(id) && map.setFilter(id, f));
+      if (typeof carCanvas !== 'undefined') carCanvas.style.display = 'none';
+      document.body.classList.add('line-focus');
+    } else {
+      if (roadVis) roadVis.forEach(([id, v]) => { if (v) map.setLayoutProperty(id, 'visibility', v); }); roadVis = null;
+      ['com-fill', 'com-line', 'com-glow'].forEach(id => map.getLayer(id) && map.setFilter(id, null));
+      if (typeof carCanvas !== 'undefined') carCanvas.style.display = '';
+      document.body.classList.remove('line-focus');
+    }
+  }
   function selectLine(i) {
     sel = i; popup && popup.remove();
     buses = sel >= 0 ? [0, .2, .4, .6, .8].map(f => ({ l: data.lines[sel], s: data.lines[sel].len * f, dir: f < .5 ? 1 : -1 }))
                      : data.lines.flatMap(l => [0, .5].map(f => ({ l, s: l.len * f, dir: f ? -1 : 1 })));
-    applyFilter();
+    applyFilter(); focusMode(sel >= 0 ? data.lines[sel] : null);
     if (sel >= 0) { const b = data.lines[sel].line.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [180, 90, -180, -90]);
       userTouched = true; G.spin = false;
       map.fitBounds(b, { padding: innerWidth > 900 ? { top: 120, bottom: 60, left: 380, right: 300 } : { top: 100, bottom: 320, left: 20, right: 20 }, pitch: 45, duration: 1800 }); }
@@ -166,6 +185,7 @@
       panel.hidden = !!quiet; paintPanel();
       if (!quiet) toast(`${data.lines.length} lignes SOTRA · bus simulés`, '', 1500);
     } else {
+      if (sel >= 0) selectLine(-1);
       vis(['sotra-line', 'sotra-stop', 'sotra-stop-name'], false); cv.hidden = true; panel.hidden = true; cancelAnimationFrame(raf); popup && popup.remove();
     }
     try { localStorage.setItem('aq-sotra', on ? '1' : ''); } catch (e) { /* rien */ }
