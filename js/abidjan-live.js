@@ -130,6 +130,8 @@ function selectCommune(c, fromUser) {
   replay($('selCard')); renderTop(); renderSensors();
   if (fromUser) { addLog('zone', `Zone surveillée : ${c.name}.`); SFX.click(); }
 }
+/* clic sur une commune : la carte zoome dessus (la commune reste affichée, la rotation s'arrête) */
+function zoomTo(c) { holdUntil = Date.now() + 60000; G.spin = false; userTouched = true; flyCommune(c, { duration: 1600 }); }
 function cycle() { clearInterval(selTimer); selTimer = setInterval(() => { if (G.mode == null && !document.hidden && !hoverOn && Date.now() > holdUntil) selectCommune(COMS[(selIdx + 1) % COMS.length]); }, 7000); }
 
 /* ---------- anneaux animés sur chaque commune ---------- */
@@ -140,7 +142,7 @@ function addRings() {
     el.innerHTML = `<svg viewBox="0 0 80 80" aria-hidden="true"><circle class="r1" cx="40" cy="40" r="20"/><circle class="r2" cx="40" cy="40" r="30"/>
         <path class="tk" d="M40 12v10M40 58v10M12 40h10M58 40h10"/><circle class="r3" cx="40" cy="40" r="2.6"/></svg>
       <b>${c.name}</b><small>${Math.abs(c.label[1]).toFixed(2)}°N · ${Math.abs(c.label[0]).toFixed(2)}°O</small>`;
-    el.onclick = e => { e.stopPropagation(); selectCommune(c, true); cycle(); };
+    el.onclick = e => { e.stopPropagation(); selectCommune(c, true); zoomTo(c); };
     const m = new maplibregl.Marker({ element: el }).setLngLat(c.label).addTo(map); m._com = c; return m;
   });
 }
@@ -228,7 +230,7 @@ map.on('load', () => {
   map.on('mouseleave', 'com-fill', () => { if (hoverOn) { hoverOn = false; holdUntil = Date.now() + 15000; } });   // on garde la commune le temps de lire
   map.on('click', 'com-fill', e => {
     if (!onHome() || !e.features.length) return;
-    const c = byId(e.features[0].id); if (c) { selectCommune(c, true); holdUntil = Date.now() + 15000; }
+    const c = byId(e.features[0].id); if (c) { selectCommune(c, true); zoomTo(c); }
   });
   loadWeather(true); loadAirSea(true);
   setInterval(() => loadWeather(false), 10 * 60 * 1000);       // météo : toutes les 10 minutes
