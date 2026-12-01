@@ -48,14 +48,20 @@
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     if (document.hidden || document.body.classList.contains('racing') || (typeof dragging !== 'undefined' && dragging)) return;
-    const step = KMH * ACCEL / 3600 * dt, z = map.getZoom(), big = z >= 14, r = big ? 9 : Math.max(2.5, (z - 9) * 1.2);
+    const step = KMH * ACCEL / 3600 * dt, z = map.getZoom(), big = z >= 14;
+    // chaque bus est un petit trait allongé, orienté dans son sens de marche (comme un petit train)
+    const len = big ? 30 : Math.max(6, (z - 9) * 2.4), wid = big ? 9 : Math.max(2.5, (z - 9) * .9);
+    ctx.lineCap = 'round';
     for (const b of buses) {
       b.s += b.dir * step; if (b.s > b.l.len) { b.s = b.l.len; b.dir = -1; } else if (b.s < 0) { b.s = 0; b.dir = 1; }
-      const p = map.project(posOn(b.l, b.s)); if (p.x < -20 || p.y < -20 || p.x > W + 20 || p.y > H + 20) continue;
-      ctx.fillStyle = b.l.color; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6;
-      if (big) { ctx.beginPath(); ctx.roundRect(p.x - 13, p.y - 8, 26, 16, 4); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#ffffff'; ctx.font = '700 10px "IBM Plex Mono",monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.l.ref, p.x, p.y + .5); }
-      else { ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 6.283); ctx.fill(); ctx.stroke(); }
+      const p = map.project(posOn(b.l, b.s)); if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
+      const q = map.project(posOn(b.l, Math.max(0, Math.min(b.l.len, b.s - b.dir * .08))));
+      let dx = p.x - q.x, dy = p.y - q.y; const m = Math.hypot(dx, dy) || 1; dx /= m; dy /= m;
+      const tx = p.x - dx * len, ty = p.y - dy * len;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(p.x, p.y);
+      ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = wid + 3; ctx.stroke();
+      ctx.strokeStyle = b.l.color; ctx.lineWidth = wid; ctx.stroke();
+      if (big) { ctx.fillStyle = '#ffffff'; ctx.font = '700 9px "IBM Plex Mono",monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.l.ref, (p.x + tx) / 2, (p.y + ty) / 2 + .5); }
     }
   }
 
