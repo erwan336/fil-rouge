@@ -32,6 +32,7 @@ const ICONS = {
   signal:   '<circle cx="12" cy="12" r="1.8"/><path d="M8.4 8.4a5.1 5.1 0 0 0 0 7.2M15.6 8.4a5.1 5.1 0 0 1 0 7.2M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13"/>',
   journal:  '<path d="M5 3.5h12.5v17H5z"/><path d="M8.5 8h6M8.5 11.5h6M8.5 15h3.5"/>',
   alert:    '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.2v.01"/>',
+  flag:     '<path d="M5 21V3.5"/><path d="M5 4h13l-2.5 4.5L18 13H5"/><path d="M9 4v9M13 4v9M5 8.5h11.5"/>',
   chevron:  '<path d="M6 9.5l6 6 6-6"/>',
   arrow:    '<path d="M4.5 12h15M13.5 6l6 6-6 6"/>',
   replay:   '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 3.5v4h4"/>',

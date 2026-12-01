@@ -9,6 +9,10 @@ Fond satellite sombre, anneaux animés sur les 10 communes, fiche de la commune 
 
 Trafic routier **réel** : optionnel, avec une clé gratuite TomTom à coller dans `js/config.js`. Sans clé, la circulation affichée est une simulation.
 
+## Course (Abidjan seulement)
+
+**Grand Prix du Plateau** : course de karts sur un circuit de 2,6 km tracé dans les vraies rues du Plateau (boulevard de la République, avenue Thomas-d'Aquin…). Choix de la difficulté et du nombre de tours, 12 pilotes, décompte, caméra derrière le kart, 7 adversaires, drift (Espace) avec mini-turbo, bonus turbo (E), pause (Échap), mini-carte, résultats et record. Clavier ZQSD, WASD ou flèches ; boutons tactiles sur téléphone.
+
 ## Les 4 modes
 
 - **🎯 Trouve la commune** : un nom s'affiche, il faut toucher la commune sur la carte. Plus on est rapide, plus on gagne de points ; série de bonnes réponses = bonus.
@@ -27,6 +31,7 @@ index.html               le jeu
 css/abidjan.css          style « SIG néon »
 js/abidjan.js            logique du jeu et style de la carte
 js/abidjan-live.js       page d'accueil « centre de contrôle » et données en direct
+js/course.js             la course de karts « Grand Prix du Plateau »
 js/icons.js              icônes dessinées (trait fin, style instrument de cartographie)
 js/config.js             réglages (clé TomTom optionnelle)
 js/abidjan-communes.js   contours des 10 communes
