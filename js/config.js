@@ -8,5 +8,8 @@
    affichée est une simulation.
    ===================================================================== */
 const CONFIG = {
-  tomtomKey: ''
+  tomtomKey: '',
+  /* Compteur de visites (optionnel, gratuit, sans cookies) : créez un compte sur https://www.goatcounter.com,
+     choisissez un nom (ex. abidjanquest) et écrivez-le entre les guillemets. Tableau de bord : https://NOM.goatcounter.com */
+  goatcounter: ''
 };

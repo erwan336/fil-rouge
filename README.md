@@ -41,7 +41,8 @@ js/abidjan-live.js       page d'accueil « centre de contrôle » et données en
 js/course.js             le Grand Prix d'Abidjan, course de karts (règles, tableau de bord)
 js/course3d.js           le décor et les karts en vraie 3D (Three.js)
 js/icons.js              icônes dessinées (trait fin, style instrument de cartographie)
-js/config.js             réglages (clé TomTom optionnelle)
+js/config.js             réglages (clé TomTom et compteur de visites GoatCounter, optionnels)
+js/visites.js            compteur de visites GoatCounter (actif seulement si un nom est mis dans js/config.js)
 js/abidjan-communes.js   contours des 10 communes
 data/communes-abidjan.geojson   les mêmes contours au format GeoJSON
 data/batiments-abidjan.geojson  14 670 bâtiments dont le type est connu (OpenStreetMap)
