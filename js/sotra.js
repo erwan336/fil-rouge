@@ -49,6 +49,7 @@
     map.setFilter('sotra-stop', stopF); map.setFilter('sotra-stop-name', ['all', stopF, ['!=', ['get', 'name'], '']]);
     map.setPaintProperty('sotra-line', 'line-width', sel >= 0 ? ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8] : ['interpolate', ['linear'], ['zoom'], 11, 1.4, 16, 4]);
     map.setPaintProperty('sotra-line', 'line-opacity', sel >= 0 ? 1 : .7);
+    map.setPaintProperty('sotra-stop', 'icon-opacity', sel >= 0 ? 1 : ['step', ['zoom'], 0, 14.5, 1]);
     const box = document.getElementById('spSel');
     if (sel >= 0) { const l = data.lines[sel]; box.hidden = false;
       box.innerHTML = `<i style="background:${l.color}"></i><span><b>Ligne ${esc(l.ref)}</b> ${esc(l.name)}<small>${l.km.toLocaleString('fr-FR')} km · ${l.stops.length} arrêts · bus simulés</small></span><button id="spBack">Toutes les lignes</button>`;
@@ -97,8 +98,20 @@
     const before = map.getLayer('city-glow') ? 'city-glow' : undefined;
     map.addLayer({ id: 'sotra-line', type: 'line', source: 'sotra', layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.4, 16, 4], 'line-opacity': .7 } }, before);
-    map.addLayer({ id: 'sotra-stop', type: 'circle', source: 'sotra-stops', minzoom: 14.5,
-      paint: { 'circle-radius': 3.4, 'circle-color': '#ffffff', 'circle-stroke-color': '#13262f', 'circle-stroke-width': 1.4 } }, before);
+    /* pictogramme « arrêt de bus » : petit panneau carré avec un bus, dessiné une fois */
+    if (!map.hasImage('bus-stop')) {
+      const c = document.createElement('canvas'); c.width = c.height = 40; const g = c.getContext('2d');
+      g.fillStyle = '#ffffff'; g.strokeStyle = '#13262f'; g.lineWidth = 3;
+      g.beginPath(); g.roundRect(3, 3, 34, 34, 8); g.fill(); g.stroke();
+      g.fillStyle = '#13262f'; g.beginPath(); g.roundRect(11, 9, 18, 19, 3); g.fill();              // le bus
+      g.fillStyle = '#ffffff'; g.fillRect(13.5, 12, 13, 6);                                            // pare-brise
+      g.fillRect(13, 22, 3, 2.5); g.fillRect(24, 22, 3, 2.5);                                          // phares
+      g.fillStyle = '#13262f'; g.fillRect(12.5, 28, 4, 3.5); g.fillRect(23.5, 28, 4, 3.5);             // roues
+      map.addImage('bus-stop', g.getImageData(0, 0, 40, 40), { pixelRatio: 2 });
+    }
+    map.addLayer({ id: 'sotra-stop', type: 'symbol', source: 'sotra-stops',
+      layout: { 'icon-image': 'bus-stop', 'icon-size': ['interpolate', ['linear'], ['zoom'], 11, .6, 14, .8, 17, 1.05], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+      paint: { 'icon-opacity': ['step', ['zoom'], 0, 14.5, 1] } }, before);
     // noms des arrêts : seulement en zoomant, sans chevauchement (la carte n'est pas encombrée)
     map.addLayer({ id: 'sotra-stop-name', type: 'symbol', source: 'sotra-stops', minzoom: 16.4, filter: ['!=', ['get', 'name'], ''],
       layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true },
@@ -106,11 +119,11 @@
     buses = data.lines.flatMap(l => [0, .5].map(f => ({ l, s: l.len * f, dir: f ? -1 : 1 })));     // deux bus par ligne, aller-retour
     const pop = (ll, html) => { popup && popup.remove(); popup = new maplibregl.Popup({ className: 'aq-pop', maxWidth: '280px', offset: 8 }).setLngLat(ll).setHTML(html).addTo(map); };
     map.on('click', 'sotra-stop', e => {
-      if (!on) return; const p = e.features[0].properties;
+      if (!on || (sel < 0 && map.getZoom() < 14.5)) return; const p = e.features[0].properties;
       pop(e.lngLat, `<span class="pop-type"><i style="background:#ffffff;border:1px solid #13262f"></i>Arrêt SOTRA</span><b>${esc(p.name || 'Arrêt sans nom')}</b><small>Lignes : ${esc(p.refs)}</small>`);
     });
     map.on('click', 'sotra-line', e => {
-      if (!on || map.queryRenderedFeatures(e.point, { layers: ['sotra-stop'] }).length) return;
+      if (!on || ((sel >= 0 || map.getZoom() >= 14.5) && map.queryRenderedFeatures(e.point, { layers: ['sotra-stop'] }).length)) return;
       const l = data.lines[e.features[0].id];
       pop(e.lngLat, `<span class="pop-type"><i style="background:${l.color}"></i>Ligne SOTRA ${esc(l.ref)}</span><b>${esc(l.name)}</b><small>${l.km.toLocaleString('fr-FR')} km · ${l.stops.length} arrêts · passe par ${esc(l.coms.join(', '))} · bus simulés</small>`);
     });
