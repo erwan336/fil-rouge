@@ -1,0 +1,258 @@
+/* =====================================================================
+   COURSE · rendu 3D (Three.js)
+   Un vrai décor 3D autour du circuit du Plateau : route goudronnée,
+   trottoirs pavés, barrières aux couleurs ivoiriennes, immeubles
+   (emprises OpenStreetMap, murs avec fenêtres), palmiers, lampadaires
+   pavoisés, parasols, public qui agite le drapeau de la Côte d'Ivoire,
+   arche de départ, ciel et nuages, karts en volume avec leur drapeau.
+   La logique de course reste dans js/course.js.
+   ===================================================================== */
+const Race3D = (() => {
+  if (typeof THREE === 'undefined') return null;
+  const T = THREE, CI = [0xf77f00, 0xffffff, 0x009e60];             // orange, blanc, vert
+  let renderer, scene, cam, canvas, built = false, nbSrc = 0, karts = [], boxes = [], me = null, flame = null, t0 = 0;
+  let CURVY = [], wave = null;                                       // wave : drapeaux agités par le public
+  const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P3 = new T.Vector3(), S1 = new T.Vector3(1, 1, 1);
+  const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(20261201);
+
+  /* ---------- petites aides ---------- */
+  function Buf() { return { p: [], c: [], u: [], i: [] }; }
+  function quad(b, a, bb, c, d, col, uv) {           // 4 coins [x,y,z] dans l'ordre, une couleur
+    const n = b.p.length / 3; [a, bb, c, d].forEach(v => { b.p.push(v[0], v[1], v[2]); b.c.push(col.r, col.g, col.b); });
+    (uv || [[0, 0], [1, 0], [1, 1], [0, 1]]).forEach(q => b.u.push(q[0], q[1]));
+    b.i.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  }
+  function mesh(b, mat) {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(b.p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(b.c, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(b.u, 2)); g.setIndex(b.i); g.computeVertexNormals();
+    return new T.Mesh(g, mat);
+  }
+  const V = (x, y, h = 0) => [x, h, -y];              // repère du jeu (x est, y nord) → Three (y en haut)
+  function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.anisotropy = 4; return t; }
+  /* drapeau de la Côte d'Ivoire : orange (côté mât), blanc, vert */
+  let flagT = null, flagM = null;
+  const flagTex = () => flagT || (flagT = canvasTex(96, 64, (g, w, h) => { g.fillStyle = '#f77f00'; g.fillRect(0, 0, w / 3, h); g.fillStyle = '#ffffff'; g.fillRect(w / 3, 0, w / 3, h); g.fillStyle = '#009e60'; g.fillRect(2 * w / 3, 0, w / 3 + 1, h); }));
+  const flagMat = () => flagM || (flagM = new T.MeshBasicMaterial({ map: flagTex(), side: T.DoubleSide }));
+  /* texture « grain » (goudron, béton) ou pavés (joints) : presque blanche, la couleur vient de la géométrie */
+  function grainTex(dots, joints) {
+    const t = canvasTex(128, 128, (g, w, h) => {
+      g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, w, h);
+      for (let k = 0; k < dots; k++) { g.fillStyle = `rgba(${rnd() < .6 ? '30,30,30' : '255,255,255'},${(.05 + rnd() * .17).toFixed(2)})`; const s = 1 + rnd() * 2; g.fillRect(rnd() * w, rnd() * h, s, s); }
+      if (joints) { g.strokeStyle = 'rgba(70,62,50,.4)'; g.lineWidth = 1.5; for (let k = 0; k <= joints; k++) { const p = k * w / joints; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, h); g.moveTo(0, p); g.lineTo(w, p); g.stroke(); } }
+    });
+    t.wrapS = t.wrapT = T.RepeatWrapping; return t;
+  }
+  const place = (im, i, x, y, z, yaw = 0, k = 1) => { E.set(0, yaw, 0); Q.setFromEuler(E); P3.set(x, y, z); M.compose(P3, Q, new T.Vector3(k, k, k)); im.setMatrixAt(i, M); };
+
+  /* ---------- le décor ---------- */
+  function build(P, TAN, HALF, buildings) {
+    scene = new T.Scene(); karts = []; boxes = []; nbSrc = buildings.length;
+    scene.background = canvasTex(8, 256, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#3f8fd6'); l.addColorStop(.55, '#9fd0f2'); l.addColorStop(1, '#e6f1f5'); g.fillStyle = l; g.fillRect(0, 0, w, h); });
+    scene.fog = new T.Fog(0xdcebf0, 170, 780);
+    scene.add(new T.HemisphereLight(0xffffff, 0xcbbd9f, .62));
+    const sun = new T.DirectionalLight(0xfff1d8, .52); sun.position.set(-300, 500, 200); scene.add(sun);
+    const N = P.length, nrm = i => [TAN[i][1], -TAN[i][0]], col = h => new T.Color(h), hd = i => Math.atan2(TAN[i][0], TAN[i][1]);
+    const off = (i, o, h = 0) => { i = ((i % N) + N) % N; const n = nrm(i); return V(P[i][0] + n[0] * o, P[i][1] + n[1] * o, h); };
+    const xy = (i, o) => { const n = nrm(i); return [P[i][0] + n[0] * o, P[i][1] + n[1] * o]; };
+    const KERB = .14;
+    /* vrai si le point est à moins de d mètres de l'axe de la piste : sert à ne rien poser sur la route dans les virages serrés */
+    const onTrack = (x, y, d) => { const d2 = d * d; for (let i = 0; i < N; i += 2) if ((P[i][0] - x) ** 2 + (P[i][1] - y) ** 2 < d2) return true; return false; };
+    /* largeur du trottoir de chaque côté (réduite à l'intérieur des virages serrés pour ne pas recouvrir la route) */
+    const walkW = [-1, 1].map(s => P.map((_, i) => { for (const w of [8, 6.5, 5, 3.6, 2.4, 1.5]) { const p = xy(i, s * (HALF + w)); if (!onTrack(p[0], p[1], HALF + .9)) return w; } return 0; }));
+
+    // sol de la ville
+    // (découpé en petites dalles et placé nettement sous la route : sinon la route peut disparaître dessous)
+    const gt = grainTex(2600); gt.repeat.set(900, 900);
+    const cxy = P.reduce((a, p) => [a[0] + p[0] / N, a[1] + p[1] / N], [0, 0]);
+    const ground = new T.Mesh(new T.PlaneGeometry(3600, 3600, 60, 60), new T.MeshLambertMaterial({ color: 0xbdb39c, map: gt, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.set(cxy[0], -.1, -cxy[1]); scene.add(ground);
+
+    // route goudronnée, marquages, trottoirs pavés avec bordure
+    const road = Buf(), walk = Buf(), asphalt = col(0x545862), white = col(0xf1eee4), yellow = col(0xe8b923), pave = col(0xcfc8b6), kerb = col(0xa9a497);
+    for (let i = 0; i < N; i++) { const j = i + 1, v1 = i * .57, v2 = j * .57;
+      quad(road, off(i, -HALF - .95, .03), off(i, HALF + .95, .03), off(j, HALF + .95, .03), off(j, -HALF - .95, .03), asphalt, [[-2.3, v1], [2.3, v1], [2.3, v2], [-2.3, v2]]);
+      quad(road, off(i, -HALF + .35, .05), off(i, -HALF + .7, .05), off(j, -HALF + .7, .05), off(j, -HALF + .35, .05), white);
+      quad(road, off(i, HALF - .7, .05), off(i, HALF - .35, .05), off(j, HALF - .35, .05), off(j, HALF - .7, .05), white);
+      if (i % 8 < 3) [-HALF / 3, HALF / 3].forEach(o => quad(road, off(i, o - .14, .05), off(i, o + .14, .05), off(j, o + .14, .05), off(j, o - .14, .05), white));
+      if (CURVY[i]) quad(road, off(i, HALF - 1.9, .045), off(i, HALF - .8, .045), off(j, HALF - .8, .045), off(j, HALF - 1.9, .045), i % 4 < 2 ? yellow : white);
+      [-1, 1].forEach((s, si) => { const w1 = walkW[si][i], w2 = walkW[si][j % N]; if (!w1 || !w2) return; const a = s * (HALF + .95), b1 = s * (HALF + w1), b2 = s * (HALF + w2);
+        quad(walk, off(i, a, KERB), off(i, b1, KERB), off(j, b2, KERB), off(j, a, KERB), pave, [[a / 2, i], [b1 / 2, i], [b2 / 2, j], [a / 2, j]]);
+        quad(walk, off(i, a, .03), off(j, a, .03), off(j, a, KERB), off(i, a, KERB), kerb); });
+    }
+    for (let k = 0; k < 14; k++) for (let r = 0; r < 2; r++) { const o = -HALF + k * (2 * HALF / 14), w = 2 * HALF / 14;      // ligne de départ en damier
+      quad(road, off(r, o, .06), off(r, o + w, .06), off(r + 1, o + w, .06), off(r + 1, o, .06), (k + r) % 2 ? col(0x111111) : white); }
+    scene.add(mesh(road, new T.MeshLambertMaterial({ vertexColors: true, map: grainTex(3400), side: T.DoubleSide })));
+    scene.add(mesh(walk, new T.MeshLambertMaterial({ vertexColors: true, map: grainTex(900, 2), side: T.DoubleSide })));
+
+    // barrières (orange / blanc / vert)
+    const bar = Buf();
+    for (let i = 0; i < N; i += 2) { const j = i + 2, c = col(CI[(i / 2) % 3]).multiplyScalar(.96), top = c.clone().multiplyScalar(1.04);
+      [-1, 1].forEach(s => { const o1 = s * (HALF + .25), o2 = s * (HALF + .85), pb = xy(i, o2); if (onTrack(pb[0], pb[1], HALF + .2)) return;
+        quad(bar, off(i, o1, .03), off(j, o1, .03), off(j, o1, .98), off(i, o1, .98), c);
+        quad(bar, off(i, o2, .03), off(j, o2, .03), off(j, o2, .98), off(i, o2, .98), c);
+        quad(bar, off(i, o1, .98), off(j, o1, .98), off(j, o2, .98), off(i, o2, .98), top); }); }
+    scene.add(mesh(bar, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })));
+
+    // immeubles : emprises réelles, murs avec fenêtres, toits plats
+    const winTex = canvasTex(64, 64, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(0, 0, 64, 3);
+      for (let x = 0; x < 2; x++) { g.fillStyle = '#56738c'; g.fillRect(8 + x * 32, 14, 16, 30); g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(8 + x * 32, 14, 16, 7); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(6 + x * 32, 44, 20, 3); } });
+    winTex.wrapS = winTex.wrapT = T.RepeatWrapping;
+    const walls = Buf(), roofs = Buf(), PAL = [0xf1e3c4, 0xe7cfa6, 0xd7e3e6, 0xf0c4a8, 0xc9dcc2, 0xfaf1dc, 0xd9c9b6, 0xe9b98f, 0xbcd3e0, 0xe2d5c3];
+    const SAFE = HALF + 6, near = (x, y) => { for (let i = 0; i < N; i += 3) if ((P[i][0] - x) ** 2 + (P[i][1] - y) ** 2 < SAFE * SAFE) return true; return false; };
+    const blocked = r => { for (let i = 0; i < r.length; i++) { const a = r[i], q = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - a[0], q[1] - a[1]) / 6));
+      for (let k = 0; k < n; k++) if (near(a[0] + (q[0] - a[0]) * k / n, a[1] + (q[1] - a[1]) * k / n)) return true; } return false; };
+    buildings.forEach((b, k) => {
+      const r = b.ring; if (r.length < 3 || blocked(r)) return;
+      const h = Math.max(5, b.h), c = col(PAL[k % PAL.length]), roof = c.clone().multiplyScalar(.8); let u = 0;
+      for (let i = 0; i < r.length; i++) { const a = r[i], q = r[(i + 1) % r.length], len = Math.hypot(q[0] - a[0], q[1] - a[1]); if (len < .3) continue;
+        const u2 = u + len / 5, v2 = h / 3.4;
+        quad(walls, V(a[0], a[1], 0), V(q[0], q[1], 0), V(q[0], q[1], h), V(a[0], a[1], h), c, [[u, 0], [u2, 0], [u2, v2], [u, v2]]); u = u2; }
+      try { const tri = T.ShapeUtils.triangulateShape(r.map(q => new T.Vector2(q[0], q[1])), []); const n = roofs.p.length / 3;
+        r.forEach(q => { roofs.p.push(q[0], h, -q[1]); roofs.c.push(roof.r, roof.g, roof.b); roofs.u.push(0, 0); }); tri.forEach(t => roofs.i.push(n + t[0], n + t[1], n + t[2])); } catch (e) { /* emprise dégénérée */ }
+    });
+    scene.add(mesh(walls, new T.MeshLambertMaterial({ vertexColors: true, map: winTex, side: T.DoubleSide })));
+    scene.add(mesh(roofs, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })));
+
+    // palmiers et arbres sur les trottoirs
+    const spots = []; for (let i = 0; i < N; i += 9) [-1, 1].forEach(s => { if (rnd() < .8) { const p = xy(i, s * (HALF + 3.3 + rnd() * 2.2)); if (!onTrack(p[0], p[1], HALF + 2.6)) spots.push([p[0], p[1], rnd()]); } });
+    const trunkG = new T.CylinderGeometry(.16, .26, 1, 6), leafG = new T.ConeGeometry(1, 1, 7), ballG = new T.IcosahedronGeometry(1, 0);
+    const trunks = new T.InstancedMesh(trunkG, new T.MeshLambertMaterial({ color: 0x8a6a45 }), spots.length);
+    const crowns = new T.InstancedMesh(ballG, new T.MeshLambertMaterial({ color: 0x2f9d58, flatShading: true }), spots.length);
+    const fronds = new T.InstancedMesh(leafG, new T.MeshLambertMaterial({ color: 0x1f8a4c, flatShading: true }), spots.length * 6);
+    let fi = 0;
+    spots.forEach((s, i) => { const palm = s[2] < .6, h = palm ? 6.5 + s[2] * 4 : 2.6 + s[2] * 1.5;
+      M.compose(new T.Vector3(s[0], h / 2, -s[1]), Q.identity(), new T.Vector3(1, h, 1)); trunks.setMatrixAt(i, M);
+      if (palm) { M.makeScale(0, 0, 0); crowns.setMatrixAt(i, M);
+        for (let k = 0; k < 6; k++) { E.set(0, k * Math.PI / 3, Math.PI / 2 - .5, 'YXZ'); Q.setFromEuler(E);
+          M.compose(new T.Vector3(s[0] + Math.cos(-k * Math.PI / 3) * 1.5, h + .1, -s[1] + Math.sin(-k * Math.PI / 3) * 1.5), Q, new T.Vector3(.45, 3.4, .9)); fronds.setMatrixAt(fi++, M); } }
+      else { M.compose(new T.Vector3(s[0], h + 1.2, -s[1]), Q.identity(), new T.Vector3(2, 2.1, 2)); crowns.setMatrixAt(i, M); } });
+    fronds.count = fi; scene.add(trunks, crowns, fronds);
+
+    // public : pantalon, maillot, tête ; trois sur dix agitent le drapeau ivoirien
+    const fans = []; for (let i = 0; i < N; i++) [-1, 1].forEach(s => { if (rnd() < (i < 70 || i > N - 45 || CURVY[i] ? .8 : .2)) { const p = xy(i, s * (HALF + 1.5 + rnd() * 1.7)); if (!onTrack(p[0], p[1], HALF + 1.2)) fans.push([p[0], p[1], rnd(), hd(i)]); } });
+    const legs = new T.InstancedMesh(new T.CylinderGeometry(.19, .21, .82, 6).translate(0, .41, 0), new T.MeshLambertMaterial(), fans.length);
+    const torsos = new T.InstancedMesh(new T.CylinderGeometry(.2, .27, .64, 6).translate(0, 1.13, 0), new T.MeshLambertMaterial(), fans.length);
+    const heads = new T.InstancedMesh(new T.SphereGeometry(.19, 8, 6).translate(0, 1.62, 0), new T.MeshLambertMaterial(), fans.length);
+    const shirts = [0xf77f00, 0xffffff, 0x009e60, 0xe0b84f, 0x3f8fb5, 0xc0573e, 0x7a6f9b, 0xf77f00, 0x009e60], pants = [0x1f2a33, 0x2b3a55, 0x3b2f2a, 0x4a4f55], skins = [0x5a3a22, 0x7a4f2e, 0x4a2f1c, 0x8b5a34];
+    const flagged = [];
+    fans.forEach((f, i) => { const k = .9 + f[2] * .22; [legs, torsos, heads].forEach(im => place(im, i, f[0], KERB, -f[1], 0, k));
+      legs.setColorAt(i, col(pants[i % pants.length])); torsos.setColorAt(i, col(shirts[(i * 7) % shirts.length])); heads.setColorAt(i, col(skins[i % skins.length]));
+      if ((i * 13) % 10 < 3) flagged.push([f[0] + .22, f[1], KERB + 1.25 * k, -f[3] + (i % 2 ? Math.PI / 2 : -Math.PI / 2), rnd() * 6.28]); });
+    scene.add(legs, torsos, heads);
+    wave = { list: flagged, stick: new T.InstancedMesh(new T.CylinderGeometry(.02, .02, 1.15, 5).translate(0, .575, 0), new T.MeshLambertMaterial({ color: 0x3a3026 }), flagged.length),
+      flag: new T.InstancedMesh(new T.PlaneGeometry(.66, .44).translate(.35, .93, 0), flagMat(), flagged.length) };
+    scene.add(wave.stick, wave.flag);
+
+    // lampadaires avec le drapeau
+    const lamps = []; for (let i = 6; i < N; i += 18) { const s = (i / 18 | 0) % 2 ? 1 : -1, p = xy(i, s * (HALF + 1.45)); if (!onTrack(p[0], p[1], HALF + 1.1)) lamps.push([p[0], p[1], -hd(i) + (s > 0 ? Math.PI : 0)]); }
+    const steel = new T.MeshLambertMaterial({ color: 0x3d444b });
+    const lampParts = [new T.InstancedMesh(new T.CylinderGeometry(.08, .12, 7.2, 6).translate(0, 3.6, 0), steel, lamps.length),
+      new T.InstancedMesh(new T.BoxGeometry(1.8, .09, .09).translate(.9, 7.1, 0), steel, lamps.length),
+      new T.InstancedMesh(new T.BoxGeometry(.75, .13, .3).translate(1.65, 7, 0), new T.MeshLambertMaterial({ color: 0xf4efdc, emissive: 0x6b6450 }), lamps.length),
+      new T.InstancedMesh(new T.PlaneGeometry(1.3, .86).translate(.77, 5, 0), flagMat(), lamps.length)];
+    lamps.forEach((l, i) => lampParts.forEach(im => place(im, i, l[0], KERB, -l[1], l[2])));
+    lampParts.forEach(im => scene.add(im));
+
+    // étals sous parasol
+    const stalls = []; for (let i = 90; i < N - 60; i += 11) if (rnd() < .4) { const s = rnd() < .5 ? 1 : -1, p = xy(i, s * (HALF + 3.8 + rnd() * 1.4)); if (!onTrack(p[0], p[1], HALF + 3)) stalls.push([p[0], p[1], -hd(i)]); }
+    const sPoles = new T.InstancedMesh(new T.CylinderGeometry(.04, .04, 2.4, 5).translate(0, 1.2, 0), steel, stalls.length);
+    const canopies = new T.InstancedMesh(new T.ConeGeometry(1.55, .6, 8).translate(0, 2.55, 0), new T.MeshLambertMaterial({ flatShading: true }), stalls.length);
+    const tables = new T.InstancedMesh(new T.BoxGeometry(1.4, .8, .8).translate(0, .4, 0), new T.MeshLambertMaterial(), stalls.length);
+    const cols = [0xd63c2e, 0xf2b01e, 0x2a7fc0, 0x2f9d58, 0xf77f00, 0xffffff], woods = [0x8a6a45, 0xa07a4f, 0x6f5236];
+    stalls.forEach((s, i) => { [sPoles, canopies, tables].forEach(im => place(im, i, s[0], KERB, -s[1], s[2])); canopies.setColorAt(i, col(cols[i % cols.length])); tables.setColorAt(i, col(woods[i % woods.length])); });
+    scene.add(sPoles, canopies, tables);
+
+    // arche de départ pavoisée + banderoles
+    const banner = (txt, bg, fg) => canvasTex(1024, 128, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); let fs = 84; const font = () => { g.font = `italic 700 ${fs}px "Space Grotesk",Arial`; }; font();
+      const m = g.measureText(txt).width; if (m > w * .9) { fs = Math.floor(fs * w * .9 / m); font(); } g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2, h / 2 + 4); });
+    const arch = new T.Group(), postM = new T.MeshLambertMaterial({ color: 0x13262f });
+    [-1, 1].forEach(s => { const p = new T.Mesh(new T.BoxGeometry(.7, 7, .7), postM); p.position.set(s * (HALF + 1.3), 3.5, 0); arch.add(p);
+      const mast = new T.Mesh(new T.CylinderGeometry(.05, .05, 3, 5), steel); mast.position.set(s * (HALF + 1.3), 8.6, 0); arch.add(mast);
+      const f = new T.Mesh(new T.PlaneGeometry(2.3, 1.5).translate(1.2, 0, 0), flagMat()); f.position.set(s * (HALF + 1.3), 9.3, 0); arch.add(f); });
+    const top = new T.Mesh(new T.BoxGeometry(2 * HALF + 3.3, 1.9, .5), [postM, postM, postM, postM,
+      new T.MeshBasicMaterial({ map: banner('GRAND PRIX DU PLATEAU', '#f77f00', '#fff') }), new T.MeshBasicMaterial({ map: banner('ABIDJAN · ARRIVÉE', '#009e60', '#fff') })]);
+    top.position.y = 6.6; arch.add(top);
+    arch.position.set(P[1][0], 0, -P[1][1]); arch.rotation.y = -hd(1); scene.add(arch);
+    ['ALLEZ LES ÉLÉPHANTS !', 'AKWABA AU PLATEAU', 'BABI C’EST DOUX', 'CÔTE D’IVOIRE'].forEach((txt, k) => { const i = Math.floor((k + .5) * N / 4), s = k % 2 ? 1 : -1, p = xy(i, s * (HALF + 1.2));
+      const m = new T.Mesh(new T.PlaneGeometry(9, 1.5), new T.MeshBasicMaterial({ map: banner(txt, k % 2 ? '#13262f' : '#fff', k % 2 ? '#ffd36b' : '#f77f00'), side: T.DoubleSide }));
+      m.position.set(p[0], 2.5, -p[1]); m.rotation.y = -hd(i) - Math.PI / 2 * s; scene.add(m); });
+
+    // nuages
+    const cloudT = canvasTex(128, 64, (g) => { g.fillStyle = '#fff'; [[40, 38, 22], [64, 28, 26], [90, 38, 20], [64, 42, 30]].forEach(c => { g.beginPath(); g.arc(c[0], c[1], c[2], 0, 7); g.fill(); }); });
+    for (let k = 0; k < 26; k++) { const s = new T.Sprite(new T.SpriteMaterial({ map: cloudT, transparent: true, opacity: .9, fog: false })); const a = rnd() * 6.28, d = 500 + rnd() * 700;
+      s.position.set(P[0][0] + Math.cos(a) * d, 140 + rnd() * 160, -P[0][1] + Math.sin(a) * d); s.scale.set(220 + rnd() * 160, 90 + rnd() * 50, 1); scene.add(s); }
+    built = true;
+  }
+
+  /* ---------- un kart en volume, avec le drapeau ivoirien ---------- */
+  function kart(p) {
+    const g = new T.Group(), L = (c, flat = true) => new T.MeshLambertMaterial({ color: new T.Color(c), flatShading: flat });
+    const add = (geo, mat, x, y, z, rx = 0, rz = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.rotation.z = rz; g.add(m); return m; };
+    const body = L(p.body), acc = L(p.acc), dark = L('#1b1f22'), metal = L('#aab2b9');
+    add(new T.BoxGeometry(1.25, .34, 2.3), body, 0, .42, 0);
+    add(new T.BoxGeometry(.85, .26, .9), body, 0, .44, -1.45);                        // nez
+    add(new T.BoxGeometry(1.5, .1, .5), acc, 0, .36, -1.85);                          // aileron avant
+    add(new T.BoxGeometry(.3, .24, 1.2), acc, -.74, .42, .05); add(new T.BoxGeometry(.3, .24, 1.2), acc, .74, .42, .05);   // pontons
+    add(new T.BoxGeometry(1.7, .1, .45), acc, 0, 1.05, 1.1); add(new T.BoxGeometry(.1, .5, .1), acc, -.55, .8, 1.1); add(new T.BoxGeometry(.1, .5, .1), acc, .55, .8, 1.1);
+    add(new T.BoxGeometry(.7, .5, .6), dark, 0, .78, .45);                            // siège
+    const wg = new T.CylinderGeometry(.36, .36, .34, 14), hub = new T.CylinderGeometry(.15, .15, .37, 10);
+    g.userData.wheels = [[-.88, -.95], [.88, -.95], [-.93, .85], [.93, .85]].map(([x, z]) => { add(hub, metal, x, .36, z, 0, Math.PI / 2); return add(wg, dark, x, .36, z, 0, Math.PI / 2); });
+    add(new T.BoxGeometry(.62, .55, .42), acc, 0, .98, .2);                           // pilote
+    add(new T.SphereGeometry(.36, 18, 14), L(p.helm, false), 0, 1.5, .15);
+    add(new T.BoxGeometry(.5, .16, .12), dark, 0, 1.52, -.17);                        // visière
+    const plate = new T.Mesh(new T.PlaneGeometry(.66, .42), new T.MeshBasicMaterial({ map: flagTex() })); plate.position.set(0, .45, 1.16); g.add(plate);   // plaque arrière
+    add(new T.CylinderGeometry(.025, .025, 1.6, 5), metal, -.55, 1.6, 1.1);          // mât
+    const flag = new T.Mesh(new T.PlaneGeometry(.95, .62).translate(.475, 0, 0), flagMat()); flag.position.set(-.55, 2.06, 1.1); flag.rotation.y = -Math.PI / 2; g.add(flag); g.userData.flag = flag;
+    const sh = new T.Mesh(new T.CircleGeometry(1.5, 16), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .3 })); sh.rotation.x = -Math.PI / 2; sh.position.y = .07; sh.scale.set(.8, 1.25, 1); g.add(sh);
+    g.scale.setScalar(1.25); return g;
+  }
+
+  return {
+    ok: true,
+    init(host) {
+      if (renderer) return true;
+      try { canvas = document.createElement('canvas'); canvas.className = 'r-3d'; host.prepend(canvas);
+        renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1)); }
+      catch (e) { renderer = null; return false; }
+      cam = new T.PerspectiveCamera(68, innerWidth / innerHeight, .3, 2200);
+      addEventListener('resize', () => this.resize()); return true;
+    },
+    resize() { if (!renderer) return; renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); },
+    built: () => built,
+    count: () => nbSrc,
+    build(P, TAN, HALF, curve, buildings) { CURVY = curve.map(c => c > .5); build(P, TAN, HALF, buildings); },
+    /** place les karts : pilots = [joueur, ...adversaires] ; boxPos = positions [x, y] des bonus */
+    setup(pilots, boxPos) {
+      karts.forEach(k => scene.remove(k)); boxes.forEach(b => scene.remove(b));
+      karts = pilots.map(p => { const k = kart(p); scene.add(k); return k; }); me = karts[0];
+      flame = new T.Mesh(new T.ConeGeometry(.35, 1.6, 8), new T.MeshBasicMaterial({ color: 0xffa62b, transparent: true, opacity: .9 })); flame.rotation.x = Math.PI / 2; flame.position.set(0, .5, 1.9); flame.visible = false; me.add(flame);
+      const mat = new T.MeshLambertMaterial({ color: 0xffc93c, emissive: 0xb86a00, emissiveIntensity: .55, flatShading: true });
+      boxes = boxPos.map(p => { const b = new T.Mesh(new T.BoxGeometry(1.5, 1.5, 1.5), mat); b.position.set(p[0], 1.4, -p[1]); scene.add(b); return b; });
+      this.resize(); canvas.hidden = false; t0 = performance.now();
+    },
+    hide() { if (canvas) canvas.hidden = true; },
+    /** une image : st = { me:{x,y,h,v,steer,drift,boost}, cam, ai:[{x,y,h,v}], boxes:[visible ?], vmax } */
+    frame(st) {
+      const t = (performance.now() - t0) / 1000;
+      const put = (k, o, roll, i) => { k.position.set(o.x, 0, -o.y); k.rotation.set(0, -o.h, roll || 0);
+        k.userData.wheels.forEach(w => { w.rotation.x += o.v * .03; });
+        k.userData.flag.rotation.y = -Math.PI / 2 + Math.sin(t * 11 + i * 1.7) * (.1 + .28 * Math.min(1, o.v / st.vmax)); };
+      put(me, st.me, -(st.me.drift ? st.me.drift * .16 : st.me.steer * .07) * Math.min(1, st.me.v / 12), 0);
+      me.rotation.y = -st.me.h - (st.me.drift ? st.me.drift * .35 : st.me.steer * .08);
+      flame.visible = st.me.boost > 0; flame.scale.setScalar(.8 + Math.random() * .5);
+      st.ai.forEach((a, i) => put(karts[i + 1], a, 0, i + 1));
+      boxes.forEach((b, i) => { b.visible = st.boxes[i]; b.rotation.y = t * 1.6; b.rotation.x = t * .9; b.position.y = 1.4 + Math.sin(t * 3 + i) * .18; });
+      // le public agite ses drapeaux
+      if (wave && wave.list.length) { wave.list.forEach((f, i) => { E.set(0, f[3], Math.sin(t * 6 + f[4]) * .5, 'YXZ'); Q.setFromEuler(E); P3.set(f[0], f[2], -f[1]); M.compose(P3, Q, S1); wave.stick.setMatrixAt(i, M); wave.flag.setMatrixAt(i, M); });
+        wave.stick.instanceMatrix.needsUpdate = true; wave.flag.instanceMatrix.needsUpdate = true; }
+      // caméra au ras de la route, derrière le kart
+      const sx = Math.sin(st.cam), cx = Math.cos(st.cam), k = Math.min(1, st.me.v / st.vmax), back = 6.4 + k * 1.4, up = 2.6 + k * .3;
+      const shake = st.me.boost > 0 ? (Math.random() - .5) * .08 : 0;
+      cam.position.set(st.me.x - sx * back + shake, up + shake, -(st.me.y - cx * back));
+      cam.lookAt(st.me.x + sx * 7, 1.1, -(st.me.y + cx * 7));
+      const fov = 66 + k * 9 + (st.me.boost > 0 ? 9 : 0); if (Math.abs(cam.fov - fov) > .2) { cam.fov += (fov - cam.fov) * .12; cam.updateProjectionMatrix(); }
+      renderer.render(scene, cam);
+    }
+  };
+})();

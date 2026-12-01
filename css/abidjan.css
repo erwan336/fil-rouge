@@ -508,3 +508,9 @@ kbd{display:inline-block;min-width:20px;padding:1px 5px;margin-right:2px;border:
 }
 .r-ai span{display:none}.r-ai.named span{display:block}
 .r-modal{z-index:9000}.r-count{z-index:8000}.r-hud{z-index:6000}.r-card{z-index:9000}
+
+/* course en vraie 3D */
+.r-3d{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+body.r3d .r-sprites,body.r3d .r-me{display:none}
+body.r3d.driving .vignette{display:none}
+body.r3d .r-keybar{background:rgba(19,38,47,.85)}

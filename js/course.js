@@ -72,7 +72,8 @@ function kartSVG(p, cls = '') {
     <rect x="12" y="30" width="96" height="9" rx="3" fill="${p.acc}"/><rect x="28" y="38" width="5" height="8" fill="${p.acc}"/><rect x="87" y="38" width="5" height="8" fill="${p.acc}"/>
     <circle cx="44" cy="82" r="4" fill="#4a4f55"/><circle cx="76" cy="82" r="4" fill="#4a4f55"/>
     <circle cx="60" cy="26" r="17" fill="${p.helm}"/><path d="M45 24 Q60 16 75 24 L74 30 Q60 26 46 30Z" fill="#14202a" opacity=".85"/>
-    <rect x="50" y="62" width="20" height="10" rx="2" fill="#f3ede0"/><text x="60" y="70.5" font-size="8" font-family="IBM Plex Mono,monospace" text-anchor="middle" fill="#13262f">CI</text>
+    <rect x="48.5" y="61" width="23" height="12" rx="1.5" fill="#13262f"/><rect x="50" y="62.5" width="6.7" height="9" fill="#f77f00"/><rect x="56.7" y="62.5" width="6.6" height="9" fill="#fff"/><rect x="63.3" y="62.5" width="6.7" height="9" fill="#009e60"/>
+    <path d="M98 39V4" stroke="#aab2b9" stroke-width="1.6" stroke-linecap="round"/><rect x="98.8" y="5" width="6" height="12" fill="#f77f00"/><rect x="104.8" y="5" width="6" height="12" fill="#fff"/><rect x="110.8" y="5" width="6" height="12" fill="#009e60"/>
   </svg>`;
 }
 
@@ -213,11 +214,45 @@ function newRace() {
 
 /* ---------- caméra et dessin ---------- */
 function camera() {
+  if (use3d) return;
   const me = S.me, H = innerHeight, vk = Math.abs(me.v) / S.D.vmax;
   map.jumpTo({ center: toLL([me.x, me.y]), bearing: S.cam * 180 / Math.PI, pitch: 74, zoom: 19.45 - vk * .5,
     padding: { top: Math.round(H * .52), bottom: 0, left: 0, right: 0 } });
 }
+let use3d = false;
+function hudDraw() {
+  const me = S.me;
+  // mini-carte
+  q('rMiniDots').innerHTML = S.ai.map(a => { const p = mm(at(((a.dist % L) + L) % L)); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.6" class="mini-ai"/>`; }).join('')
+    + (() => { const p = mm([me.x, me.y]); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4" class="mini-me"/>`; })();
+  // tableau de bord
+  const all = [me, ...S.ai].map(o => o.fin ? 1e9 - o.fin : o.dist), rank = 1 + all.slice(1).filter(d => d > all[0]).length;
+  S.rank = rank;
+  q('rPos').textContent = `${rank}/${AI_N + 1}`;
+  q('rLap').textContent = `${Math.min(R.laps, Math.max(1, Math.floor(me.dist / L) + 1))}/${R.laps}`;
+  q('rSpeed').textContent = Math.round(Math.abs(me.v) * 3.6);
+  q('rTime').textContent = fmtT(S.started ? (me.fin || S.now) - S.t0 : 0);
+}
+const aiXY = a => { const s = ((a.dist % L) + L) % L, c = at(s), t = tanAt(s); return { x: c[0] + t[1] * a.lat, y: c[1] - t[0] * a.lat, h: headOf(t), v: a.v }; };
+function draw3d() {
+  const me = S.me, steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  Race3D.frame({ me: { x: me.x, y: me.y, h: me.h, v: Math.abs(me.v), steer, drift: me.drift ? me.dDir : 0, boost: me.boost }, cam: S.cam, vmax: S.D.vmax,
+    ai: S.ai.map(aiXY), boxes: BOXES.map(b => b.back <= 0) });
+}
+/* emprises des immeubles autour du circuit, lues dans la carte (OpenStreetMap) */
+function collectBuildings() {
+  const out = [], seen = new Set(), R0 = 600;
+  const add = (ring, h) => { const r = ring.map(toXY); if (r.length > 3) r.pop(); if (r.length < 3) return;
+    const k = r[0][0].toFixed(0) + ',' + r[0][1].toFixed(0) + ',' + r.length; if (seen.has(k)) return; seen.add(k);
+    if (r.some(q => q[0] < MB[0] - R0 || q[0] > MB[2] + R0 || q[1] < MB[1] - R0 || q[1] > MB[3] + R0)) return; out.push({ ring: r, h }); };
+  let feats = [];
+  try { feats = map.querySourceFeatures('openmaptiles', { sourceLayer: 'building' }); } catch (e) { /* carte pas prête */ }
+  feats.forEach(f => { if (f.properties.hide_3d) return; const h = +f.properties.render_height || 6, g = f.geometry;
+    (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []).forEach(p => add(p[0], h)); });
+  return out;
+}
 function draw() {
+  if (use3d) { draw3d(); hudDraw(); return; }
   const me = S.me, mp = map.project(toLL([me.x, me.y])), H = innerHeight;
   const ahead = map.project(toLL([me.x + Math.sin(S.cam) * 1500, me.y + Math.cos(S.cam) * 1500])), hY = Math.min(ahead.y, mp.y - 40);
   const steer = keys.left ? -1 : keys.right ? 1 : 0;
@@ -237,16 +272,7 @@ function draw() {
     const d = a.dist - me.dist; if (a.el.style.display !== 'none' && d > 0 && d < nd) { nd = d; near = a; } });
   S.ai.forEach(a => a.el.classList.toggle('named', a === near && nd < 90));
   BOXES.forEach((b, i) => { if (b.back > 0) { boxEls[i].style.display = 'none'; return; } const c = at(b.s), t = tanAt(b.s); place(boxEls[i], c[0] + t[1] * b.o, c[1] - t[0] * b.o); });
-  // mini-carte
-  q('rMiniDots').innerHTML = S.ai.map(a => { const p = mm(at(((a.dist % L) + L) % L)); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.6" class="mini-ai"/>`; }).join('')
-    + (() => { const p = mm([me.x, me.y]); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4" class="mini-me"/>`; })();
-  // tableau de bord
-  const all = [me, ...S.ai].map(o => o.fin ? 1e9 - o.fin : o.dist), rank = 1 + all.slice(1).filter(d => d > all[0]).length;
-  S.rank = rank;
-  q('rPos').textContent = `${rank}/${AI_N + 1}`;
-  q('rLap').textContent = `${Math.min(R.laps, Math.max(1, Math.floor(me.dist / L) + 1))}/${R.laps}`;
-  q('rSpeed').textContent = Math.round(Math.abs(me.v) * 3.6);
-  q('rTime').textContent = fmtT(S.started ? (me.fin || S.now) - S.t0 : 0);
+  hudDraw();
 }
 
 /* ---------- physique ---------- */
@@ -270,7 +296,7 @@ function step(dt) {
   /* --- joueur --- */
   if (!me.fin) {
     const steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    const off = Math.abs(me.lat) > HALF + .5;
+    const off = false;
     me.off = off ? me.off + dt : 0;
     let vmax = D.vmax * (off ? .45 : 1) * (me.boost > 0 ? 1.28 : 1);
     if (keys.up) me.v += (me.boost > 0 ? 26 : 13) * dt * Math.max(0, 1 - me.v / vmax);
@@ -287,6 +313,9 @@ function step(dt) {
     me.x += Math.sin(me.h) * me.v * dt; me.y += Math.cos(me.h) * me.v * dt;
     me.boost = Math.max(0, me.boost - dt);
     nearest(me);
+    { const lim = HALF - 1.1; if (Math.abs(me.lat) > lim) { const t = TAN[me.idx], sg = Math.sign(me.lat), ex = Math.abs(me.lat) - lim;
+        me.x -= t[1] * sg * ex; me.y += t[0] * sg * ex; me.lat = sg * lim; me.v *= 1 - Math.min(.9, 1.8 * dt);
+        let d = headOf(t) - me.h; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; if (Math.abs(d) < 1.6) me.h += d * Math.min(1, 2.5 * dt); me.off = .2; } else me.off = 0; }
     // trop loin de la piste : on remet le kart sur la route
     if (Math.abs(me.lat) > 22) { const p = P[me.idx], t = TAN[me.idx]; me.x = p[0]; me.y = p[1]; me.h = headOf(t); me.v = 6; me.lat = 0; msg('Retour sur la piste'); }
     // bonus
@@ -362,7 +391,7 @@ function overviewTrack(d = 1600) {
   const ll = LINE.geometry.coordinates, b = ll.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [180, 90, -180, -90]);
   map.fitBounds(b, { padding: innerWidth > 900 ? { top: 120, bottom: 60, left: 460, right: 60 } : { top: 90, bottom: 330, left: 20, right: 20 }, pitch: 55, bearing: -20, duration: d });
 }
-const saved = {};
+const saved = {}; let bldCache = null;
 function enter() {
   SFX.click(); stopAll();
   $('menu').hidden = true; $('end').hidden = true; homeOff();
@@ -372,16 +401,27 @@ function enter() {
   document.body.classList.add('racing');
   addTrack(); realHeights(true); ui.hidden = false; q('rHud').hidden = true; q('rMe').innerHTML = ''; q('rSprites').innerHTML = '';
   show('rSetup'); paintSetup(); overviewTrack();
+  map.once('idle', () => { const b = collectBuildings(); if (b.length > (bldCache ? bldCache.length : 0)) bldCache = b; });
 }
 function stopAll() { cancelAnimationFrame(raf); raf = 0; engineOff(); }
+function hide3d() { if (typeof Race3D !== 'undefined' && Race3D) Race3D.hide(); document.body.classList.remove('r3d'); }
 function leave() {
-  stopAll(); S = null; ui.hidden = true; document.body.classList.remove('racing', 'driving');
+  stopAll(); hide3d(); S = null; ui.hidden = true; document.body.classList.remove('racing', 'driving');
   removeTrack(); realHeights(false); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
   ['dragPan', 'scrollZoom', 'dragRotate', 'touchZoomRotate', 'doubleClickZoom', 'keyboard'].forEach(h => map[h].enable());
   traffic = saved.traffic !== false; vis(['grid', 'grid-label'], true);
 }
 function launch() {
-  saveSet(); show(null); newRace();
+  saveSet(); show(null);
+  use3d = false;
+  if (typeof Race3D !== "undefined" && Race3D && Race3D.init(ui)) {
+    const nowB = collectBuildings(), srcB = bldCache && bldCache.length >= nowB.length ? bldCache : nowB;
+    if (!Race3D.built() || srcB.length > Race3D.count() * 1.3 + 20) Race3D.build(P, TAN, HALF, CURVE, srcB);
+    use3d = true;
+  }
+  newRace();
+  document.body.classList.toggle("r3d", use3d);
+  if (use3d) Race3D.setup([PILOTS[R.pilot], ...S.ai.map(a => PILOTS[a.p])], BOXES.map(b => { const c = at(b.s), t = tanAt(b.s); return [c[0] + t[1] * b.o, c[1] - t[0] * b.o]; }));
   document.body.classList.add('driving'); q('rHud').hidden = false;
   q('rTouch').hidden = !(matchMedia('(pointer: coarse)').matches || innerWidth < 900);
   ['dragPan', 'scrollZoom', 'dragRotate', 'touchZoomRotate', 'doubleClickZoom', 'keyboard'].forEach(h => map[h].disable());
@@ -427,9 +467,10 @@ addEventListener('keydown', e => {
   if (ui.hidden) return;
   if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (S && !S.over && !q('rHud').hidden) pause(!S.paused); else if (!q('rPilot').hidden) show('rSetup'); return; }
   if (!q('rPilot').hidden && e.code === 'Enter') { e.preventDefault(); q('rStart').click(); return; }
-  const k = KEYMAP[e.code]; if (k && S) { e.preventDefault(); keys[k] = 1; }
+  const k = KEYMAP[e.code] || KEYMAP2[(e.key || '').toLowerCase()]; if (k && S) { e.preventDefault(); keys[k] = 1; }
 }, true);
-addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k && k !== 'item') keys[k] = 0; });
+const KEYMAP2 = { z: 'up', w: 'up', s: 'down', q: 'left', a: 'left', d: 'right', e: 'item', ' ': 'drift' };
+addEventListener('keyup', e => { [KEYMAP[e.code], KEYMAP2[(e.key || '').toLowerCase()]].forEach(k => { if (k && k !== 'item') keys[k] = 0; }); const k = null; if (k && k !== 'item') keys[k] = 0; });
 addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = 0));
 q('rTouch').querySelectorAll('button').forEach(b => {
   const k = b.dataset.k;
@@ -446,7 +487,7 @@ q('rStart').onclick = () => { SFX.click(); launch(); };
 q('rPauseBtn').onclick = () => pause(true);
 q('rResume').onclick = () => pause(false);
 q('rRestart').onclick = () => { stopAll(); clearTimeout(S && S.cd); launch(); };
-q('rExit').onclick = () => { stopAll(); q('rHud').hidden = true; document.body.classList.remove('driving'); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+q('rExit').onclick = () => { stopAll(); hide3d(); q('rHud').hidden = true; document.body.classList.remove('driving'); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
   ['dragPan', 'scrollZoom', 'dragRotate', 'touchZoomRotate', 'doubleClickZoom', 'keyboard'].forEach(h => map[h].enable());
   q('rMe').innerHTML = ''; q('rSprites').innerHTML = ''; S = null; show('rSetup'); paintSetup(); overviewTrack(); };
 q('rAgain').onclick = () => { SFX.click(); launch(); };

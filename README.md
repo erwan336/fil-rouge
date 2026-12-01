@@ -31,7 +31,8 @@ index.html               le jeu
 css/abidjan.css          style « SIG néon »
 js/abidjan.js            logique du jeu et style de la carte
 js/abidjan-live.js       page d'accueil « centre de contrôle » et données en direct
-js/course.js             la course de karts « Grand Prix du Plateau »
+js/course.js             la course de karts « Grand Prix du Plateau » (règles, tableau de bord)
+js/course3d.js           le décor et les karts en vraie 3D (Three.js)
 js/icons.js              icônes dessinées (trait fin, style instrument de cartographie)
 js/config.js             réglages (clé TomTom optionnelle)
 js/abidjan-communes.js   contours des 10 communes
@@ -50,6 +51,7 @@ OpenStreetMap ne donne que des **points** pour les quartiers de Daloa, pas leurs
 ## Données et outils
 
 - Carte 3D : [MapLibre GL JS](https://maplibre.org/) (libre) et tuiles [OpenFreeMap](https://openfreemap.org/) (gratuites, sans clé).
+- Course en 3D : [Three.js](https://threejs.org/) (libre).
 - Données en direct : [Open-Meteo](https://open-meteo.com/) (météo, air, mer).
 - Fond satellite : imagerie © Esri, Maxar, Earthstar Geographics (Esri World Imagery).
 - Contours des communes, routes, eau et bâtiments : © contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL).
