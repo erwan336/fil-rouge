@@ -237,7 +237,7 @@ map.on('load', () => {
   map.on('mouseleave', 'com-fill', () => { if (hoverOn) { hoverOn = false; holdUntil = Date.now() + 15000; } });   // on garde la commune le temps de lire
   map.on('click', 'com-fill', e => {
     if (!onHome() || !e.features.length) return;
-    const c = byId(e.features[0].id); if (c) { selectCommune(c, true); zoomTo(c); }
+    const c = byId(e.features[0].id); if (c) { selectCommune(c, true); holdUntil = Date.now() + 15000; }   // clic sur la surface : la fiche change, sans zoom (le zoom se fait sur le repère ou le nom)
   });
   loadWeather(true); loadAirSea(true);
   setInterval(() => loadWeather(false), 10 * 60 * 1000);       // météo : toutes les 10 minutes
