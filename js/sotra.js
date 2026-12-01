@@ -1,9 +1,11 @@
 /* =====================================================================
    BUS SOTRA (Abidjan seulement)
-   - les 85 lignes et leurs arrêts : OpenStreetMap (data/sotra.json)
+   - les lignes, leurs arrêts et les noms des arrêts : OpenStreetMap (data/sotra.json)
    - les bus qui roulent sont une SIMULATION : la SOTRA ne publie pas
      la position de ses bus en données ouvertes.
-   Bouton « Bus SOTRA » dans la barre du haut ; clic sur une ligne = sa fiche.
+   Bouton « Bus SOTRA » dans la barre du haut : il ouvre un panneau où l'on
+   coche les communes ; seules les lignes qui y passent restent affichées.
+   Clic sur une ligne = sa fiche ; clic sur un arrêt = son nom et ses lignes.
    ===================================================================== */
 (() => {
   const btn = document.getElementById('sotraBtn');
@@ -11,36 +13,89 @@
   const PAL = ['#f77f00', '#009e60', '#2a7fc0', '#d63c2e', '#8a5cc2', '#c99a10', '#0f9aa8', '#b5446e'];
   const KMH = 22, ACCEL = 6;                       // vitesse moyenne d'un bus, et accélération de la simulation
   let data = null, on = false, buses = [], raf = 0, last = 0, popup = null;
+  const picked = new Set(COMS.map(c => c.name));  // communes cochées (toutes au départ)
+  try { const s = JSON.parse(localStorage.getItem('aq-sotra-com') || 'null'); if (Array.isArray(s)) { picked.clear(); s.forEach(n => picked.add(n)); } } catch (e) { /* rien */ }
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d'); cv.className = 'traffic sotra-cv';
+  const esc = t => String(t).replace(/[<>&"]/g, '');
 
+  /* ---------- panneau : cocher les communes ---------- */
+  const panel = document.createElement('aside'); panel.className = 'sotra-panel'; panel.hidden = true;
+  panel.innerHTML = `<div class="sp-top"><b>Bus SOTRA</b><button class="x" id="spClose" aria-label="Fermer le panneau"><i data-ic="close"></i></button></div>
+    <p class="sp-note">Coche les communes : seules les lignes qui y passent restent affichées. Bus simulés.</p>
+    <div class="sp-act"><button id="spAll">Tout cocher</button><button id="spNone">Tout décocher</button></div>
+    <ul class="sp-list" id="spList"></ul>
+    <p class="sp-count" id="spCount"></p>`;
+  document.body.appendChild(panel); paintIcons(panel);
+  const visible = l => l.coms.some(n => picked.has(n));
+  function paintPanel() {
+    if (!data) return;
+    document.getElementById('spList').innerHTML = COMS.map(c => {
+      const n = data.lines.filter(l => l.coms.includes(c.name)).length;
+      return `<li><label><input type="checkbox" data-c="${esc(c.name)}" ${picked.has(c.name) ? 'checked' : ''}><span>${esc(c.name)}</span><em>${n} ligne${n > 1 ? 's' : ''}</em></label></li>`;
+    }).join('');
+    const shown = data.lines.filter(visible);
+    document.getElementById('spCount').textContent = `${shown.length} ligne${shown.length > 1 ? 's' : ''} affichée${shown.length > 1 ? 's' : ''} sur ${data.lines.length}`;
+  }
+  function applyFilter() {
+    if (!data || !map.getLayer('sotra-line')) return;
+    const ids = data.lines.map((l, i) => visible(l) ? i : -1).filter(i => i >= 0);
+    map.setFilter('sotra-line', ['in', ['id'], ['literal', ids]]);
+    map.setFilter('sotra-stop', ['any', ...[...picked].map(n => ['in', n, ['get', 'coms']]), ['==', 1, 0]]);
+    map.setFilter('sotra-stop-name', ['any', ...[...picked].map(n => ['in', n, ['get', 'coms']]), ['==', 1, 0]]);
+    paintPanel();
+    try { localStorage.setItem('aq-sotra-com', JSON.stringify([...picked])); } catch (e) { /* rien */ }
+  }
+  panel.addEventListener('change', e => { const c = e.target.dataset.c; if (!c) return; e.target.checked ? picked.add(c) : picked.delete(c); applyFilter(); });
+  document.getElementById('spAll').onclick = () => { COMS.forEach(c => picked.add(c.name)); applyFilter(); };
+  document.getElementById('spNone').onclick = () => { picked.clear(); applyFilter(); };
+  document.getElementById('spClose').onclick = () => { panel.hidden = true; };
+
+  /* ---------- données ---------- */
   const dist = (a, b) => Math.hypot((b[0] - a[0]) * 110.8, (b[1] - a[1]) * 110.6);
-  function prep(l, k) { l.color = PAL[k % PAL.length]; l.cum = [0]; for (let i = 1; i < l.line.length; i++) l.cum.push(l.cum[i - 1] + dist(l.line[i - 1], l.line[i])); l.len = l.cum[l.cum.length - 1]; }
+  function prep(l, k) {
+    l.color = PAL[k % PAL.length]; l.cum = [0];
+    for (let i = 1; i < l.line.length; i++) l.cum.push(l.cum[i - 1] + dist(l.line[i - 1], l.line[i]));
+    l.len = l.cum[l.cum.length - 1];
+    const set = new Set(); l.line.forEach((p, i) => { if (i % 2 === 0) { const c = communeAt(p); if (c) set.add(c.name); } }); l.coms = [...set];   // communes traversées
+  }
   function posOn(l, s) { const c = l.cum; let i = 1; while (i < c.length - 1 && c[i] < s) i++; const t = (s - c[i - 1]) / ((c[i] - c[i - 1]) || 1), a = l.line[i - 1], b = l.line[i]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
 
   async function load() {
     if (data) return data;
     const r = await fetch('data/sotra.json'); data = await r.json();
     data.lines.forEach(prep);
+    // arrêts uniques, avec leur nom, les lignes qui s'y arrêtent et leur commune
+    const stops = new Map();
+    data.lines.forEach(l => l.stops.forEach(s => { const k = s[0] + ',' + s[1]; if (!stops.has(k)) { const c = communeAt([s[0], s[1]]); stops.set(k, { p: [s[0], s[1]], name: s[2] || '', refs: new Set(), coms: c ? [c.name] : [] }); } stops.get(k).refs.add(l.ref); }));
     map.addSource('sotra', { type: 'geojson', data: { type: 'FeatureCollection', features: data.lines.map((l, i) => ({ type: 'Feature', id: i, properties: { ref: l.ref, color: l.color }, geometry: { type: 'LineString', coordinates: l.line } })) } });
-    map.addSource('sotra-stops', { type: 'geojson', data: { type: 'FeatureCollection', features: data.lines.flatMap(l => l.stops.map(s => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: s } }))) } });
+    map.addSource('sotra-stops', { type: 'geojson', data: { type: 'FeatureCollection', features: [...stops.values()].map(s => ({ type: 'Feature',
+      properties: { name: s.name, refs: [...s.refs].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true })).join(' · '), coms: s.coms }, geometry: { type: 'Point', coordinates: s.p } })) } });
     const before = map.getLayer('city-glow') ? 'city-glow' : undefined;
     map.addLayer({ id: 'sotra-line', type: 'line', source: 'sotra', layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.4, 16, 4], 'line-opacity': ['case', ['boolean', ['feature-state', 'hl'], false], 1, .7] } }, before);
+      paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.4, 16, 4], 'line-opacity': .7 } }, before);
     map.addLayer({ id: 'sotra-stop', type: 'circle', source: 'sotra-stops', minzoom: 14,
-      paint: { 'circle-radius': 3.2, 'circle-color': '#ffffff', 'circle-stroke-color': '#13262f', 'circle-stroke-width': 1.4 } }, before);
-    // deux bus par ligne, espacés, qui font l'aller-retour
-    buses = data.lines.flatMap(l => [0, .5].map(f => ({ l, s: l.len * f, dir: f ? -1 : 1 })));
-    map.on('click', 'sotra-line', e => {
-      if (!on) return; const l = data.lines[e.features[0].id];
-      popup && popup.remove();
-      popup = new maplibregl.Popup({ className: 'aq-pop', maxWidth: '280px', offset: 8 }).setLngLat(e.lngLat)
-        .setHTML(`<span class="pop-type"><i style="background:${l.color}"></i>Ligne SOTRA ${l.ref}</span><b>${l.name.replace(/[<>&]/g, '')}</b><small>${l.km.toLocaleString('fr-FR')} km · ${l.stops.length} arrêts · bus simulés</small>`).addTo(map);
+      paint: { 'circle-radius': 3.4, 'circle-color': '#ffffff', 'circle-stroke-color': '#13262f', 'circle-stroke-width': 1.4 } }, before);
+    // noms des arrêts : seulement en zoomant, sans chevauchement (la carte n'est pas encombrée)
+    map.addLayer({ id: 'sotra-stop-name', type: 'symbol', source: 'sotra-stops', minzoom: 15.3, filter: ['!=', ['get', 'name'], ''],
+      layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true },
+      paint: { 'text-color': '#13262f', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } }, before);
+    buses = data.lines.flatMap(l => [0, .5].map(f => ({ l, s: l.len * f, dir: f ? -1 : 1 })));     // deux bus par ligne, aller-retour
+    const pop = (ll, html) => { popup && popup.remove(); popup = new maplibregl.Popup({ className: 'aq-pop', maxWidth: '280px', offset: 8 }).setLngLat(ll).setHTML(html).addTo(map); };
+    map.on('click', 'sotra-stop', e => {
+      if (!on) return; const p = e.features[0].properties;
+      pop(e.lngLat, `<span class="pop-type"><i style="background:#ffffff;border:1px solid #13262f"></i>Arrêt SOTRA</span><b>${esc(p.name || 'Arrêt sans nom')}</b><small>Lignes : ${esc(p.refs)}</small>`);
     });
-    map.on('mouseenter', 'sotra-line', () => { if (on) map.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', 'sotra-line', () => { if (on) map.getCanvas().style.cursor = ''; });
+    map.on('click', 'sotra-line', e => {
+      if (!on || map.queryRenderedFeatures(e.point, { layers: ['sotra-stop'] }).length) return;
+      const l = data.lines[e.features[0].id];
+      pop(e.lngLat, `<span class="pop-type"><i style="background:${l.color}"></i>Ligne SOTRA ${esc(l.ref)}</span><b>${esc(l.name)}</b><small>${l.km.toLocaleString('fr-FR')} km · ${l.stops.length} arrêts · passe par ${esc(l.coms.join(', '))} · bus simulés</small>`);
+    });
+    ['sotra-line', 'sotra-stop'].forEach(id => { map.on('mouseenter', id, () => { if (on) map.getCanvas().style.cursor = 'pointer'; }); map.on('mouseleave', id, () => { if (on) map.getCanvas().style.cursor = ''; }); });
+    applyFilter();
     return data;
   }
 
+  /* ---------- les bus (simulés) : petits traits allongés, orientés dans leur sens de marche ---------- */
   function draw(t) {
     raf = requestAnimationFrame(draw);
     const dt = last ? Math.min(.1, (t - last) / 1000) : 0; last = t;
@@ -49,11 +104,11 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     if (document.hidden || document.body.classList.contains('racing') || (typeof dragging !== 'undefined' && dragging)) return;
     const step = KMH * ACCEL / 3600 * dt, z = map.getZoom(), big = z >= 14;
-    // chaque bus est un petit trait allongé, orienté dans son sens de marche (comme un petit train)
     const len = big ? 30 : Math.max(6, (z - 9) * 2.4), wid = big ? 9 : Math.max(2.5, (z - 9) * .9);
     ctx.lineCap = 'round';
     for (const b of buses) {
       b.s += b.dir * step; if (b.s > b.l.len) { b.s = b.l.len; b.dir = -1; } else if (b.s < 0) { b.s = 0; b.dir = 1; }
+      if (!visible(b.l)) continue;
       const p = map.project(posOn(b.l, b.s)); if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
       const q = map.project(posOn(b.l, Math.max(0, Math.min(b.l.len, b.s - b.dir * .08))));
       let dx = p.x - q.x, dy = p.y - q.y; const m = Math.hypot(dx, dy) || 1; dx /= m; dy /= m;
@@ -65,20 +120,20 @@
     }
   }
 
-  async function toggle(state) {
+  async function toggle(state, quiet) {
     on = state; btn.setAttribute('aria-pressed', on);
     if (on) {
       try { await load(); } catch (e) { on = false; btn.setAttribute('aria-pressed', false); toast('Lignes SOTRA indisponibles', 'ko', 1400); return; }
       if (!cv.parentNode) map.getContainer().appendChild(cv);
-      vis(['sotra-line', 'sotra-stop'], true); cv.hidden = false; last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(draw);
-      toast(`${data.lines.length} lignes SOTRA · bus simulés`, '', 1500);
-      if (typeof addLog === 'function') addLog('trafic', `${data.lines.length} lignes SOTRA affichées (OpenStreetMap). Positions des bus simulées.`);
+      vis(['sotra-line', 'sotra-stop', 'sotra-stop-name'], true); cv.hidden = false; last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(draw);
+      panel.hidden = !!quiet; paintPanel();
+      if (!quiet) toast(`${data.lines.length} lignes SOTRA · bus simulés`, '', 1500);
     } else {
-      vis(['sotra-line', 'sotra-stop'], false); cv.hidden = true; cancelAnimationFrame(raf); popup && popup.remove();
+      vis(['sotra-line', 'sotra-stop', 'sotra-stop-name'], false); cv.hidden = true; panel.hidden = true; cancelAnimationFrame(raf); popup && popup.remove();
     }
     try { localStorage.setItem('aq-sotra', on ? '1' : ''); } catch (e) { /* rien */ }
   }
-  btn.onclick = () => { SFX.click(); toggle(!on); };
-  const start = () => { let s = ''; try { s = localStorage.getItem('aq-sotra'); } catch (e) { /* rien */ } if (s === '1') toggle(true); };
+  btn.onclick = () => { SFX.click(); if (on && panel.hidden) { panel.hidden = false; return; } toggle(!on); };   // bus affichés, panneau fermé : on rouvre le panneau
+  const start = () => { let s = ''; try { s = localStorage.getItem('aq-sotra'); } catch (e) { /* rien */ } if (s === '1') toggle(true, true); };
   if (typeof mapReady !== 'undefined' && mapReady) start(); else map.once('load', () => setTimeout(start, 50));
 })();

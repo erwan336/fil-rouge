@@ -641,3 +641,19 @@ kbd{display:inline-block;min-width:20px;padding:1px 5px;margin-right:2px;border:
 .hq-title h1 span{order:-1;margin:0 0 4px;font-size:.38em}
 
 .sotra-cv{z-index:1}
+
+/* ---------- panneau Bus SOTRA : cocher les communes ---------- */
+.sotra-panel{position:fixed;top:66px;right:max(14px,env(safe-area-inset-right));width:250px;max-height:calc(100% - 90px);overflow:auto;padding:12px 12px 10px;z-index:8;
+  background:var(--surface);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--rule-strong);border-radius:3px;box-shadow:var(--shadow)}
+.sp-top{display:flex;justify-content:space-between;align-items:center}
+.sp-top b{font-family:var(--label);font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-size:.85rem;color:var(--accent)}
+.sp-note{margin:4px 0 8px;font-size:.76rem;color:var(--muted);line-height:1.4}
+.sp-act{display:flex;gap:6px;margin-bottom:6px}
+.sp-act button{flex:1;background:none;border:1px solid var(--rule-strong);border-radius:2px;padding:5px;font-size:.76rem;color:var(--ink)}
+.sp-act button:hover{border-color:var(--accent)}
+.sp-list{list-style:none;margin:0;padding:0}
+.sp-list label{display:grid;grid-template-columns:18px 1fr auto;gap:8px;align-items:center;padding:6px 2px;border-top:1px solid var(--rule);font-size:.88rem;cursor:pointer}
+.sp-list input{accent-color:var(--accent);width:15px;height:15px;margin:0}
+.sp-list em{font-style:normal;font-family:var(--mono);font-size:.7rem;color:var(--muted)}
+.sp-count{margin:8px 0 0;font-family:var(--serif);font-style:italic;color:var(--accent);font-size:.95rem}
+@media (max-width:760px){.sotra-panel{top:auto;bottom:70px;left:8px;right:8px;width:auto;max-height:45vh}}
