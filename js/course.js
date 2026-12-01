@@ -461,7 +461,7 @@ function enter() {
   SFX.click(); $('menu').hidden = true; $('end').hidden = true; homeOff();
   G.mode = 'race'; G.spin = false; G.locked = true;
   saved.traffic = traffic; traffic = false; cars = []; drawCars();
-  vis(['com-label', ...COM_LAYERS, 'grid', 'grid-label'], false);
+  vis(['com-label', ...COM_LAYERS, 'grid', 'grid-label', 'city-glow', 'city-line'], false);
   document.body.classList.add('racing');
   addTrack(); realHeights(true); ui.hidden = false;
   toSetup();
@@ -469,7 +469,7 @@ function enter() {
 function leave() {
   orbit(false); stopAll(); hide3d(); S = null; busy = false; ui.hidden = true; document.body.classList.remove('racing', 'driving');
   removeTrack(); realHeights(false); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); freeMap(true);
-  traffic = saved.traffic !== false; vis(['grid', 'grid-label'], true);
+  traffic = saved.traffic !== false; vis(['grid', 'grid-label', 'city-glow', 'city-line'], true);
 }
 function goHome() { leave(); userTouched = false; showMenu(); }
 function launch() {
