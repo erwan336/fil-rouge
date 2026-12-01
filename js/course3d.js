@@ -10,7 +10,7 @@
 const Race3D = (() => {
   if (typeof THREE === 'undefined') return null;
   const T = THREE, CI = [0xf77f00, 0xffffff, 0x009e60];             // orange, blanc, vert
-  let renderer, scene, cam, canvas, built = false, nbSrc = 0, karts = [], boxes = [], me = null, flame = null, t0 = 0;
+  let renderer, scene, cam, canvas, builtId = null, nbSrc = 0, karts = [], boxes = [], me = null, flame = null, t0 = 0, waterTex = null, lastT = 0, avg = 16, tuneT = 0;
   let CURVY = [], wave = null;                                       // wave : drapeaux agités par le public
   const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P3 = new T.Vector3(), S1 = new T.Vector3(1, 1, 1);
   const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(20261201);
@@ -46,7 +46,14 @@ const Race3D = (() => {
   const place = (im, i, x, y, z, yaw = 0, k = 1) => { E.set(0, yaw, 0); Q.setFromEuler(E); P3.set(x, y, z); M.compose(P3, Q, new T.Vector3(k, k, k)); im.setMatrixAt(i, M); };
 
   /* ---------- le décor ---------- */
-  function build(P, TAN, HALF, buildings) {
+  function dispose() {                                 // libère la mémoire du décor précédent (changement de circuit)
+    if (!scene) return;
+    scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); });
+    if (scene.background && scene.background.dispose) scene.background.dispose();
+    flagT = flagM = null; waterTex = null; wave = null;
+  }
+  function build(P, TAN, HALF, buildings, water, texts) {
+    dispose();
     scene = new T.Scene(); karts = []; boxes = []; nbSrc = buildings.length;
     scene.background = canvasTex(8, 256, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#3f8fd6'); l.addColorStop(.55, '#9fd0f2'); l.addColorStop(1, '#e6f1f5'); g.fillStyle = l; g.fillRect(0, 0, w, h); });
     scene.fog = new T.Fog(0xdcebf0, 170, 780);
@@ -57,9 +64,23 @@ const Race3D = (() => {
     const xy = (i, o) => { const n = nrm(i); return [P[i][0] + n[0] * o, P[i][1] + n[1] * o]; };
     const KERB = .14;
     /* vrai si le point est à moins de d mètres de l'axe de la piste : sert à ne rien poser sur la route dans les virages serrés */
-    const onTrack = (x, y, d) => { const d2 = d * d; for (let i = 0; i < N; i += 2) if ((P[i][0] - x) ** 2 + (P[i][1] - y) ** 2 < d2) return true; return false; };
+    const CELL = 24, cells = new Map();               // grille des points de la piste, pour répondre vite
+    for (let i = 0; i < N; i += 2) { const k = Math.floor(P[i][0] / CELL) + ',' + Math.floor(P[i][1] / CELL); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }
+    const onTrack = (x, y, d) => { const d2 = d * d, r = Math.ceil(d / CELL), cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+      for (let a = cx - r; a <= cx + r; a++) for (let b = cy - r; b <= cy + r; b++) { const l = cells.get(a + ',' + b); if (l) for (const i of l) if ((P[i][0] - x) ** 2 + (P[i][1] - y) ** 2 < d2) return true; }
+      return false; };
+    /* lagune : polygones d'eau (OpenStreetMap) → surface bleue, et test « ce point est-il sur l'eau ? » (ponts) */
+    const lakes = (water || []).map(w => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; w.ring.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }); return { ring: w.ring, holes: w.holes || [], box: [x0, y0, x1, y1] }; });
+    const inRing = (x, y, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+    const inWater = (x, y) => lakes.some(w => x >= w.box[0] && x <= w.box[2] && y >= w.box[1] && y <= w.box[3] && inRing(x, y, w.ring) && !w.holes.some(h => inRing(x, y, h)));
+    const dry = (x, y) => !inWater(x, y);
+    if (lakes.length) { const wb = Buf(), wc = col(0x2c7da0);
+      lakes.forEach(w => { try { const tri = T.ShapeUtils.triangulateShape(w.ring.map(p => new T.Vector2(p[0], p[1])), w.holes.map(h => h.map(p => new T.Vector2(p[0], p[1])))), n = wb.p.length / 3;
+        [w.ring, ...w.holes].forEach(r => r.forEach(p => { wb.p.push(p[0], -.04, -p[1]); wb.c.push(wc.r, wc.g, wc.b); wb.u.push(p[0] / 40, p[1] / 40); })); tri.forEach(t => wb.i.push(n + t[0], n + t[1], n + t[2])); } catch (e) { /* polygone dégénéré */ } });
+      waterTex = grainTex(1500); scene.add(mesh(wb, new T.MeshLambertMaterial({ vertexColors: true, map: waterTex, side: T.DoubleSide }))); }
     /* largeur du trottoir de chaque côté (réduite à l'intérieur des virages serrés pour ne pas recouvrir la route) */
-    const walkW = [-1, 1].map(s => P.map((_, i) => { for (const w of [8, 6.5, 5, 3.6, 2.4, 1.5]) { const p = xy(i, s * (HALF + w)); if (!onTrack(p[0], p[1], HALF + .9)) return w; } return 0; }));
+    const walkW = [-1, 1].map(s => P.map((_, i) => { const e = xy(i, s * (HALF + 2.6)); if (inWater(e[0], e[1])) return 1.5;      // sur un pont : simple rebord
+      for (const w of [8, 6.5, 5, 3.6, 2.4, 1.5]) { const p = xy(i, s * (HALF + w)); if (!onTrack(p[0], p[1], HALF + .9)) return w; } return 0; }));
 
     // sol de la ville
     // (découpé en petites dalles et placé nettement sous la route : sinon la route peut disparaître dessous)
@@ -99,11 +120,13 @@ const Race3D = (() => {
       for (let x = 0; x < 2; x++) { g.fillStyle = '#56738c'; g.fillRect(8 + x * 32, 14, 16, 30); g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(8 + x * 32, 14, 16, 7); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(6 + x * 32, 44, 20, 3); } });
     winTex.wrapS = winTex.wrapT = T.RepeatWrapping;
     const walls = Buf(), roofs = Buf(), PAL = [0xf1e3c4, 0xe7cfa6, 0xd7e3e6, 0xf0c4a8, 0xc9dcc2, 0xfaf1dc, 0xd9c9b6, 0xe9b98f, 0xbcd3e0, 0xe2d5c3];
-    const SAFE = HALF + 6, near = (x, y) => { for (let i = 0; i < N; i += 3) if ((P[i][0] - x) ** 2 + (P[i][1] - y) ** 2 < SAFE * SAFE) return true; return false; };
+    const SAFE = HALF + 6, near = (x, y) => onTrack(x, y, SAFE);
+    const zone = new Set();                           // on ne garde que les immeubles à moins de ~400 m du circuit
+    for (let i = 0; i < N; i += 8) { const cx = Math.floor(P[i][0] / 100), cy = Math.floor(P[i][1] / 100); for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) zone.add((cx + a) + ',' + (cy + b)); }
     const blocked = r => { for (let i = 0; i < r.length; i++) { const a = r[i], q = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - a[0], q[1] - a[1]) / 6));
       for (let k = 0; k < n; k++) if (near(a[0] + (q[0] - a[0]) * k / n, a[1] + (q[1] - a[1]) * k / n)) return true; } return false; };
     buildings.forEach((b, k) => {
-      const r = b.ring; if (r.length < 3 || blocked(r)) return;
+      const r = b.ring; if (r.length < 3 || !zone.has(Math.floor(r[0][0] / 100) + ',' + Math.floor(r[0][1] / 100)) || blocked(r)) return;
       const h = Math.max(5, b.h), c = col(PAL[k % PAL.length]), roof = c.clone().multiplyScalar(.8); let u = 0;
       for (let i = 0; i < r.length; i++) { const a = r[i], q = r[(i + 1) % r.length], len = Math.hypot(q[0] - a[0], q[1] - a[1]); if (len < .3) continue;
         const u2 = u + len / 5, v2 = h / 3.4;
@@ -115,7 +138,7 @@ const Race3D = (() => {
     scene.add(mesh(roofs, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })));
 
     // palmiers et arbres sur les trottoirs
-    const spots = []; for (let i = 0; i < N; i += 9) [-1, 1].forEach(s => { if (rnd() < .8) { const p = xy(i, s * (HALF + 3.3 + rnd() * 2.2)); if (!onTrack(p[0], p[1], HALF + 2.6)) spots.push([p[0], p[1], rnd()]); } });
+    const spots = []; for (let i = 0; i < N; i += 9) [-1, 1].forEach(s => { if (rnd() < .8) { const p = xy(i, s * (HALF + 3.3 + rnd() * 2.2)); if (!onTrack(p[0], p[1], HALF + 2.6) && dry(p[0], p[1])) spots.push([p[0], p[1], rnd()]); } });
     const trunkG = new T.CylinderGeometry(.16, .26, 1, 6), leafG = new T.ConeGeometry(1, 1, 7), ballG = new T.IcosahedronGeometry(1, 0);
     const trunks = new T.InstancedMesh(trunkG, new T.MeshLambertMaterial({ color: 0x8a6a45 }), spots.length);
     const crowns = new T.InstancedMesh(ballG, new T.MeshLambertMaterial({ color: 0x2f9d58, flatShading: true }), spots.length);
@@ -130,7 +153,7 @@ const Race3D = (() => {
     fronds.count = fi; scene.add(trunks, crowns, fronds);
 
     // public : pantalon, maillot, tête ; trois sur dix agitent le drapeau ivoirien
-    const fans = []; for (let i = 0; i < N; i++) [-1, 1].forEach(s => { if (rnd() < (i < 70 || i > N - 45 || CURVY[i] ? .8 : .2)) { const p = xy(i, s * (HALF + 1.5 + rnd() * 1.7)); if (!onTrack(p[0], p[1], HALF + 1.2)) fans.push([p[0], p[1], rnd(), hd(i)]); } });
+    const fans = []; for (let i = 0; i < N; i++) [-1, 1].forEach(s => { if (rnd() < (i < 70 || i > N - 45 || CURVY[i] ? .8 : .2)) { const p = xy(i, s * (HALF + 1.5 + rnd() * 1.7)); if (!onTrack(p[0], p[1], HALF + 1.2) && dry(p[0], p[1])) fans.push([p[0], p[1], rnd(), hd(i)]); } });
     const legs = new T.InstancedMesh(new T.CylinderGeometry(.19, .21, .82, 6).translate(0, .41, 0), new T.MeshLambertMaterial(), fans.length);
     const torsos = new T.InstancedMesh(new T.CylinderGeometry(.2, .27, .64, 6).translate(0, 1.13, 0), new T.MeshLambertMaterial(), fans.length);
     const heads = new T.InstancedMesh(new T.SphereGeometry(.19, 8, 6).translate(0, 1.62, 0), new T.MeshLambertMaterial(), fans.length);
@@ -155,7 +178,7 @@ const Race3D = (() => {
     lampParts.forEach(im => scene.add(im));
 
     // étals sous parasol
-    const stalls = []; for (let i = 90; i < N - 60; i += 11) if (rnd() < .4) { const s = rnd() < .5 ? 1 : -1, p = xy(i, s * (HALF + 3.8 + rnd() * 1.4)); if (!onTrack(p[0], p[1], HALF + 3)) stalls.push([p[0], p[1], -hd(i)]); }
+    const stalls = []; for (let i = 90; i < N - 60; i += 11) if (rnd() < .4) { const s = rnd() < .5 ? 1 : -1, p = xy(i, s * (HALF + 3.8 + rnd() * 1.4)); if (!onTrack(p[0], p[1], HALF + 3) && dry(p[0], p[1])) stalls.push([p[0], p[1], -hd(i)]); }
     const sPoles = new T.InstancedMesh(new T.CylinderGeometry(.04, .04, 2.4, 5).translate(0, 1.2, 0), steel, stalls.length);
     const canopies = new T.InstancedMesh(new T.ConeGeometry(1.55, .6, 8).translate(0, 2.55, 0), new T.MeshLambertMaterial({ flatShading: true }), stalls.length);
     const tables = new T.InstancedMesh(new T.BoxGeometry(1.4, .8, .8).translate(0, .4, 0), new T.MeshLambertMaterial(), stalls.length);
@@ -171,7 +194,7 @@ const Race3D = (() => {
       const mast = new T.Mesh(new T.CylinderGeometry(.05, .05, 3, 5), steel); mast.position.set(s * (HALF + 1.3), 8.6, 0); arch.add(mast);
       const f = new T.Mesh(new T.PlaneGeometry(2.3, 1.5).translate(1.2, 0, 0), flagMat()); f.position.set(s * (HALF + 1.3), 9.3, 0); arch.add(f); });
     const top = new T.Mesh(new T.BoxGeometry(2 * HALF + 3.3, 1.9, .5), [postM, postM, postM, postM,
-      new T.MeshBasicMaterial({ map: banner('GRAND PRIX DU PLATEAU', '#f77f00', '#fff') }), new T.MeshBasicMaterial({ map: banner('ABIDJAN · ARRIVÉE', '#009e60', '#fff') })]);
+      new T.MeshBasicMaterial({ map: banner(String(texts && texts.title || 'Grand Prix').toUpperCase(), '#f77f00', '#fff') }), new T.MeshBasicMaterial({ map: banner('ABIDJAN · ARRIVÉE', '#009e60', '#fff') })]);
     top.position.y = 6.6; arch.add(top);
     arch.position.set(P[1][0], 0, -P[1][1]); arch.rotation.y = -hd(1); scene.add(arch);
     ['ALLEZ LES ÉLÉPHANTS !', 'AKWABA AU PLATEAU', 'BABI C’EST DOUX', 'CÔTE D’IVOIRE'].forEach((txt, k) => { const i = Math.floor((k + .5) * N / 4), s = k % 2 ? 1 : -1, p = xy(i, s * (HALF + 1.2));
@@ -182,7 +205,7 @@ const Race3D = (() => {
     const cloudT = canvasTex(128, 64, (g) => { g.fillStyle = '#fff'; [[40, 38, 22], [64, 28, 26], [90, 38, 20], [64, 42, 30]].forEach(c => { g.beginPath(); g.arc(c[0], c[1], c[2], 0, 7); g.fill(); }); });
     for (let k = 0; k < 26; k++) { const s = new T.Sprite(new T.SpriteMaterial({ map: cloudT, transparent: true, opacity: .9, fog: false })); const a = rnd() * 6.28, d = 500 + rnd() * 700;
       s.position.set(P[0][0] + Math.cos(a) * d, 140 + rnd() * 160, -P[0][1] + Math.sin(a) * d); s.scale.set(220 + rnd() * 160, 90 + rnd() * 50, 1); scene.add(s); }
-    built = true;
+    scene.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; });      // décor immobile : sa position n'est pas recalculée à chaque image
   }
 
   /* ---------- un kart en volume, avec le drapeau ivoirien ---------- */
@@ -213,15 +236,17 @@ const Race3D = (() => {
     init(host) {
       if (renderer) return true;
       try { canvas = document.createElement('canvas'); canvas.className = 'r-3d'; host.prepend(canvas);
-        renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1)); }
-      catch (e) { renderer = null; return false; }
+        renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1));
+        // si la carte graphique décroche, on prévient la course (pause) et le décor sera reconstruit
+        canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); builtId = null; dispatchEvent(new Event('race3d-lost')); }); }
+      catch (e) { renderer = null; if (canvas) canvas.remove(); return false; }
       cam = new T.PerspectiveCamera(68, innerWidth / innerHeight, .3, 2200);
       addEventListener('resize', () => this.resize()); return true;
     },
     resize() { if (!renderer) return; renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); },
-    built: () => built,
+    built: id => builtId === id,
     count: () => nbSrc,
-    build(P, TAN, HALF, curve, buildings) { CURVY = curve.map(c => c > .5); build(P, TAN, HALF, buildings); },
+    build(id, P, TAN, HALF, curve, buildings, water, texts) { CURVY = curve.map(c => c > .5); builtId = null; build(P, TAN, HALF, buildings, water, texts); builtId = id; },
     /** place les karts : pilots = [joueur, ...adversaires] ; boxPos = positions [x, y] des bonus */
     setup(pilots, boxPos) {
       karts.forEach(k => scene.remove(k)); boxes.forEach(b => scene.remove(b));
@@ -229,12 +254,13 @@ const Race3D = (() => {
       flame = new T.Mesh(new T.ConeGeometry(.35, 1.6, 8), new T.MeshBasicMaterial({ color: 0xffa62b, transparent: true, opacity: .9 })); flame.rotation.x = Math.PI / 2; flame.position.set(0, .5, 1.9); flame.visible = false; me.add(flame);
       const mat = new T.MeshLambertMaterial({ color: 0xffc93c, emissive: 0xb86a00, emissiveIntensity: .55, flatShading: true });
       boxes = boxPos.map(p => { const b = new T.Mesh(new T.BoxGeometry(1.5, 1.5, 1.5), mat); b.position.set(p[0], 1.4, -p[1]); scene.add(b); return b; });
-      this.resize(); canvas.hidden = false; t0 = performance.now();
+      this.resize(); canvas.hidden = false; t0 = performance.now(); lastT = 0; avg = 16; tuneT = t0;
     },
     hide() { if (canvas) canvas.hidden = true; },
     /** une image : st = { me:{x,y,h,v,steer,drift,boost}, cam, ai:[{x,y,h,v}], boxes:[visible ?], vmax } */
     frame(st) {
       const t = (performance.now() - t0) / 1000;
+      if (waterTex) { waterTex.offset.x = t * .012; waterTex.offset.y = t * .007; }       // la lagune scintille
       const put = (k, o, roll, i) => { k.position.set(o.x, 0, -o.y); k.rotation.set(0, -o.h, roll || 0);
         k.userData.wheels.forEach(w => { w.rotation.x += o.v * .03; });
         k.userData.flag.rotation.y = -Math.PI / 2 + Math.sin(t * 11 + i * 1.7) * (.1 + .28 * Math.min(1, o.v / st.vmax)); };
@@ -253,6 +279,9 @@ const Race3D = (() => {
       cam.lookAt(st.me.x + sx * 7, 1.1, -(st.me.y + cx * 7));
       const fov = 66 + k * 9 + (st.me.boost > 0 ? 9 : 0); if (Math.abs(cam.fov - fov) > .2) { cam.fov += (fov - cam.fov) * .12; cam.updateProjectionMatrix(); }
       renderer.render(scene, cam);
+      // qualité adaptative : si les images sont trop lentes, on allège la définition pour rester fluide
+      const now = performance.now(); if (lastT) avg = avg * .94 + (now - lastT) * .06; lastT = now;
+      if (now - tuneT > 2500) { tuneT = now; const pr = renderer.getPixelRatio(); if (avg > 34 && pr > .8) { renderer.setPixelRatio(Math.max(.75, pr - .25)); this.resize(); } }
     }
   };
 })();

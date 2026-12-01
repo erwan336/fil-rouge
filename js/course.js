@@ -1,67 +1,100 @@
 /* =====================================================================
-   COURSE · « Grand Prix du Plateau » (Abidjan seulement)
-   Une course de karts sur un circuit tracé dans les vraies rues du Plateau :
-   écran de départ, choix du pilote, décompte, caméra derrière le kart,
-   tours, position, chrono, mini-carte, drift, turbo, adversaires.
-   Rien n'est installé : la carte 3D du jeu sert de décor.
+   COURSE DE KARTS · Abidjan seulement
+   Deux circuits tracés sur de vraies rues (OpenStreetMap) :
+     · Grand Prix du Plateau : technique, dans le quartier des affaires
+     · Boucle des Deux Ponts : rapide, traverse la lagune par les ponts
+                               Félix-Houphouët-Boigny et Général-de-Gaulle
+   Ce fichier contient les règles (physique, adversaires, tours, bonus),
+   les écrans et le tableau de bord. Le décor 3D est dans js/course3d.js.
+   Si la 3D n'est pas disponible, la course se joue sur la carte (secours).
    ===================================================================== */
 (() => {
-if (typeof CITY === 'undefined' || CITY.id !== 'abidjan') {          // la course n'existe qu'à Abidjan
-  const b = document.querySelector('.mode[data-mode=race]'); if (b) b.remove();
-  return;
-}
+const raceBtn = document.querySelector('.mode[data-mode=race]');
+if (typeof CITY === 'undefined' || CITY.id !== 'abidjan') { if (raceBtn) raceBtn.remove(); return; }
+const q = id => document.getElementById(id);
+const R3 = typeof Race3D !== 'undefined' ? Race3D : null;
 
-/* ---------- le circuit : points relevés sur les rues (OpenStreetMap) ---------- */
-const RAW = [[-4.019505,5.3171],[-4.019596,5.319829],[-4.019601,5.323082],[-4.019709,5.325048],[-4.01987,5.325272],[-4.021683,5.325277],
-  [-4.02274,5.325288],[-4.023341,5.325858],[-4.023861,5.326372],[-4.023913,5.3255],[-4.023893,5.3243],[-4.0237,5.324182],[-4.021731,5.324177],
-  [-4.021769,5.322025],[-4.021785,5.31984],[-4.021168,5.318547],[-4.020701,5.31733]];
-const LON0 = RAW[0][0], LAT0 = RAW[0][1], MX = 111320 * Math.cos(LAT0 * Math.PI / 180), MY = 110574;
+/* ---------- réglages gardés sur l'appareil ---------- */
+const R = { laps: 2, diff: 'normal', pilot: 0, track: 0 };
+try { Object.assign(R, JSON.parse(localStorage.getItem('aq-race-set') || '{}')); } catch (e) { /* rien */ }
+const saveSet = () => { try { localStorage.setItem('aq-race-set', JSON.stringify(R)); } catch (e) { /* rien */ } };
+
+/* ---------- les circuits (points relevés sur les rues) ---------- */
+const TRACKS = [
+  { id: 'plateau', name: 'Plateau', title: 'Grand Prix du Plateau', note: 'Technique · rues serrées et une épingle', speed: 1,
+    raw: [[-4.019505,5.3171],[-4.019596,5.319829],[-4.019601,5.323082],[-4.019709,5.325048],[-4.01987,5.325272],[-4.021683,5.325277],
+      [-4.02274,5.325288],[-4.023341,5.325858],[-4.023861,5.326372],[-4.023913,5.3255],[-4.023893,5.3243],[-4.0237,5.324182],[-4.021731,5.324177],
+      [-4.021769,5.322025],[-4.021785,5.31984],[-4.021168,5.318547],[-4.020701,5.31733]] },
+  { id: 'ponts', name: 'Deux Ponts', title: 'Boucle des Deux Ponts', note: 'Rapide · deux traversées de la lagune', speed: 1.18,
+    raw: [[-4.01949,5.315591],[-4.019224,5.309221],[-4.019134,5.308842],[-4.018941,5.308393],[-4.016518,5.309207],[-4.00878,5.311929],
+      [-4.009194,5.313088],[-4.009213,5.313296],[-4.009046,5.313483],[-4.008616,5.31376],[-4.009291,5.314775],[-4.011356,5.317918],
+      [-4.011399,5.318303],[-4.011327,5.318556],[-4.011142,5.318817],[-4.010697,5.31929],[-4.010633,5.319404],[-4.010624,5.3196],
+      [-4.010707,5.319887],[-4.010871,5.320065],[-4.011343,5.320205],[-4.011947,5.320111],[-4.016467,5.318855],[-4.017047,5.318297],
+      [-4.018777,5.316939],[-4.018907,5.316894],[-4.019265,5.316981],[-4.019408,5.317191],[-4.019696,5.317178],[-4.019857,5.316888],
+      [-4.019883,5.31667],[-4.019548,5.31612],[-4.019503,5.31597]] }
+];
+if (!TRACKS[R.track]) R.track = 0;
+
+const STEP = 2, HALF = 7, MY = 110574;                 // un point tous les 2 m ; demi-largeur de piste 7 m
+let TRK, LON0, LAT0, MX, P, TAN, CURVE, N, L, MB, MS, LINE, START, BOXES;
 const toXY = ([lo, la]) => [(lo - LON0) * MX, (la - LAT0) * MY];
 const toLL = ([x, y]) => [LON0 + x / MX, LAT0 + y / MY];
-
-/* virages arrondis (lissage de Chaikin), puis un point tous les 2 m */
-function chaikin(pts, n) {
-  for (let k = 0; k < n; k++) {
-    const o = [];
-    for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length];
-      o.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); }
-    pts = o;
-  }
+const headOf = t => Math.atan2(t[0], t[1]);            // 0 = nord, sens horaire
+const wrap = i => ((i % N) + N) % N;
+const at = s => P[wrap(Math.round(s / STEP))];
+const tanAt = s => TAN[wrap(Math.round(s / STEP))];
+const norm = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+function chaikin(pts, n) {                             // arrondit les angles
+  for (let k = 0; k < n; k++) { const o = [];
+    for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; o.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); }
+    pts = o; }
   return pts;
 }
-const SM = chaikin(RAW.map(toXY), 4);
-const STEP = 2, P = [];
-{ let carry = 0;
-  for (let i = 0; i < SM.length; i++) {
-    const a = SM[i], b = SM[(i + 1) % SM.length], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    let t = carry; while (t < d) { P.push([a[0] + (b[0] - a[0]) * t / d, a[1] + (b[1] - a[1]) * t / d]); t += STEP; }
-    carry = t - d;
-  } }
-const N = P.length, L = N * STEP;
-const TAN = P.map((p, i) => { const q = P[(i + 1) % N], r = P[(i - 1 + N) % N]; const dx = q[0] - r[0], dy = q[1] - r[1], m = Math.hypot(dx, dy); return [dx / m, dy / m]; });
-const HALF = 7;                                          // demi-largeur de la piste (m)
-const at = s => P[((Math.round(s / STEP) % N) + N) % N];
-const tanAt = s => TAN[((Math.round(s / STEP) % N) + N) % N];
-const headOf = t => Math.atan2(t[0], t[1]);              // 0 = nord, sens horaire
-/* angle du virage dans les 40 m qui suivent (pour que les adversaires freinent) */
-const CURVE = P.map((_, i) => { const a = headOf(TAN[i]), b = headOf(TAN[(i + 20) % N]); let d = Math.abs(b - a); if (d > Math.PI) d = 2 * Math.PI - d; return d; });
+function resample(pts, step) {                         // boucle fermée → un point tous les « step » mètres
+  const out = []; let carry = 0;
+  for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!d) continue;
+    let t = carry; while (t < d) { out.push([a[0] + (b[0] - a[0]) * t / d, a[1] + (b[1] - a[1]) * t / d]); t += step; } carry = t - d; }
+  return out;
+}
+function smooth(pts, w, passes) {                      // moyenne glissante : plus de virage « cassé »
+  for (let k = 0; k < passes; k++) { const n = pts.length; pts = pts.map((_, i) => { let x = 0, y = 0; for (let j = -w; j <= w; j++) { const p = pts[((i + j) % n + n) % n]; x += p[0]; y += p[1]; } return [x / (2 * w + 1), y / (2 * w + 1)]; }); }
+  return pts;
+}
+function useTrack(k) {
+  TRK = TRACKS[k]; R.track = k;
+  LON0 = TRK.raw[0][0]; LAT0 = TRK.raw[0][1]; MX = 111320 * Math.cos(LAT0 * Math.PI / 180);
+  P = resample(smooth(resample(chaikin(TRK.raw.map(toXY), 3), STEP), 5, 2), STEP);
+  N = P.length; L = N * STEP;
+  TAN = P.map((p, i) => { const a = P[wrap(i + 1)], b = P[wrap(i - 1)], dx = a[0] - b[0], dy = a[1] - b[1], m = Math.hypot(dx, dy) || 1; return [dx / m, dy / m]; });
+  CURVE = P.map((_, i) => Math.abs(norm(headOf(TAN[wrap(i + 20)]) - headOf(TAN[i]))));     // virage dans les 40 m qui suivent
+  MB = P.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [1e9, 1e9, -1e9, -1e9]);
+  MS = 100 / Math.max(MB[2] - MB[0], MB[3] - MB[1]);
+  LINE = { type: 'Feature', geometry: { type: 'LineString', coordinates: [...P, P[0]].map(toLL) } };
+  const t = TAN[0], c = P[0];
+  START = { type: 'Feature', geometry: { type: 'LineString', coordinates: [[c[0] + t[1] * HALF, c[1] - t[0] * HALF], [c[0] - t[1] * HALF, c[1] + t[0] * HALF]].map(toLL) } };
+  const rows = L > 3500 ? [.1, .28, .46, .64, .82] : [.28, .55, .8];
+  BOXES = rows.flatMap(f => [-4, 0, 4].map(o => ({ s: Math.round(f * L / STEP) * STEP, o, back: 0 })));
+}
+const mm = p => [10 + (p[0] - MB[0]) * MS + (100 - (MB[2] - MB[0]) * MS) / 2, 110 - (p[1] - MB[1]) * MS - (100 - (MB[3] - MB[1]) * MS) / 2];
+const trackPath = () => 'M' + P.filter((_, i) => i % 4 === 0).map(p => mm(p).map(v => v.toFixed(1)).join(' ')).join('L') + 'Z';
+{ const k0 = R.track; TRACKS.forEach((t, k) => { useTrack(k); t.path = trackPath(); t.km = L / 1000; }); useTrack(k0); }
 
 /* ---------- les pilotes (personnages originaux) ---------- */
 const PILOTS = [
-  { n: 'Babi',         d: 'Capitale',   body: '#c8834a', acc: '#13262f', helm: '#efe8d9' },
-  { n: 'Gbaka',        d: 'Minibus',    body: '#e0b84f', acc: '#2e7d4f', helm: '#e0b84f' },
-  { n: 'Wôrô-wôrô',    d: 'Taxi',       body: '#d4532f', acc: '#f3ede0', helm: '#2b2b2b' },
-  { n: 'Zouglou',      d: 'Musicien',   body: '#7a6f9b', acc: '#e0b84f', helm: '#f3ede0' },
-  { n: 'Alloco',       d: 'Gourmand',   body: '#e08a2e', acc: '#7a3b12', helm: '#ffd38a' },
-  { n: 'Garba',        d: 'Costaud',    body: '#8d8a80', acc: '#c0573e', helm: '#3b3b3b' },
-  { n: 'Attiéké',      d: 'Malin',      body: '#efe8d9', acc: '#3f8fb5', helm: '#3f8fb5' },
-  { n: 'Kédjénou',     d: 'Patient',    body: '#8a4b2a', acc: '#e0b84f', helm: '#c8834a' },
-  { n: 'Lagune',       d: 'Navigatrice', body: '#1d6f8f', acc: '#9fe0f0', helm: '#efe8d9' },
-  { n: 'Banco',        d: 'Forestier',  body: '#2f6b45', acc: '#a9d18e', helm: '#2f6b45' },
-  { n: 'Éléphant',     d: 'Champion',   body: '#e86a12', acc: '#ffffff', helm: '#1f8a4c' },
-  { n: 'Plateau',      d: 'Banquier',   body: '#2f3e46', acc: '#d6b06e', helm: '#d6b06e' }
+  { n: 'Babi',      d: 'Capitale',    body: '#c8834a', acc: '#13262f', helm: '#efe8d9' },
+  { n: 'Gbaka',     d: 'Minibus',     body: '#e0b84f', acc: '#2e7d4f', helm: '#e0b84f' },
+  { n: 'Wôrô-wôrô', d: 'Taxi',        body: '#d4532f', acc: '#f3ede0', helm: '#2b2b2b' },
+  { n: 'Zouglou',   d: 'Musicien',    body: '#7a6f9b', acc: '#e0b84f', helm: '#f3ede0' },
+  { n: 'Alloco',    d: 'Gourmand',    body: '#e08a2e', acc: '#7a3b12', helm: '#ffd38a' },
+  { n: 'Garba',     d: 'Costaud',     body: '#8d8a80', acc: '#c0573e', helm: '#3b3b3b' },
+  { n: 'Attiéké',   d: 'Malin',       body: '#efe8d9', acc: '#3f8fb5', helm: '#3f8fb5' },
+  { n: 'Kédjénou',  d: 'Patient',     body: '#8a4b2a', acc: '#e0b84f', helm: '#c8834a' },
+  { n: 'Lagune',    d: 'Navigatrice', body: '#1d6f8f', acc: '#9fe0f0', helm: '#efe8d9' },
+  { n: 'Banco',     d: 'Forestier',   body: '#2f6b45', acc: '#a9d18e', helm: '#2f6b45' },
+  { n: 'Éléphant',  d: 'Champion',    body: '#e86a12', acc: '#ffffff', helm: '#1f8a4c' },
+  { n: 'Plateau',   d: 'Banquier',    body: '#2f3e46', acc: '#d6b06e', helm: '#d6b06e' }
 ];
-/* kart vu de derrière (dessin vectoriel original) */
+/* kart vu de derrière (dessin vectoriel), plaque et fanion aux couleurs de la Côte d'Ivoire */
 function kartSVG(p, cls = '') {
   return `<svg class="kart ${cls}" viewBox="0 0 120 96" aria-hidden="true">
     <ellipse cx="60" cy="88" rx="52" ry="7" fill="rgba(0,0,0,.35)"/>
@@ -77,28 +110,25 @@ function kartSVG(p, cls = '') {
   </svg>`;
 }
 
-/* ---------- réglages ---------- */
-const DIFF = { facile: { vmax: 36, k: .8, label: 'Facile' }, normal: { vmax: 41.7, k: .92, label: 'Normal' } };
-const R = { laps: 2, diff: 'normal', pilot: 0 };
-try { const s = JSON.parse(localStorage.getItem('aq-race-set') || '{}'); Object.assign(R, s); } catch (e) { /* rien */ }
-const saveSet = () => { try { localStorage.setItem('aq-race-set', JSON.stringify(R)); } catch (e) { /* rien */ } };
+const DIFF = { facile: { vmax: 36, k: .8 }, normal: { vmax: 41.7, k: .92 } };
+const AI_N = 7;
 const fmtT = ms => { const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60, c = Math.floor(ms % 1000); return `${m}:${String(s).padStart(2, '0')}.${String(c).padStart(3, '0')}`; };
-const bestKey = () => `aq-race-${R.laps}-${R.diff}`;
+const bestKey = () => `aq-race-${TRK.id}-${R.laps}-${R.diff}`;
 const bestOf = () => { try { return +localStorage.getItem(bestKey()) || 0; } catch (e) { return 0; } };
 
 /* ---------- interface ---------- */
 const ui = document.createElement('div'); ui.id = 'race'; ui.hidden = true;
 ui.innerHTML = `
-  <div class="r-sprites" id="rSprites"></div>
-  <div class="r-me" id="rMe"></div>
+  <div class="r-sprites" id="rSprites"></div><div class="r-me" id="rMe"></div>
 
   <section class="r-card" id="rSetup">
-    <p class="kicker">Course · Plateau, Abidjan</p>
-    <h2 class="r-big">Abidjan</h2>
-    <p class="r-sub">Grand Prix du Plateau</p>
+    <p class="kicker">Course de karts · Abidjan</p>
+    <h2 class="r-big" id="rName"></h2>
+    <p class="r-sub" id="rTitle"></p>
     <p class="r-spec" id="rSpec"></p>
-    <div class="r-seg" id="rDiff"><button data-v="facile">Facile</button><button data-v="normal">Normal</button></div>
-    <div class="r-seg" id="rLaps"><button data-v="1">1 tour</button><button data-v="2">2 tours</button><button data-v="3">3 tours</button></div>
+    <div class="r-tracks" id="rTracks" role="group" aria-label="Choisir le circuit"></div>
+    <div class="r-seg" id="rDiff" role="group" aria-label="Difficulté"><button data-v="facile">Facile</button><button data-v="normal">Normal</button></div>
+    <div class="r-seg" id="rLaps" role="group" aria-label="Nombre de tours"><button data-v="1">1 tour</button><button data-v="2">2 tours</button><button data-v="3">3 tours</button></div>
     <p class="r-best" id="rBest"></p>
     <button class="r-go" id="rNext">Choisir mon pilote</button>
     <button class="r-link" id="rQuit">Retour à l'accueil</button>
@@ -111,22 +141,39 @@ ui.innerHTML = `
         <div class="r-preview"><div id="rPrev"></div><b id="rPrevName"></b><small id="rPrevDesc"></small></div>
         <div class="r-grid" id="rGrid"></div>
       </div>
-      <div class="r-keys"><span><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou flèches · conduire</span><span><kbd>Espace</kbd> drift</span><span><kbd>E</kbd> turbo</span><span><kbd>Échap</kbd> pause</span></div>
+      <ul class="r-how">
+        <li><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou flèches : conduire</li>
+        <li><kbd>Espace</kbd> dans un virage : drift, puis mini-turbo</li>
+        <li><kbd>E</kbd> : boire le gnamakoudji (turbo)</li>
+        <li>Reste juste derrière un kart : aspiration</li>
+        <li><kbd>R</kbd> : remise en piste · <kbd>Échap</kbd> : pause</li>
+        <li>Souris ou doigt : maintiens appuyé et vise</li>
+      </ul>
       <div class="r-act"><button class="r-link" id="rBack">Retour</button><button class="r-go" id="rStart">Démarrer la course</button></div>
     </div>
   </section>
 
   <div class="r-hud" id="rHud" hidden>
-    <div class="r-tl"><span class="r-lap"><small>Tour</small><b id="rLap">1/2</b></span><span class="r-pos"><small>Pos</small><b id="rPos">8/8</b></span></div>
-    <div class="r-tr"><span><small>Temps</small><b id="rTime">0:00.000</b></span><button class="r-pause" id="rPauseBtn" aria-label="Pause"><i data-ic="pause"></i></button></div>
-    <div class="r-item" id="rItem" aria-label="Bonus"></div>
-    <svg class="r-mini" id="rMini" viewBox="0 0 120 120" aria-label="Mini-carte du circuit"></svg>
-    <div class="r-keys r-keybar"><span><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> conduire</span><span><kbd>Espace</kbd> drift</span><span><kbd>E</kbd> turbo</span><span><kbd>Échap</kbd> pause</span></div>
-    <div class="r-speed"><b id="rSpeed">0</b><small>km/h</small></div>
-    <div class="r-msg" id="rMsg"></div>
+    <div class="h-steer" id="rSteer"></div>
+    <div class="h-pos"><b id="rPosN">${AI_N + 1}</b><span><i id="rPosS">e</i><small>sur ${AI_N + 1}</small></span></div>
+    <div class="h-lap"><small>Tour <b id="rLap">1/2</b></small><div class="h-bar"><i id="rLapBar"></i></div></div>
+    <div class="h-time"><b id="rTime">0:00.000</b><small id="rLast"></small></div>
+    <div class="h-btns"><button id="rResetBtn" aria-label="Remise en piste" title="Remise en piste (R)"><i data-ic="replay"></i></button><button id="rPauseBtn" aria-label="Pause" title="Pause (Échap)"><i data-ic="pause"></i></button></div>
+    <div class="h-mini"><svg id="rMini" viewBox="0 0 120 120" aria-label="Plan du circuit"></svg><small id="rMiniName"></small></div>
+    <div class="h-gauge" aria-label="Vitesse">
+      <svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(135 60 60)" fill="none" stroke-linecap="round">
+        <circle class="g-bg" cx="60" cy="60" r="50" stroke-dasharray="235.6 400"/><circle class="g-val" id="rArc" cx="60" cy="60" r="50" stroke-dasharray="0 400"/>
+        <circle class="g-bg2" cx="60" cy="60" r="40" stroke-dasharray="188.5 400"/><circle class="g-drift" id="rDrift" cx="60" cy="60" r="40" stroke-dasharray="0 400"/></g></svg>
+      <b id="rSpeed">0</b><small>km/h</small>
+    </div>
+    <div class="h-item" id="rItem" aria-label="Bonus"></div>
+    <div class="h-tag" id="rTag"></div>
+    <div class="h-lights" id="rLights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="r-msg" id="rMsg" role="status"></div>
+    <div class="h-help" id="rHelp"><span><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> conduire</span><span><kbd>Espace</kbd> drift</span><span><kbd>E</kbd> bonus</span><span><kbd>R</kbd> remise en piste</span></div>
     <div class="r-touch" id="rTouch">
       <div><button data-k="left" aria-label="Gauche">◀</button><button data-k="right" aria-label="Droite">▶</button></div>
-      <div><button data-k="item" aria-label="Turbo">T</button><button data-k="drift" aria-label="Drift">D</button><button data-k="down" aria-label="Frein">▼</button><button data-k="up" class="gas" aria-label="Accélérer">▲</button></div>
+      <div><button data-k="item" aria-label="Bonus">E</button><button data-k="drift" aria-label="Drift">D</button><button data-k="down" aria-label="Frein">▼</button><button data-k="up" class="gas" aria-label="Accélérer">▲</button></div>
     </div>
   </div>
 
@@ -141,224 +188,215 @@ ui.innerHTML = `
     <div class="r-modal-box"><p class="kicker" id="rEndKick"></p><h2 class="r-title" id="rEndTitle"></h2>
       <ol class="r-results" id="rResults"></ol>
       <p class="r-best" id="rEndBest"></p>
-      <div class="r-act"><button class="r-link" id="rHome">Accueil</button><button class="r-go" id="rAgain">Rejouer</button></div></div>
+      <div class="r-act"><button class="r-link" id="rHome">Accueil</button><button class="r-link" id="rOther">Changer de circuit</button><button class="r-go" id="rAgain">Rejouer</button></div></div>
   </section>`;
 document.body.appendChild(ui);
 if (typeof ICONS !== 'undefined') ICONS.pause = '<path d="M8.5 5v14M15.5 5v14"/>';
 paintIcons(ui);
-const q = id => document.getElementById(id);
 
-/* ---------- carte : la piste ---------- */
-const LINE = { type: 'Feature', geometry: { type: 'LineString', coordinates: [...P, P[0]].map(toLL) } };
-const startPerp = (() => { const t = TAN[0], n = [t[1], -t[0]], c = P[0]; return { type: 'Feature', geometry: { type: 'LineString', coordinates: [[c[0] + n[0] * HALF, c[1] + n[1] * HALF], [c[0] - n[0] * HALF, c[1] - n[1] * HALF]].map(toLL) } }; })();
-const W = m => ['interpolate', ['exponential', 2], ['zoom'], 12, m * 4096 / 77934, 22, m * 4194304 / 77934];
+/* ---------- la piste sur la carte (vue d'ensemble, et mode secours) ---------- */
+const Wd = m => ['interpolate', ['exponential', 2], ['zoom'], 12, m * 4096 / 77934, 22, m * 4194304 / 77934];
 function addTrack() {
-  if (map.getSource('race-trk')) return;
+  if (map.getSource('race-trk')) { map.getSource('race-trk').setData(LINE); map.getSource('race-start').setData(START); return; }
   map.addSource('race-trk', { type: 'geojson', data: LINE });
-  map.addSource('race-start', { type: 'geojson', data: startPerp });
+  map.addSource('race-start', { type: 'geojson', data: START });
   const before = map.getLayer('bld') ? 'bld' : undefined;
-  map.addLayer({ id: 'race-curb', type: 'line', source: 'race-trk', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#b8323a', 'line-width': W(18) } }, before);
-  map.addLayer({ id: 'race-curb2', type: 'line', source: 'race-trk', layout: { 'line-join': 'round' }, paint: { 'line-color': '#f3ede0', 'line-width': W(18), 'line-dasharray': [.35, .35] } }, before);
-  map.addLayer({ id: 'race-road', type: 'line', source: 'race-trk', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#3a4248', 'line-width': W(14) } }, before);
-  map.addLayer({ id: 'race-mid', type: 'line', source: 'race-trk', layout: { 'line-join': 'round' }, paint: { 'line-color': '#f3ede0', 'line-width': W(.35), 'line-dasharray': [10, 12], 'line-opacity': .8 } }, before);
-  map.addLayer({ id: 'race-start-b', type: 'line', source: 'race-start', paint: { 'line-color': '#111', 'line-width': W(3) } }, before);
-  map.addLayer({ id: 'race-start-w', type: 'line', source: 'race-start', paint: { 'line-color': '#fff', 'line-width': W(3), 'line-dasharray': [.5, .5] } }, before);
-}
-/* pendant la course, les bâtiments reprennent leur vraie hauteur (sur la carte, elle est exagérée) */
-const BH = {};
-function realHeights(on) {
-  [["bld", ["coalesce", ["get", "render_height"], 5]], ["bld-hi", ["coalesce", ["get", "render_height"], 5]], ["bt", ["coalesce", ["get", "h"], 5]]].forEach(([l, h]) => {
-    if (!map.getLayer(l)) return;
-    if (on) { if (!(l in BH)) BH[l] = [map.getPaintProperty(l, "fill-extrusion-height"), map.getPaintProperty(l, "fill-extrusion-opacity")]; map.setPaintProperty(l, "fill-extrusion-height", ["*", h, 1.1]); map.setPaintProperty(l, "fill-extrusion-opacity", .62); }
-    else if (l in BH) { map.setPaintProperty(l, "fill-extrusion-height", BH[l][0]); map.setPaintProperty(l, "fill-extrusion-opacity", BH[l][1]); delete BH[l]; }
-  });
+  map.addLayer({ id: 'race-curb', type: 'line', source: 'race-trk', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#f77f00', 'line-width': Wd(18) } }, before);
+  map.addLayer({ id: 'race-curb2', type: 'line', source: 'race-trk', layout: { 'line-join': 'round' }, paint: { 'line-color': '#f3ede0', 'line-width': Wd(18), 'line-dasharray': [.35, .35] } }, before);
+  map.addLayer({ id: 'race-road', type: 'line', source: 'race-trk', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#3a4248', 'line-width': Wd(14) } }, before);
+  map.addLayer({ id: 'race-mid', type: 'line', source: 'race-trk', layout: { 'line-join': 'round' }, paint: { 'line-color': '#f3ede0', 'line-width': Wd(.35), 'line-dasharray': [10, 12], 'line-opacity': .8 } }, before);
+  map.addLayer({ id: 'race-start-b', type: 'line', source: 'race-start', paint: { 'line-color': '#111', 'line-width': Wd(3) } }, before);
+  map.addLayer({ id: 'race-start-w', type: 'line', source: 'race-start', paint: { 'line-color': '#fff', 'line-width': Wd(3), 'line-dasharray': [.5, .5] } }, before);
 }
 function removeTrack() { ['race-start-w', 'race-start-b', 'race-mid', 'race-road', 'race-curb2', 'race-curb'].forEach(l => map.getLayer(l) && map.removeLayer(l)); ['race-start', 'race-trk'].forEach(s => map.getSource(s) && map.removeSource(s)); }
-
-/* mini-carte */
-const MB = P.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [1e9, 1e9, -1e9, -1e9]);
-const MS = 100 / Math.max(MB[2] - MB[0], MB[3] - MB[1]);
-const mm = p => [10 + (p[0] - MB[0]) * MS + (100 - (MB[2] - MB[0]) * MS) / 2, 110 - (p[1] - MB[1]) * MS - (100 - (MB[3] - MB[1]) * MS) / 2];
-q('rMini').innerHTML = `<path d="M${P.filter((_, i) => i % 4 === 0).map(p => mm(p).map(v => v.toFixed(1)).join(' ')).join('L')}Z" class="mini-trk"/>
-  <path d="M${P.filter((_, i) => i % 4 === 0).map(p => mm(p).map(v => v.toFixed(1)).join(' ')).join('L')}Z" class="mini-in"/>
-  <g id="rMiniDots"></g>`;
-
-/* ---------- état de la course ---------- */
-const keys = { up: 0, down: 0, left: 0, right: 0, drift: 0, item: 0 };
-let S = null, raf = 0, engine = null;
-const AI_N = 7;
-const BOXES = [.28, .55, .8].flatMap(f => [-4, 0, 4].map(o => ({ s: Math.round(f * L / STEP) * STEP, o, back: 0 })));
-let boxEls = [];
-
-function setupSprites() {
-  q('rSprites').innerHTML = '';
-  S.ai.forEach(a => { a.el = document.createElement('div'); a.el.className = 'r-ai'; a.el.innerHTML = kartSVG(PILOTS[a.p]) + `<span>${PILOTS[a.p].n}</span>`; q('rSprites').appendChild(a.el); });
-  boxEls = BOXES.map(() => { const e = document.createElement('div'); e.className = 'r-box'; e.innerHTML = '<i></i>'; q('rSprites').appendChild(e); return e; });
-  q('rMe').innerHTML = kartSVG(PILOTS[R.pilot], 'me') + '<i class="spark l"></i><i class="spark r"></i><i class="flame"></i>';
+/* mode secours : sur la carte, les bâtiments reprennent leur vraie hauteur et deviennent translucides */
+const BH = {};
+function realHeights(on) {
+  [['bld', ['coalesce', ['get', 'render_height'], 5]], ['bld-hi', ['coalesce', ['get', 'render_height'], 5]], ['bt', ['coalesce', ['get', 'h'], 5]]].forEach(([l, h]) => {
+    if (!map.getLayer(l)) return;
+    if (on) { if (!(l in BH)) BH[l] = [map.getPaintProperty(l, 'fill-extrusion-height'), map.getPaintProperty(l, 'fill-extrusion-opacity')]; map.setPaintProperty(l, 'fill-extrusion-height', ['*', h, 1.1]); map.setPaintProperty(l, 'fill-extrusion-opacity', .62); }
+    else if (l in BH) { map.setPaintProperty(l, 'fill-extrusion-height', BH[l][0]); map.setPaintProperty(l, 'fill-extrusion-opacity', BH[l][1]); delete BH[l]; }
+  });
 }
 
-function newRace() {
-  const D = DIFF[R.diff];
-  const others = PILOTS.map((_, i) => i).filter(i => i !== R.pilot).sort(() => Math.random() - .5).slice(0, AI_N);
-  // grille de départ : deux colonnes, le joueur en dernier
-  const grid = i => ({ dist: -8 - Math.floor(i / 2) * 9, lat: i % 2 ? 3.2 : -3.2 });
-  const ai = others.map((p, i) => { const g = grid(i); return { p, dist: g.dist, lat: g.lat, tlat: g.lat, v: 0, skill: .93 + Math.random() * .07, fin: 0 }; });
-  const g = grid(AI_N); const s0 = ((g.dist % L) + L) % L, c = at(s0), t = tanAt(s0);
-  S = { D, ai, t0: 0, now: 0, started: false, paused: false, over: false,
-    me: { x: c[0] + t[1] * g.lat, y: c[1] - t[0] * g.lat, h: headOf(t), v: 0, dist: g.dist, idx: Math.round(s0 / STEP), lat: g.lat,
-      drift: 0, dDir: 0, charge: 0, boost: 0, item: null, lapT: [], lapStart: 0, fin: 0, off: 0 },
-    cam: headOf(t) };
-  BOXES.forEach(b => b.back = 0);
-  setupSprites(); paintItem();
-}
-
-/* ---------- caméra et dessin ---------- */
-function camera() {
-  if (use3d) return;
-  const me = S.me, H = innerHeight, vk = Math.abs(me.v) / S.D.vmax;
-  map.jumpTo({ center: toLL([me.x, me.y]), bearing: S.cam * 180 / Math.PI, pitch: 74, zoom: 19.45 - vk * .5,
-    padding: { top: Math.round(H * .52), bottom: 0, left: 0, right: 0 } });
-}
-let use3d = false;
-function hudDraw() {
-  const me = S.me;
-  // mini-carte
-  q('rMiniDots').innerHTML = S.ai.map(a => { const p = mm(at(((a.dist % L) + L) % L)); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.6" class="mini-ai"/>`; }).join('')
-    + (() => { const p = mm([me.x, me.y]); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4" class="mini-me"/>`; })();
-  // tableau de bord
-  const all = [me, ...S.ai].map(o => o.fin ? 1e9 - o.fin : o.dist), rank = 1 + all.slice(1).filter(d => d > all[0]).length;
-  S.rank = rank;
-  q('rPos').textContent = `${rank}/${AI_N + 1}`;
-  q('rLap').textContent = `${Math.min(R.laps, Math.max(1, Math.floor(me.dist / L) + 1))}/${R.laps}`;
-  q('rSpeed').textContent = Math.round(Math.abs(me.v) * 3.6);
-  q('rTime').textContent = fmtT(S.started ? (me.fin || S.now) - S.t0 : 0);
-}
-const aiXY = a => { const s = ((a.dist % L) + L) % L, c = at(s), t = tanAt(s); return { x: c[0] + t[1] * a.lat, y: c[1] - t[0] * a.lat, h: headOf(t), v: a.v }; };
-function draw3d() {
-  const me = S.me, steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-  Race3D.frame({ me: { x: me.x, y: me.y, h: me.h, v: Math.abs(me.v), steer, drift: me.drift ? me.dDir : 0, boost: me.boost }, cam: S.cam, vmax: S.D.vmax,
-    ai: S.ai.map(aiXY), boxes: BOXES.map(b => b.back <= 0) });
-}
-/* emprises des immeubles autour du circuit, lues dans la carte (OpenStreetMap) */
+/* ---------- immeubles et lagune lus dans la carte, pour le décor 3D ---------- */
+function polysOfFeat(f) { const g = f.geometry; return g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []; }
 function collectBuildings() {
-  const out = [], seen = new Set(), R0 = 600;
-  const add = (ring, h) => { const r = ring.map(toXY); if (r.length > 3) r.pop(); if (r.length < 3) return;
-    const k = r[0][0].toFixed(0) + ',' + r[0][1].toFixed(0) + ',' + r.length; if (seen.has(k)) return; seen.add(k);
-    if (r.some(q => q[0] < MB[0] - R0 || q[0] > MB[2] + R0 || q[1] < MB[1] - R0 || q[1] > MB[3] + R0)) return; out.push({ ring: r, h }); };
-  let feats = [];
+  const out = [], seen = new Set(), R0 = 600; let feats = [];
   try { feats = map.querySourceFeatures('openmaptiles', { sourceLayer: 'building' }); } catch (e) { /* carte pas prête */ }
-  feats.forEach(f => { if (f.properties.hide_3d) return; const h = +f.properties.render_height || 6, g = f.geometry;
-    (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []).forEach(p => add(p[0], h)); });
+  feats.forEach(f => { if (f.properties.hide_3d) return; const h = +f.properties.render_height || 6;
+    polysOfFeat(f).forEach(poly => { const r = poly[0].map(toXY); if (r.length > 3) r.pop(); if (r.length < 3) return;
+      const k = r[0][0].toFixed(0) + ',' + r[0][1].toFixed(0) + ',' + r.length; if (seen.has(k)) return; seen.add(k);
+      if (r.some(p => p[0] < MB[0] - R0 || p[0] > MB[2] + R0 || p[1] < MB[1] - R0 || p[1] > MB[3] + R0)) return; out.push({ ring: r, h }); }); });
   return out;
 }
-function draw() {
-  if (use3d) { draw3d(); hudDraw(); return; }
-  const me = S.me, mp = map.project(toLL([me.x, me.y])), H = innerHeight;
-  const ahead = map.project(toLL([me.x + Math.sin(S.cam) * 1500, me.y + Math.cos(S.cam) * 1500])), hY = Math.min(ahead.y, mp.y - 40);
-  const steer = keys.left ? -1 : keys.right ? 1 : 0;
-  const tilt = (me.drift ? me.dDir * 14 : steer * 6) * Math.min(1, Math.abs(me.v) / 10);
-  const el = q('rMe'); el.style.transform = `translate(${mp.x}px,${mp.y}px) translate(-50%,-86%) rotate(${tilt}deg)`;
-  el.classList.toggle('drift', !!me.drift); el.classList.toggle('c2', me.charge > .7); el.classList.toggle('boost', me.boost > 0);
-  el.classList.toggle('off', me.off > 0);
-  const place = (e, x, y, extra = '') => {
-    const rx = x - me.x, ry = y - me.y, fwd = rx * Math.sin(S.cam) + ry * Math.cos(S.cam);
-    if (fwd < 1.5) { e.style.display = 'none'; return; }
-    const p = map.project(toLL([x, y])); const k = Math.max(.04, Math.min(1.6, (p.y - hY) / (mp.y - hY)));
-    if (p.y < hY || p.x < -200 || p.x > innerWidth + 200) { e.style.display = 'none'; return; }
-    e.style.display = ''; e.style.zIndex = Math.round(p.y);  e.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-86%) scale(${k.toFixed(3)})${extra}`;
-  };
-  let near = null, nd = 1e9;
-  S.ai.forEach(a => { const s = ((a.dist % L) + L) % L, c = at(s), t = tanAt(s); place(a.el, c[0] + t[1] * a.lat, c[1] - t[0] * a.lat);
-    const d = a.dist - me.dist; if (a.el.style.display !== 'none' && d > 0 && d < nd) { nd = d; near = a; } });
-  S.ai.forEach(a => a.el.classList.toggle('named', a === near && nd < 90));
-  BOXES.forEach((b, i) => { if (b.back > 0) { boxEls[i].style.display = 'none'; return; } const c = at(b.s), t = tanAt(b.s); place(boxEls[i], c[0] + t[1] * b.o, c[1] - t[0] * b.o); });
-  hudDraw();
+function collectWater() {
+  const out = [], seen = new Set(), R0 = 800; let feats = [];
+  try { feats = map.querySourceFeatures('openmaptiles', { sourceLayer: 'water' }); } catch (e) { /* carte pas prête */ }
+  feats.forEach(f => polysOfFeat(f).forEach(poly => {
+    const rings = poly.map(r => { const o = r.map(toXY); if (o.length > 3) o.pop(); return o; }).filter(r => r.length >= 3); if (!rings.length) return;
+    const ring = rings[0]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; ring.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    if (x1 < MB[0] - R0 || x0 > MB[2] + R0 || y1 < MB[1] - R0 || y0 > MB[3] + R0) return;
+    const k = ring[0][0].toFixed(0) + ',' + ring[0][1].toFixed(0) + ',' + ring.length; if (seen.has(k)) return; seen.add(k);
+    out.push({ ring, holes: rings.slice(1) }); }));
+  return out;
+}
+const cache = {};                                       // par circuit : le relevé le plus complet
+function remember() { const b = collectBuildings(), w = collectWater(), c = cache[TRK.id] || (cache[TRK.id] = { b: [], w: [] }); if (b.length > c.b.length) c.b = b; if (w.length > c.w.length) c.w = w; return c; }
+/* avant de construire le décor, la carte doit avoir chargé le quartier du circuit (immeubles, lagune) */
+function whenReady(fn) {
+  let done = false; const go = () => { if (!done) { done = true; fn(); } };
+  if ((cache[TRK.id] || { b: [] }).b.length > 150) return go();          // déjà relevé
+  overviewTrack(0); map.once('idle', go); map.triggerRepaint(); setTimeout(go, 7000);
 }
 
+/* ---------- état de la course ---------- */
+const keys = { up: 0, down: 0, left: 0, right: 0, drift: 0, item: 0, reset: 0 };
+const ptr = { on: false, ax: 0 };                       // souris ou doigt : maintenir et viser
+let S = null, raf = 0, engine = null, use3d = false, busy = false, boxEls = [];
+const aiXY = a => { const c = at(a.dist), t = tanAt(a.dist); return { x: c[0] + t[1] * a.lat, y: c[1] - t[0] * a.lat, h: headOf(t), v: a.v }; };
+const boxXY = b => { const c = at(b.s), t = tanAt(b.s); return [c[0] + t[1] * b.o, c[1] - t[0] * b.o]; };
+
+function newRace() {
+  const D = { vmax: DIFF[R.diff].vmax * TRK.speed, k: DIFF[R.diff].k };
+  const others = PILOTS.map((_, i) => i).filter(i => i !== R.pilot).sort(() => Math.random() - .5).slice(0, AI_N);
+  const grid = i => ({ dist: -8 - Math.floor(i / 2) * 9, lat: i % 2 ? 3.2 : -3.2 });       // grille : deux files, le joueur en dernier
+  const ai = others.map((p, i) => { const g = grid(i); return { p, dist: g.dist, lat: g.lat, tlat: g.lat, v: 0, skill: .93 + Math.random() * .07, fin: 0 }; });
+  const g = grid(AI_N), c = at(g.dist), t = tanAt(g.dist);
+  S = { D, ai, t0: 0, now: 0, started: false, paused: false, over: false, rank: AI_N + 1, shown: 0,
+    me: { x: c[0] + t[1] * g.lat, y: c[1] - t[0] * g.lat, h: headOf(t), v: 0, dist: g.dist, idx: wrap(Math.round(g.dist / STEP)), lat: g.lat, steer: 0,
+      drift: 0, dDir: 0, charge: 0, boost: 0, slip: false, wrong: 0, item: null, lapT: [], lapStart: 0, fin: 0, moved: false },
+    cam: headOf(t) };
+  BOXES.forEach(b => { b.back = 0; });
+}
+
+/* ---------- affichage ---------- */
+function draw3d() {
+  const me = S.me;
+  R3.frame({ me: { x: me.x, y: me.y, h: me.h, v: Math.abs(me.v), steer: me.steer, drift: me.drift ? me.dDir : 0, boost: me.boost }, cam: S.cam, vmax: S.D.vmax,
+    ai: S.ai.map(aiXY), boxes: BOXES.map(b => b.back <= 0) });
+}
+/* secours sans 3D : la carte suit le kart, les karts sont des images posées dessus */
+function setupSprites() {
+  q('rSprites').innerHTML = '';
+  S.ai.forEach(a => { a.el = document.createElement('div'); a.el.className = 'r-ai'; a.el.innerHTML = kartSVG(PILOTS[a.p]); q('rSprites').appendChild(a.el); });
+  boxEls = BOXES.map(() => { const e = document.createElement('div'); e.className = 'r-box'; e.innerHTML = '<i></i>'; q('rSprites').appendChild(e); return e; });
+  q('rMe').innerHTML = kartSVG(PILOTS[R.pilot], 'me');
+}
+function drawSprites() {
+  const me = S.me, vk = Math.abs(me.v) / S.D.vmax;
+  map.jumpTo({ center: toLL([me.x, me.y]), bearing: S.cam * 180 / Math.PI, pitch: 74, zoom: 19.45 - vk * .5, padding: { top: Math.round(innerHeight * .52), bottom: 0, left: 0, right: 0 } });
+  const mp = map.project(toLL([me.x, me.y])), ahead = map.project(toLL([me.x + Math.sin(S.cam) * 1500, me.y + Math.cos(S.cam) * 1500])), hY = Math.min(ahead.y, mp.y - 40);
+  q('rMe').style.transform = `translate(${mp.x}px,${mp.y}px) translate(-50%,-86%) rotate(${((me.drift ? me.dDir * 14 : me.steer * 6) * Math.min(1, Math.abs(me.v) / 10)).toFixed(1)}deg)`;
+  const place = (e, x, y) => { const fwd = (x - me.x) * Math.sin(S.cam) + (y - me.y) * Math.cos(S.cam); if (fwd < 1.5) { e.style.display = 'none'; return; }
+    const p = map.project(toLL([x, y])), k = Math.max(.04, Math.min(1.6, (p.y - hY) / (mp.y - hY))); if (p.y < hY || p.x < -200 || p.x > innerWidth + 200) { e.style.display = 'none'; return; }
+    e.style.display = ''; e.style.zIndex = Math.round(p.y); e.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-86%) scale(${k.toFixed(3)})`; };
+  S.ai.forEach(a => { const o = aiXY(a); place(a.el, o.x, o.y); });
+  BOXES.forEach((b, i) => { if (b.back > 0) { boxEls[i].style.display = 'none'; return; } const o = boxXY(b); place(boxEls[i], o[0], o[1]); });
+}
+function hudDraw() {
+  const me = S.me;
+  q('rMiniDots').innerHTML = S.ai.map(a => { const p = mm(at(a.dist)); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.4" class="mini-ai"/>`; }).join('')
+    + (() => { const p = mm([me.x, me.y]); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4.2" class="mini-me"/>`; })();
+  const score = o => o.fin ? 1e9 - o.fin : o.dist, mine = score(me), rank = 1 + S.ai.filter(a => score(a) > mine).length;
+  S.rank = rank;
+  if (rank !== S.shown) { S.shown = rank; q('rPosN').textContent = rank; q('rPosS').textContent = rank === 1 ? 'er' : 'e'; }
+  const lap = Math.min(R.laps, Math.max(1, Math.floor(me.dist / L) + 1));
+  q('rLap').textContent = `${lap}/${R.laps}`;
+  q('rLapBar').style.width = (Math.max(0, Math.min(1, (me.dist - (lap - 1) * L) / L)) * 100).toFixed(1) + '%';
+  q('rSpeed').textContent = Math.round(Math.abs(me.v) * 3.6);
+  q('rArc').style.strokeDasharray = `${(235.6 * Math.min(1, Math.abs(me.v) / (S.D.vmax * 1.28))).toFixed(1)} 400`;
+  q('rDrift').style.strokeDasharray = `${(188.5 * Math.min(1, me.charge / 1.6)).toFixed(1)} 400`;
+  q('rDrift').classList.toggle('hot', me.charge > .7);
+  q('rTime').textContent = fmtT(S.started ? (me.fin || S.now) - S.t0 : 0);
+  const txt = me.wrong > 1 ? 'Demi-tour !' : me.boost > 0 ? 'Turbo' : me.slip ? 'Aspiration' : '', tag = q('rTag');
+  if (tag.textContent !== txt) { tag.textContent = txt; tag.className = 'h-tag' + (txt ? ' show' : '') + (me.wrong > 1 ? ' warn' : ''); }
+}
+function render() { if (use3d) draw3d(); else drawSprites(); hudDraw(); }
+
 /* ---------- physique ---------- */
-function nearest(me) {
+function nearest(me) {                                  // point de la piste le plus proche (on ne cherche que tout près : pas de raccourci possible)
   let best = me.idx, bd = 1e18;
-  for (let k = -45; k <= 45; k++) { const i = ((me.idx + k) % N + N) % N, p = P[i], d = (p[0] - me.x) ** 2 + (p[1] - me.y) ** 2; if (d < bd) { bd = d; best = i; } }
-  const prev = me.idx; me.idx = best;
-  let ds = (best - prev) * STEP; if (ds > L / 2) ds -= L; if (ds < -L / 2) ds += L; me.dist += ds;
+  for (let k = -8; k <= 8; k++) { const i = wrap(me.idx + k), p = P[i], d = (p[0] - me.x) ** 2 + (p[1] - me.y) ** 2; if (d < bd) { bd = d; best = i; } }
+  let ds = (best - me.idx) * STEP; if (ds > L / 2) ds -= L; if (ds < -L / 2) ds += L;
+  me.dist += ds; me.idx = best;
   const t = TAN[best], p = P[best]; me.lat = (me.x - p[0]) * t[1] - (me.y - p[1]) * t[0];
 }
 function msg(t, ms = 1200) { const m = q('rMsg'); m.textContent = t; m.classList.add('show'); clearTimeout(msg.h); msg.h = setTimeout(() => m.classList.remove('show'), ms); }
-function useItem() {
-  const me = S.me; if (!me.item) return;
-  me.item = null; me.boost = 1.6; paintItem(); msg('Turbo !', 900); SFX.ok && SFX.ok();
+function paintItem() {
+  const e = q('rItem'), has = !!(S && S.me.item); e.classList.toggle('has', has);
+  e.innerHTML = has ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4v3.2l2.6 4.4V20a2 2 0 0 1-2 2H9.4a2 2 0 0 1-2-2V9.6L10 5.2z"/><path class="lbl" d="M7.4 12.5h9.2v4.5H7.4z"/></svg><b>Gnamakoudji</b><kbd>E</kbd>' : '';
 }
-function paintItem() { const e = q('rItem'); e.classList.toggle('has', !!(S && S.me.item)); e.innerHTML = S && S.me.item ? '<i data-ic="star"></i><small>E</small>' : ''; paintIcons(e); }
-
+function respawn(txt) {                                 // remise en piste : au milieu de la route, dans le bon sens
+  if (!S || !S.started || S.me.fin) return; const me = S.me, p = P[me.idx], t = TAN[me.idx];
+  Object.assign(me, { x: p[0], y: p[1], h: headOf(t), v: 0, lat: 0, drift: 0, charge: 0, wrong: 0 }); S.cam = me.h; msg(txt || 'Remis en piste', 900);
+}
 function step(dt) {
   const me = S.me, D = S.D;
-  if (!S.started || S.over) { camera(); draw(); return; }
-  /* --- joueur --- */
+  if (!S.started || S.over) { render(); return; }
   if (!me.fin) {
-    const steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    const off = false;
-    me.off = off ? me.off + dt : 0;
-    let vmax = D.vmax * (off ? .45 : 1) * (me.boost > 0 ? 1.28 : 1);
-    if (keys.up) me.v += (me.boost > 0 ? 26 : 13) * dt * Math.max(0, 1 - me.v / vmax);
-    else if (keys.down) me.v -= (me.v > 0 ? 24 : 7) * dt;
+    const steer = ptr.on ? ptr.ax : (keys.right ? 1 : 0) - (keys.left ? 1 : 0), gas = keys.up || ptr.on;
+    me.steer = steer; if (gas && !me.moved) { me.moved = true; q('rHelp').classList.add('hide'); }
+    if (keys.reset) { keys.reset = 0; respawn(); }
+    // aspiration : juste derrière un autre kart, on va un peu plus vite
+    me.slip = me.v > 18 && S.ai.some(a => { const d = a.dist - me.dist; return d > 3 && d < 16 && Math.abs(a.lat - me.lat) < 1.8; });
+    const vmax = D.vmax * (me.boost > 0 ? 1.28 : me.slip ? 1.08 : 1);
+    if (keys.down) me.v -= (me.v > 0 ? 24 : 7) * dt;
+    else if (gas) me.v += (me.boost > 0 ? 26 : me.slip ? 15 : 13) * dt * Math.max(0, 1 - me.v / vmax);
     else me.v -= Math.sign(me.v) * Math.min(Math.abs(me.v), 5 * dt);
     if (me.v > vmax) me.v -= Math.min(me.v - vmax, 20 * dt);
     if (me.v < -7) me.v = -7;
-    // drift : virage plus serré, la jauge se remplit ; on la lâche → mini-turbo
-    if (keys.drift && steer && me.v > 12) { if (!me.drift) { me.drift = 1; me.dDir = steer; } me.charge += dt; me.v *= 1 - .1 * dt; }
+    // drift : virage plus serré, la jauge se remplit ; quand on relâche, mini-turbo
+    if (keys.drift && Math.abs(steer) > .3 && me.v > 12) { if (!me.drift) { me.drift = 1; me.dDir = Math.sign(steer); } me.charge += dt; me.v *= 1 - .1 * dt; }
     else if (me.drift) { if (me.charge > .7) { me.boost = Math.max(me.boost, me.charge > 1.6 ? 1.1 : .7); msg(me.charge > 1.6 ? 'Super turbo !' : 'Mini-turbo !', 700); } me.drift = 0; me.charge = 0; }
-    const grip = Math.min(1, Math.abs(me.v) / 9) * (1 - .3 * Math.min(1, me.v / D.vmax));
+    const grip = Math.min(1, Math.abs(me.v) / 9) * (1 - .3 * Math.min(1, Math.abs(me.v) / D.vmax));
     const turn = me.drift ? (me.dDir * 1.1 + steer * .9) * 1.25 : steer * 1.75;
     me.h += turn * grip * Math.sign(me.v || 1) * dt;
     me.x += Math.sin(me.h) * me.v * dt; me.y += Math.cos(me.h) * me.v * dt;
     me.boost = Math.max(0, me.boost - dt);
     nearest(me);
-    { const lim = HALF - 1.1; if (Math.abs(me.lat) > lim) { const t = TAN[me.idx], sg = Math.sign(me.lat), ex = Math.abs(me.lat) - lim;
-        me.x -= t[1] * sg * ex; me.y += t[0] * sg * ex; me.lat = sg * lim; me.v *= 1 - Math.min(.9, 1.8 * dt);
-        let d = headOf(t) - me.h; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; if (Math.abs(d) < 1.6) me.h += d * Math.min(1, 2.5 * dt); me.off = .2; } else me.off = 0; }
-    // trop loin de la piste : on remet le kart sur la route
-    if (Math.abs(me.lat) > 22) { const p = P[me.idx], t = TAN[me.idx]; me.x = p[0]; me.y = p[1]; me.h = headOf(t); me.v = 6; me.lat = 0; msg('Retour sur la piste'); }
+    // barrières : on ne sort pas de la piste, on frotte et on est remis dans l'axe
+    const lim = HALF - 1.1, tg = TAN[me.idx], dh = norm(headOf(tg) - me.h);
+    if (Math.abs(me.lat) > lim) { const sg = Math.sign(me.lat), ex = Math.abs(me.lat) - lim;
+      me.x -= tg[1] * sg * ex; me.y += tg[0] * sg * ex; me.lat = sg * lim; me.v *= 1 - Math.min(.9, 1.8 * dt);
+      if (Math.abs(dh) < 1.6) me.h += dh * Math.min(1, 2.5 * dt); }
+    me.wrong = Math.abs(dh) > 1.9 && Math.abs(me.v) > 2 ? me.wrong + dt : 0;                 // contresens
     // bonus
-    BOXES.forEach(b => {
-      if (b.back > 0) return; const c = at(b.s), t = tanAt(b.s), bx = c[0] + t[1] * b.o, by = c[1] - t[0] * b.o;
-      if (Math.hypot(bx - me.x, by - me.y) < 2.6) { b.back = 4; if (!me.item) { me.item = 'turbo'; paintItem(); msg('Bonus : turbo (touche E)', 1200); } }
-    });
-    if (keys.item) { keys.item = 0; useItem(); }
+    BOXES.forEach(b => { if (b.back > 0) return; const o = boxXY(b);
+      if (Math.hypot(o[0] - me.x, o[1] - me.y) < 2.8) { b.back = 4; if (!me.item) { me.item = 'turbo'; paintItem(); msg('Gnamakoudji ! Touche E', 1300); beep([700, 900], .07); } } });
+    if (keys.item) { keys.item = 0; if (me.item) { me.item = null; me.boost = 1.6; paintItem(); msg('Turbo gingembre !', 900); SFX.ok(); } }
     // tours
-    const lap = Math.floor(me.dist / L);
-    if (lap > me.lapT.length && me.dist > 0) {
-      me.lapT.push(S.now - (me.lapStart || S.t0)); me.lapStart = S.now;
+    if (Math.floor(me.dist / L) > me.lapT.length && me.dist > 0) {
+      const lt = S.now - (me.lapStart || S.t0); me.lapT.push(lt); me.lapStart = S.now;
+      q('rLast').textContent = `Tour ${me.lapT.length} : ${fmtT(lt)}`;
       if (me.lapT.length >= R.laps) { me.fin = S.now; finish(); }
-      else { msg(me.lapT.length === R.laps - 1 ? 'Dernier tour !' : `Tour ${me.lapT.length + 1}`, 1400); SFX.win && beep([660, 880], .12); }
+      else { msg(me.lapT.length === R.laps - 1 ? 'Dernier tour !' : `Tour ${me.lapT.length + 1}`, 1400); beep([660, 880], .12); }
     }
   }
   BOXES.forEach(b => { b.back = Math.max(0, b.back - dt); });
   /* --- adversaires --- */
-  S.ai.forEach((a, i) => {
+  S.ai.forEach(a => {
     if (a.fin) { a.v *= 1 - .8 * dt; a.dist += a.v * dt; return; }
-    const s = ((a.dist % L) + L) % L, ci = Math.round(s / STEP) % N;
-    let vt = D.vmax * D.k * a.skill * (1 - Math.min(.5, CURVE[ci] / (Math.PI / 2) * .6));
-    const gap = a.dist - me.dist; if (gap > 140) vt *= .92; if (gap < -160) vt *= 1.07;
+    let vt = D.vmax * D.k * a.skill * (1 - Math.min(.5, CURVE[wrap(Math.round(a.dist / STEP))] / (Math.PI / 2) * .6));
+    const gap = a.dist - me.dist; if (gap > 140) vt *= .92; if (gap < -160) vt *= 1.07;       // le peloton reste groupé
     a.v += Math.sign(vt - a.v) * Math.min(Math.abs(vt - a.v), 11 * dt);
     a.dist += a.v * dt;
     if (Math.random() < dt * .3) a.tlat = (Math.random() * 2 - 1) * 4.5;
     a.lat += (a.tlat - a.lat) * Math.min(1, dt * 1.2);
-    // bousculade avec le joueur
-    const c = at(((a.dist % L) + L) % L), t = tanAt(((a.dist % L) + L) % L), ax = c[0] + t[1] * a.lat, ay = c[1] - t[0] * a.lat;
-    const dx = me.x - ax, dy = me.y - ay, d = Math.hypot(dx, dy);
+    const o = aiXY(a), dx = me.x - o.x, dy = me.y - o.y, d = Math.hypot(dx, dy);              // bousculade avec le joueur
     if (d < 2.1 && d > 0) { const push = (2.1 - d) * .6; me.x += dx / d * push; me.y += dy / d * push; me.v *= .97; a.v *= .985; }
     if (a.dist >= R.laps * L) a.fin = S.now;
   });
+  for (let i = 0; i < S.ai.length; i++) for (let j = i + 1; j < S.ai.length; j++) {                // les adversaires ne se traversent pas
+    const a = S.ai[i], b = S.ai[j]; if (Math.abs(a.dist - b.dist) < 4.5 && Math.abs(a.lat - b.lat) < 2.3) { const s = Math.sign(a.lat - b.lat) || 1; a.lat = Math.max(-5, Math.min(5, a.lat + s * 3 * dt)); b.lat = Math.max(-5, Math.min(5, b.lat - s * 3 * dt)); } }
   // la caméra suit le kart avec un léger retard (sensation de dérapage)
-  let dh = me.h - S.cam; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
-  S.cam += dh * Math.min(1, dt * (me.drift ? 3.2 : 6));
-  // moteur
-  if (engine) { engine.o.frequency.value = 55 + Math.abs(me.v) * 4.2 + (me.boost > 0 ? 40 : 0); }
-  camera(); draw();
+  S.cam += norm(me.h - S.cam) * Math.min(1, dt * (me.drift ? 3.2 : 6));
+  if (engine) engine.o.frequency.value = 55 + Math.abs(me.v) * 4.2 + (me.boost > 0 ? 40 : 0);
+  render();
 }
 function loop(t) {
   raf = requestAnimationFrame(loop);
-  if (!S || S.paused) { S && (S.last = t); return; }
+  if (!S || S.paused) { if (S) S.last = t; return; }
   const dt = Math.min(.05, (t - (S.last || t)) / 1000); S.last = t; S.now = performance.now();
   step(dt);
 }
@@ -366,8 +404,7 @@ function loop(t) {
 /* ---------- son du moteur ---------- */
 function engineOn() {
   if (muted || engine) return;
-  try {
-    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)();
     const o = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain();
     o.type = 'sawtooth'; o.frequency.value = 55; f.type = 'lowpass'; f.frequency.value = 520; g.gain.value = .022;
     o.connect(f).connect(g).connect(AC.destination); o.start(); engine = { o, g };
@@ -375,13 +412,15 @@ function engineOn() {
 }
 function engineOff() { if (engine) { try { engine.o.stop(); } catch (e) { /* déjà arrêté */ } engine = null; } }
 
-/* ---------- déroulement ---------- */
-function show(id) { ['rSetup', 'rPilot', 'rPaused', 'rEnd'].forEach(x => q(x).hidden = x !== id); }
+/* ---------- écrans ---------- */
+function show(id) { ['rSetup', 'rPilot', 'rPaused', 'rEnd'].forEach(x => { q(x).hidden = x !== id; }); }
 function paintSetup() {
-  q('rSpec').textContent = `${(L / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} km · ${R.laps} tour${R.laps > 1 ? 's' : ''} · ${Math.round(DIFF[R.diff].vmax * 3.6)} km/h`;
+  q('rName').textContent = TRK.name; q('rTitle').textContent = TRK.title;
+  q('rSpec').textContent = `${TRK.km.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km · ${R.laps} tour${R.laps > 1 ? 's' : ''} · ${Math.round(DIFF[R.diff].vmax * TRK.speed * 3.6)} km/h · ${TRK.note}`;
+  q('rTracks').innerHTML = TRACKS.map((t, k) => `<button data-k="${k}" aria-pressed="${k === R.track}"><svg viewBox="0 0 120 120" aria-hidden="true"><path d="${t.path}"/></svg><span><b>${t.name}</b><small>${t.km.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km</small></span></button>`).join('');
   q('rDiff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === R.diff));
   q('rLaps').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === R.laps));
-  const b = bestOf(); q('rBest').textContent = b ? `Record : ${fmtT(b)}` : 'Pas encore de record';
+  const b = bestOf(); q('rBest').textContent = b ? `Record sur ce circuit : ${fmtT(b)}` : 'Pas encore de record sur ce circuit';
 }
 function paintPilots() {
   q('rGrid').innerHTML = PILOTS.map((p, i) => `<button data-i="${i}" aria-pressed="${i === R.pilot}"><i style="background:${p.body};border-color:${p.acc}"></i>${p.n}</button>`).join('');
@@ -389,114 +428,169 @@ function paintPilots() {
 }
 function overviewTrack(d = 1600) {
   const ll = LINE.geometry.coordinates, b = ll.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [180, 90, -180, -90]);
-  map.fitBounds(b, { padding: innerWidth > 900 ? { top: 120, bottom: 60, left: 460, right: 60 } : { top: 90, bottom: 330, left: 20, right: 20 }, pitch: 55, bearing: -20, duration: d });
+  map.fitBounds(b, { padding: innerWidth > 900 ? { top: 110, bottom: 60, left: 470, right: 60 } : { top: 80, bottom: 360, left: 20, right: 20 }, pitch: 50, bearing: 0, duration: d });
+  map.once('idle', remember);
 }
-const saved = {}; let bldCache = null;
+function selectTrack(k) { if (k === R.track || !TRACKS[k]) return; useTrack(k); saveSet(); addTrack(); paintSetup(); overviewTrack(); }
+const saved = {};
+function freeMap(on) { ['dragPan', 'scrollZoom', 'dragRotate', 'touchZoomRotate', 'doubleClickZoom', 'keyboard'].forEach(h => map[h][on ? 'enable' : 'disable']()); }
+function stopAll() { cancelAnimationFrame(raf); raf = 0; engineOff(); fireworks(false); if (S) { clearTimeout(S.cd); clearTimeout(S.helpT); } ptr.on = false; Object.keys(keys).forEach(k => { keys[k] = 0; }); }
+function hide3d() { if (R3) R3.hide(); document.body.classList.remove('r3d'); }
+function toSetup() {                                    // retour à l'écran de choix (la carte montre le circuit)
+  stopAll(); hide3d(); S = null; busy = false; document.body.classList.remove('driving');
+  q('rHud').hidden = true; q('rCount').className = 'r-count'; q('rMe').innerHTML = ''; q('rSprites').innerHTML = '';
+  map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); freeMap(true);
+  show('rSetup'); paintSetup(); overviewTrack();
+}
 function enter() {
-  SFX.click(); stopAll();
-  $('menu').hidden = true; $('end').hidden = true; homeOff();
+  if (!mapReady) {                                      // carte pas encore chargée : on attend, puis on entre
+    if (!enter.wait) { enter.wait = true; toast('Chargement de la carte…', '', 2000); map.once('load', () => setTimeout(() => { enter.wait = false; enter(); }, 60)); }
+    return;
+  }
+  SFX.click(); $('menu').hidden = true; $('end').hidden = true; homeOff();
   G.mode = 'race'; G.spin = false; G.locked = true;
   saved.traffic = traffic; traffic = false; cars = []; drawCars();
   vis(['com-label', ...COM_LAYERS, 'grid', 'grid-label'], false);
   document.body.classList.add('racing');
-  addTrack(); realHeights(true); ui.hidden = false; q('rHud').hidden = true; q('rMe').innerHTML = ''; q('rSprites').innerHTML = '';
-  show('rSetup'); paintSetup(); overviewTrack();
-  map.once('idle', () => { const b = collectBuildings(); if (b.length > (bldCache ? bldCache.length : 0)) bldCache = b; });
+  addTrack(); realHeights(true); ui.hidden = false;
+  toSetup();
 }
-function stopAll() { cancelAnimationFrame(raf); raf = 0; engineOff(); }
-function hide3d() { if (typeof Race3D !== 'undefined' && Race3D) Race3D.hide(); document.body.classList.remove('r3d'); }
 function leave() {
-  stopAll(); hide3d(); S = null; ui.hidden = true; document.body.classList.remove('racing', 'driving');
-  removeTrack(); realHeights(false); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-  ['dragPan', 'scrollZoom', 'dragRotate', 'touchZoomRotate', 'doubleClickZoom', 'keyboard'].forEach(h => map[h].enable());
+  stopAll(); hide3d(); S = null; busy = false; ui.hidden = true; document.body.classList.remove('racing', 'driving');
+  removeTrack(); realHeights(false); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); freeMap(true);
   traffic = saved.traffic !== false; vis(['grid', 'grid-label'], true);
 }
+function goHome() { leave(); userTouched = false; showMenu(); }
 function launch() {
-  saveSet(); show(null);
+  if (busy) return; busy = true; stopAll(); saveSet(); show(null); q('rHud').hidden = true;
+  const c = q('rCount'); c.textContent = 'Préparation du circuit…'; c.className = 'r-count load';
+  whenReady(() => setTimeout(() => { c.className = 'r-count'; busy = false; if (!ui.hidden) begin(); }, 60));
+}
+function begin() {
   use3d = false;
-  if (typeof Race3D !== "undefined" && Race3D && Race3D.init(ui)) {
-    const nowB = collectBuildings(), srcB = bldCache && bldCache.length >= nowB.length ? bldCache : nowB;
-    if (!Race3D.built() || srcB.length > Race3D.count() * 1.3 + 20) Race3D.build(P, TAN, HALF, CURVE, srcB);
-    use3d = true;
+  if (R3 && R3.init(ui)) {
+    try { const c = remember();
+      if (!R3.built(TRK.id) || c.b.length > R3.count() * 1.3 + 20) R3.build(TRK.id, P, TAN, HALF, CURVE, c.b, c.w, { title: TRK.title });
+      use3d = true; } catch (e) { use3d = false; }
   }
   newRace();
-  document.body.classList.toggle("r3d", use3d);
-  if (use3d) Race3D.setup([PILOTS[R.pilot], ...S.ai.map(a => PILOTS[a.p])], BOXES.map(b => { const c = at(b.s), t = tanAt(b.s); return [c[0] + t[1] * b.o, c[1] - t[0] * b.o]; }));
-  document.body.classList.add('driving'); q('rHud').hidden = false;
+  document.body.classList.add('driving'); document.body.classList.toggle('r3d', use3d);
+  if (use3d) R3.setup([PILOTS[R.pilot], ...S.ai.map(a => PILOTS[a.p])], BOXES.map(boxXY)); else setupSprites();
+  q('rMini').innerHTML = `<path d="${TRK.path}" class="mini-trk"/><path d="${TRK.path}" class="mini-in"/><g id="rMiniDots"></g>`;
+  q('rMiniName').textContent = TRK.name; q('rLast').textContent = ''; q('rHelp').classList.remove('hide');
+  q('rHud').hidden = false; paintItem();
   q('rTouch').hidden = !(matchMedia('(pointer: coarse)').matches || innerWidth < 900);
-  ['dragPan', 'scrollZoom', 'dragRotate', 'touchZoomRotate', 'doubleClickZoom', 'keyboard'].forEach(h => map[h].disable());
-  S.last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
-  engineOn();
-  // décompte
-  const c = q('rCount'); let n = 3;
-  const tick = () => {
-    if (!S) return;
-    if (n > 0) { c.textContent = n; c.className = 'r-count show'; beep([440], .15, 'square', .05); n--; S.cd = setTimeout(tick, 900); }
-    else { c.textContent = 'Partez !'; c.className = 'r-count show go'; beep([880, 1320], .14, 'square', .05); S.started = true; S.t0 = S.now = performance.now(); S.me.lapStart = S.t0;
-      S.cd = setTimeout(() => c.className = 'r-count', 800); }
-  };
-  S.cd = setTimeout(tick, 500);
+  freeMap(false);
+  S.last = 0; raf = requestAnimationFrame(loop); engineOn();
+  S.helpT = setTimeout(() => q('rHelp').classList.add('hide'), 12000);
+  // feux de départ : trois rouges, puis vert
+  const lights = q('rLights'); let n = 0; lights.className = 'h-lights show';
+  const tick = () => { if (!S) return;
+    if (n < 3) { n++; lights.className = 'h-lights show l' + n; beep([440], .15, 'square', .05); S.cd = setTimeout(tick, 850); }
+    else { lights.className = 'h-lights show go'; beep([880, 1320], .14, 'square', .05); S.started = true; S.t0 = S.now = performance.now(); S.me.lapStart = S.t0; msg('Partez !', 900);
+      S.cd = setTimeout(() => { lights.className = 'h-lights'; }, 1200); } };
+  S.cd = setTimeout(tick, 700);
 }
 function pause(on) {
-  if (!S || S.over) return;
-  S.paused = on; show(on ? 'rPaused' : null);
-  if (on) { engineOff(); S.pauseAt = performance.now(); clearTimeout(S.cd); }
-  else { const d = performance.now() - S.pauseAt; S.t0 += d; S.me.lapStart += d; S.ai.forEach(a => a.fin && (a.fin += d)); engineOn();
-    if (!S.started) launch(); }
+  if (!S || S.over || busy) return;
+  if (on) { if (S.paused) return; S.paused = true; S.pauseAt = performance.now(); engineOff(); clearTimeout(S.cd); ptr.on = false; show('rPaused'); return; }
+  if (!S.paused) return;
+  if (!S.started) { launch(); return; }                 // pause pendant les feux : on reprend le départ
+  const d = performance.now() - S.pauseAt; S.t0 += d; S.me.lapStart += d; S.ai.forEach(a => { if (a.fin) a.fin += d; });
+  S.paused = false; show(null); engineOn();
 }
 function finish() {
   S.over = true; engineOff();
   const me = S.me, total = me.fin - S.t0;
-  // temps des adversaires (estimés pour ceux qui n'ont pas fini)
+  // temps des adversaires (estimé pour ceux qui n'ont pas encore passé la ligne)
   const rows = S.ai.map(a => ({ n: PILOTS[a.p].n, t: a.fin ? a.fin - S.t0 : total + (R.laps * L - a.dist) / Math.max(8, a.v * .95) * 1000, me: false }));
   rows.push({ n: PILOTS[R.pilot].n, t: total, me: true }); rows.sort((a, b) => a.t - b.t);
   const rank = rows.findIndex(r => r.me) + 1, best = bestOf(), record = !best || total < best;
   if (record) { try { localStorage.setItem(bestKey(), Math.round(total)); } catch (e) { /* rien */ } }
-  q('rEndKick').textContent = record ? 'Nouveau record' : 'Course terminée';
-  q('rEndTitle').textContent = rank === 1 ? 'Victoire au Plateau !' : `${rank}e place`;
+  q('rEndKick').textContent = `${TRK.title} · ${R.diff === 'facile' ? 'Facile' : 'Normal'}${record ? ' · nouveau record' : ''}`;
+  q('rEndTitle').textContent = rank === 1 ? 'Victoire !' : `${rank}e place`;
   q('rResults').innerHTML = rows.map((r, i) => `<li class="${r.me ? 'me' : ''}"><b>${i + 1}</b><span>${r.n}${r.me ? ' (toi)' : ''}</span><em>${fmtT(r.t)}</em></li>`).join('');
-  q('rEndBest').textContent = `Tours : ${me.lapT.map(fmtT).join(' · ')}${best && !record ? ` · record ${fmtT(best)}` : ''}`;
+  q('rEndBest').textContent = `Tes tours : ${me.lapT.map(fmtT).join(' · ')}${best && !record ? ` · record ${fmtT(best)}` : ''}`;
   beep(rank === 1 ? [523, 659, 784, 1046, 1318] : [523, 440, 392], .13);
+  if (rank === 1) fireworks(true);
   setTimeout(() => { if (S && S.over) show('rEnd'); }, 1400);
+}
+
+/* ---------- feux d'artifice de la victoire (orange, blanc, vert, or) ---------- */
+const fx = { cv: null, ctx: null, parts: [], rockets: [], raf: 0, until: 0, next: 0 };
+function fireworks(on) {
+  cancelAnimationFrame(fx.raf); fx.raf = 0; fx.parts = []; fx.rockets = [];
+  if (!fx.cv) { fx.cv = document.createElement('canvas'); fx.cv.className = 'r-fx'; ui.appendChild(fx.cv); fx.ctx = fx.cv.getContext('2d'); }
+  if (on && matchMedia('(prefers-reduced-motion: reduce)').matches) on = false;
+  fx.cv.hidden = !on; if (!on) return;
+  const COLS = ['#f77f00', '#ffffff', '#009e60', '#ffd36b']; let last = performance.now();
+  fx.until = last + 15000; fx.next = 0;
+  for (let k = 0; k < 4; k++) fx.rockets.push({ x: innerWidth * (.14 + .24 * k + Math.random() * .06), y: innerHeight, vy: -innerHeight * (.7 + Math.random() * .25), ty: innerHeight * (.1 + Math.random() * .22), col: COLS[k] });   // salve d'ouverture
+  const tick = now => {
+    fx.raf = requestAnimationFrame(tick);
+    const W = innerWidth, H = innerHeight, c = fx.ctx, dt = Math.min(.05, (now - last) / 1000); last = now;
+    if (fx.cv.width !== W || fx.cv.height !== H) { fx.cv.width = W; fx.cv.height = H; }
+    c.globalCompositeOperation = 'destination-out'; c.globalAlpha = 1; c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(0, 0, W, H);      // les traînées s'effacent peu à peu
+    c.globalCompositeOperation = 'lighter';
+    if (now < fx.until && now > fx.next) { fx.next = now + 260 + Math.random() * 420;                 // une fusée part
+      fx.rockets.push({ x: W * (.1 + Math.random() * .8), y: H, vy: -H * (.6 + Math.random() * .3), ty: H * (.12 + Math.random() * .3), col: COLS[Math.floor(Math.random() * COLS.length)] }); }
+    fx.rockets = fx.rockets.filter(r => { r.y += r.vy * dt; c.globalAlpha = .9; c.fillStyle = r.col; c.fillRect(r.x - 1.5, r.y, 3, 14);
+      if (r.y > r.ty) return true;
+      const n = 80 + Math.floor(Math.random() * 60), two = COLS[Math.floor(Math.random() * COLS.length)];            // elle éclate
+      for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = (70 + Math.random() * 250) * (Math.random() < .2 ? .5 : 1); fx.parts.push({ x: r.x, y: r.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, k: .5 + Math.random() * .5, col: i % 3 ? r.col : two }); }
+      beep([170 + Math.random() * 130], .09, 'triangle', .035); return false; });
+    fx.parts = fx.parts.filter(p => { p.vy += 170 * dt; p.vx *= 1 - .9 * dt; p.vy *= 1 - .9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= p.k * dt; if (p.life <= 0) return false;
+      c.globalAlpha = Math.min(1, p.life * 1.4); c.fillStyle = p.col; c.beginPath(); c.arc(p.x, p.y, 1.6 + p.life * 2.6, 0, 6.283); c.fill(); return true; });
+    c.globalAlpha = 1;
+    if (now > fx.until && !fx.parts.length && !fx.rockets.length) { cancelAnimationFrame(fx.raf); fx.raf = 0; fx.cv.hidden = true; }
+  };
+  fx.raf = requestAnimationFrame(tick);
 }
 
 /* ---------- commandes ---------- */
 const KEYMAP = { ArrowUp: 'up', KeyW: 'up', KeyZ: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', KeyQ: 'left',
-  ArrowRight: 'right', KeyD: 'right', Space: 'drift', ShiftLeft: 'drift', KeyE: 'item' };
+  ArrowRight: 'right', KeyD: 'right', Space: 'drift', ShiftLeft: 'drift', KeyE: 'item', KeyR: 'reset' };
+const KEYMAP2 = { z: 'up', w: 'up', s: 'down', q: 'left', a: 'left', d: 'right', e: 'item', r: 'reset', ' ': 'drift' };
+const keyOf = e => KEYMAP[e.code] || KEYMAP2[(e.key || '').toLowerCase()];
 addEventListener('keydown', e => {
   if (ui.hidden) return;
-  if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (S && !S.over && !q('rHud').hidden) pause(!S.paused); else if (!q('rPilot').hidden) show('rSetup'); return; }
+  if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation();
+    if (!q('rPilot').hidden) show('rSetup'); else if (S && !S.over) pause(!S.paused); return; }
   if (!q('rPilot').hidden && e.code === 'Enter') { e.preventDefault(); q('rStart').click(); return; }
-  const k = KEYMAP[e.code] || KEYMAP2[(e.key || '').toLowerCase()]; if (k && S) { e.preventDefault(); keys[k] = 1; }
+  const k = keyOf(e); if (k && S && !S.paused) { e.preventDefault(); keys[k] = 1; }
 }, true);
-const KEYMAP2 = { z: 'up', w: 'up', s: 'down', q: 'left', a: 'left', d: 'right', e: 'item', ' ': 'drift' };
-addEventListener('keyup', e => { [KEYMAP[e.code], KEYMAP2[(e.key || '').toLowerCase()]].forEach(k => { if (k && k !== 'item') keys[k] = 0; }); const k = null; if (k && k !== 'item') keys[k] = 0; });
-addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = 0));
-q('rTouch').querySelectorAll('button').forEach(b => {
-  const k = b.dataset.k;
+addEventListener('keyup', e => { const k = keyOf(e); [KEYMAP[e.code], KEYMAP2[(e.key || '').toLowerCase()]].forEach(x => { if (x && x !== 'item' && x !== 'reset') keys[x] = 0; }); if (k === 'up' || k === 'down') e.preventDefault(); });
+addEventListener('blur', () => { Object.keys(keys).forEach(k => { keys[k] = 0; }); ptr.on = false; });
+document.addEventListener('visibilitychange', () => { if (document.hidden && S && S.started && !S.over) pause(true); });   // onglet caché : pause
+q('rTouch').querySelectorAll('button').forEach(b => { const k = b.dataset.k;
   b.addEventListener('pointerdown', e => { e.preventDefault(); keys[k] = 1; b.classList.add('on'); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, () => { if (k !== 'item') keys[k] = 0; b.classList.remove('on'); }));
-});
-q('rDiff').onclick = e => { const b = e.target.closest('button'); if (!b) return; R.diff = b.dataset.v; SFX.click(); paintSetup(); };
-q('rLaps').onclick = e => { const b = e.target.closest('button'); if (!b) return; R.laps = +b.dataset.v; SFX.click(); paintSetup(); };
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, () => { if (k !== 'item') keys[k] = 0; b.classList.remove('on'); })); });
+/* souris ou doigt sur l'écran : on accélère, et le kart tourne vers le côté visé */
+const steerEl = q('rSteer'), aim = e => { const a = Math.max(-1, Math.min(1, (e.clientX / innerWidth - .5) * 2.6)); ptr.ax = Math.abs(a) < .08 ? 0 : a; };
+steerEl.addEventListener('pointerdown', e => { if (!S || S.paused || S.over) return; e.preventDefault(); ptr.on = true; aim(e); try { steerEl.setPointerCapture(e.pointerId); } catch (x) { /* rien */ } });
+steerEl.addEventListener('pointermove', e => { if (ptr.on) aim(e); });
+['pointerup', 'pointercancel'].forEach(ev => steerEl.addEventListener(ev, () => { ptr.on = false; }));
+
+q('rTracks').onclick = e => { const b = e.target.closest('button[data-k]'); if (b) { SFX.click(); selectTrack(+b.dataset.k); } };
+q('rDiff').onclick = e => { const b = e.target.closest('button'); if (!b) return; R.diff = b.dataset.v; SFX.click(); saveSet(); paintSetup(); };
+q('rLaps').onclick = e => { const b = e.target.closest('button'); if (!b) return; R.laps = +b.dataset.v; SFX.click(); saveSet(); paintSetup(); };
 q('rNext').onclick = () => { SFX.click(); paintPilots(); show('rPilot'); };
-q('rQuit').onclick = () => { leave(); userTouched = false; showMenu(); };
+q('rQuit').onclick = goHome;
 q('rGrid').onclick = e => { const b = e.target.closest('button[data-i]'); if (!b) return; R.pilot = +b.dataset.i; SFX.click(); paintPilots(); };
 q('rBack').onclick = () => { SFX.click(); show('rSetup'); };
 q('rStart').onclick = () => { SFX.click(); launch(); };
 q('rPauseBtn').onclick = () => pause(true);
+q('rResetBtn').onclick = () => respawn();
 q('rResume').onclick = () => pause(false);
-q('rRestart').onclick = () => { stopAll(); clearTimeout(S && S.cd); launch(); };
-q('rExit').onclick = () => { stopAll(); hide3d(); q('rHud').hidden = true; document.body.classList.remove('driving'); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-  ['dragPan', 'scrollZoom', 'dragRotate', 'touchZoomRotate', 'doubleClickZoom', 'keyboard'].forEach(h => map[h].enable());
-  q('rMe').innerHTML = ''; q('rSprites').innerHTML = ''; S = null; show('rSetup'); paintSetup(); overviewTrack(); };
+q('rRestart').onclick = launch;
+q('rExit').onclick = toSetup;
 q('rAgain').onclick = () => { SFX.click(); launch(); };
-q('rHome').onclick = () => { leave(); userTouched = false; showMenu(); };
-/* le bouton « Course » de l'accueil, et le logo qui ramène à l'accueil */
-const btn = document.querySelector('.mode[data-mode=race]');
-if (btn) btn.onclick = enter;
+q('rOther').onclick = () => { SFX.click(); toSetup(); };
+q('rHome').onclick = goHome;
+if (raceBtn) raceBtn.onclick = enter;                                  // le bouton « Course » de l'accueil
 $('homeBtn').addEventListener('click', () => { if (!ui.hidden) leave(); }, true);
-const best = () => { const e = q('best-race'); if (!e) return; let b = 0; try { b = +localStorage.getItem('aq-race-2-normal') || 0; } catch (x) { /* rien */ } e.textContent = b ? `Record : ${fmtT(b)}` : 'Pas encore de record'; };
-best(); setInterval(best, 4000);
-window.AQRace = { state: () => S, L };
+const homeBest = () => { const e = q('best-race'); if (e) e.textContent = `${TRACKS.length} circuits · ${TRACKS.map(t => t.name).join(', ')}`; };
+homeBest();
+addEventListener('race3d-lost', () => { if (S && S.started && !S.over) pause(true); });   // la carte graphique a décroché : on met en pause
+window.AQRace = { state: () => S, tracks: TRACKS, select: selectTrack, info: () => ({ track: TRK.id, km: +(L / 1000).toFixed(2), buildings: (cache[TRK.id] || { b: [] }).b.length, water: (cache[TRK.id] || { w: [] }).w.length, use3d, fx: fx.parts.length + fx.rockets.length }), get L() { return L; }, get P() { return P; }, get TAN() { return TAN; }, headOf };
 })();

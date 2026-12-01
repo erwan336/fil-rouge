@@ -9,9 +9,14 @@ Fond satellite sombre, anneaux animés sur les 10 communes, fiche de la commune 
 
 Trafic routier **réel** : optionnel, avec une clé gratuite TomTom à coller dans `js/config.js`. Sans clé, la circulation affichée est une simulation.
 
-## Course (Abidjan seulement)
+## Course de karts (Abidjan seulement)
 
-**Grand Prix du Plateau** : course de karts sur un circuit de 2,6 km tracé dans les vraies rues du Plateau (boulevard de la République, avenue Thomas-d'Aquin…). Choix de la difficulté et du nombre de tours, 12 pilotes, décompte, caméra derrière le kart, 7 adversaires, drift (Espace) avec mini-turbo, bonus turbo (E), pause (Échap), mini-carte, résultats et record. Clavier ZQSD, WASD ou flèches ; boutons tactiles sur téléphone.
+Deux circuits tracés sur de vraies rues, en 3D (Three.js) :
+
+- **Grand Prix du Plateau** (2,6 km) : technique, dans le quartier des affaires, avec une épingle.
+- **Boucle des Deux Ponts** (4,2 km) : rapide, traverse la lagune par les ponts Félix-Houphouët-Boigny et Général-de-Gaulle.
+
+Choix du circuit, de la difficulté et du nombre de tours, 12 pilotes, feux de départ, 7 adversaires, drift (Espace) avec mini-turbo, bonus « gnamakoudji » (E), aspiration derrière un kart, remise en piste (R), pause (Échap), feux d'artifice à la victoire, record par circuit. Clavier ZQSD, WASD ou flèches ; souris ou doigt (maintenir et viser) ; boutons tactiles sur téléphone.
 
 ## Les 4 modes
 

@@ -576,6 +576,10 @@ function spin(t = 0) {
 
 /* ---------- Lancer un mode ---------- */
 function start(mode) {
+  if (!mapReady) {                                      // carte pas encore chargée : on attend, puis on lance le mode
+    if (!start.wait) { start.wait = true; toast("Chargement de la carte…", "", 2000); map.once("load", () => setTimeout(() => { start.wait = false; start(mode); }, 60)); }
+    return;
+  }
   SFX.click(); $('menu').hidden = true; $('end').hidden = true; G.spin = false;
   if (typeof homeOff === 'function') homeOff();
   userTouched = false;                         // chaque partie recadre la carte
