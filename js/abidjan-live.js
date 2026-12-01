@@ -136,7 +136,8 @@ function zoomTo(c) {
   const pad = innerWidth > 900 ? { top: 150, bottom: 40, left: 380, right: 60 } : { top: 120, bottom: 60, left: 20, right: 20 };
   const cam = map.cameraForBounds(c.bbox, { padding: pad, maxZoom: 15.2 });
   // vol en arc : la caméra prend de la hauteur puis descend sur la commune en s'inclinant
-  map.flyTo({ center: cam.center, zoom: cam.zoom, pitch: 58, bearing: map.getBearing() + 25, duration: 2600, curve: 1.9, essential: true });
+  // on descend jusqu'au cur de la commune, assez bas pour voir les bâtiments en 3D
+  map.flyTo({ center: c.label, zoom: Math.max(cam.zoom, 15.8), pitch: 64, bearing: map.getBearing() + 30, padding: pad, duration: 3200, curve: 1.9, essential: true });
 }
 function cycle() { clearInterval(selTimer); selTimer = setInterval(() => { if (G.mode == null && !document.hidden && !hoverOn && Date.now() > holdUntil) selectCommune(COMS[(selIdx + 1) % COMS.length]); }, 7000); }
 
