@@ -33,6 +33,7 @@ const ICONS = {
   journal:  '<path d="M5 3.5h12.5v17H5z"/><path d="M8.5 8h6M8.5 11.5h6M8.5 15h3.5"/>',
   alert:    '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.2v.01"/>',
   flag:     '<path d="M5 21V3.5"/><path d="M5 4h13l-2.5 4.5L18 13H5"/><path d="M9 4v9M13 4v9M5 8.5h11.5"/>',
+  bus:      '<rect x="4.5" y="3.5" width="15" height="15" rx="3"/><path d="M4.5 11h15M4.5 7.5h15"/><circle cx="8.5" cy="15" r="1"/><circle cx="15.5" cy="15" r="1"/><path d="M7 18.5V21M17 18.5V21"/>',
   chevron:  '<path d="M6 9.5l6 6 6-6"/>',
   arrow:    '<path d="M4.5 12h15M13.5 6l6 6-6 6"/>',
   replay:   '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 3.5v4h4"/>',
