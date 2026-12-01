@@ -325,12 +325,12 @@ const STYLE = {
       'fill-extrusion-opacity': .95 } },
     { id: 'com-glow', type: 'line', source: 'communes', layout: { 'line-join': 'round' }, paint: {
       'line-color': ['case', STATE('bad'), '#e2604f', '#c8834a'],
-      'line-width': ['case', STATE('good'), 9, STATE('bad'), 9, 0],
-      'line-blur': 6, 'line-opacity': ['case', ['any', STATE('good'), STATE('bad')], .45, 0] } },
+      'line-width': ['case', STATE('good'), 9, STATE('bad'), 9, 5],
+      'line-blur': 6, 'line-opacity': ['case', ['any', STATE('good'), STATE('bad')], .45, .38] } },
     { id: 'com-line', type: 'line', source: 'communes', layout: { 'line-join': 'round' }, paint: {
       'line-color': ['case', STATE('bad'), '#ff9a8a', STATE('good'), '#e9a56a', '#efe8d9'],
-      'line-width': ['case', ['any', STATE('good'), STATE('bad')], 2.6, STATE('hover'), 1.8, 1.1],
-      'line-dasharray': [5, 2.5], 'line-opacity': .85 } },
+      'line-width': ['case', ['any', STATE('good'), STATE('bad')], 3, STATE('hover'), 2.4, 1.7],
+      'line-dasharray': [5, 2.5], 'line-opacity': 1 } },
     { id: 'ruler-line', type: 'line', source: 'ruler', filter: ['==', ['geometry-type'], 'LineString'],
       paint: { 'line-color': '#d6b06e', 'line-width': 2.5, 'line-dasharray': [2, 1.2] } },
     { id: 'ruler-pt', type: 'circle', source: 'ruler', filter: ['==', ['geometry-type'], 'Point'],
