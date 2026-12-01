@@ -582,3 +582,42 @@ kbd{display:inline-block;min-width:20px;padding:1px 5px;margin-right:2px;border:
 /* commune affichée dans le bandeau « en direct » */
 .hq-where{min-width:118px}
 .hq-where b{font-family:var(--display);font-weight:600;font-size:1rem;color:var(--accent)}
+
+/* =====================================================================
+   ICÔNES VIVANTES · règles du skill « animate » (philosophie d'Emil Kowalski)
+   - survol : retour rapide et discret (200 ms, courbe forte, sans rebond), seulement à la souris
+   - arrivée des jeux : une fois, en cascade de 50 ms
+   - appui : 120 ms ; « réduire les animations » : simple fondu, sans mouvement
+   ===================================================================== */
+:root{--ease-out:cubic-bezier(0.23, 1, 0.32, 1);--ease-in-out:cubic-bezier(0.77, 0, 0.175, 1)}
+@keyframes mode-in{from{opacity:0;transform:translateY(8px)}}
+@keyframes mode-fade{from{opacity:0}}
+.hq-play .mode{animation:mode-in 260ms var(--ease-out) backwards}
+.hq-play .mode:nth-child(2){animation-delay:50ms}
+.hq-play .mode:nth-child(3){animation-delay:100ms}
+.hq-play .mode:nth-child(4){animation-delay:150ms}
+.hq-play .mode:nth-child(5){animation-delay:200ms}
+/* l'ancien saut de tout le pictogramme est remplacé par le geste de chaque partie */
+.mode:hover i .emb,.mode:focus-visible i .emb{transform:none}
+.mode::after{transition:transform 200ms var(--ease-out)}
+.emb .e-pin,.emb .e-plane,.emb .e-glass,.emb .e-star,.emb .e-needle,.emb .e-flag,.emb .e-speed{transition:transform 200ms var(--ease-out)}
+.emb .e-pin{transform-box:fill-box;transform-origin:50% 100%}
+.emb .e-star{transform-box:fill-box;transform-origin:center}
+.emb .e-glass{transform-origin:21px 21px}
+.emb .e-needle{transform-origin:24px 24px}
+.emb .e-flag{transform-origin:12px 8px}
+@media (hover:hover) and (pointer:fine){
+  .mode:hover .e-pin{transform:translateY(-3px)}             /* le repère se soulève */
+  .mode:hover .e-plane{transform:translate(2px,-2px)}        /* l'avion avance */
+  .mode:hover .e-glass{transform:rotate(-10deg)}             /* la loupe cherche */
+  .mode:hover .e-star{transform:scale(1.18)}                 /* l'étoile brille */
+  .mode:hover .e-needle{transform:rotate(35deg)}             /* la boussole trouve le cap */
+  .mode:hover .e-flag{transform:rotate(-5deg)}               /* le drapeau claque */
+  .mode:hover .e-speed{transform:translateX(3px)}            /* traits de vitesse */
+}
+.mode,.icon{transition:background-color 200ms ease, transform 120ms var(--ease-out)}
+.mode:active,.icon:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){
+  .hq-play .mode{animation:mode-fade 260ms var(--ease-out) backwards !important}
+  .mode:active,.icon:active{transform:none}
+}
