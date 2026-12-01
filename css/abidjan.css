@@ -545,3 +545,22 @@ kbd{display:inline-block;min-width:20px;padding:1px 5px;margin-right:2px;border:
 .h-lap{top:calc(34px + clamp(2.8rem,6.6vw,4.3rem));width:190px;padding:6px 10px 8px;background:rgba(11,29,38,.74);border:1px solid rgba(255,255,255,.22);border-radius:4px;filter:none}
 .h-gauge::before{content:"";position:absolute;inset:13%;border-radius:50%;background:rgba(11,29,38,.62)}
 .h-gauge b{position:relative}
+
+/* ---------- logo et emblèmes originaux ---------- */
+.logo{display:block;width:100%;height:auto}
+.brand-mark{width:28px;height:28px;display:block;flex:none;fill:initial;stroke:none}
+.hq-title{display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:center}
+.hq-logo{grid-row:1 / span 3;width:clamp(54px,5vw,78px);filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}
+.emb{width:44px;height:44px;display:block;overflow:visible;transition:transform .3s cubic-bezier(.2,1.3,.4,1)}
+.emb .e-ink{fill:currentColor;opacity:.3}
+.emb .e-acc{fill:var(--accent)}
+.emb .e-dot{fill:var(--surface-solid);stroke:var(--accent);stroke-width:1.6}
+.emb .e-chk{fill:var(--surface-solid)}
+.emb .e-ring{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+.emb .e-line{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 5;opacity:.6}
+.mode{position:relative;padding-bottom:10px}
+.mode:hover i .emb,.mode:focus-visible i .emb{transform:translateY(-3px) rotate(-4deg)}
+.mode::after{content:"";position:absolute;left:16px;right:16px;bottom:0;height:2px;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .3s}
+.mode:hover::after,.mode:focus-visible::after{transform:scaleX(1)}
+@media (max-width:900px){.emb{width:32px;height:32px}.mode::after{left:8px;right:8px}}
+.emb .e-ink{opacity:.45}

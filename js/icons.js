@@ -44,8 +44,19 @@ const ICONS = {
   storm:    '<path d="M7 15.5h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.1 7 4.3 4.3 0 0 0 7 15.5z"/><path d="M12.5 15l-2 3.5h3l-2 3.5"/>',
   fog:      '<path d="M4 9h16M3 13h18M5 17h14"/>'
 };
+/* Logo : la flèche du nord dessine un « A », la vague de la lagune en fait la barre (orange, blanc, vert) */
+const LOGO = '<svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect x="2" y="2" width="44" height="44" rx="11" fill="#0b1d26" stroke="#c8834a" stroke-width="1.4"/><path d="M24 8 10 39l14-8z" fill="#f77f00"/><path d="M24 8l14 31-14-8z" fill="#efe8d9"/><path d="M8 27q4-5 8 0t8 0 8 0 8 0" fill="none" stroke="#009e60" stroke-width="3.4" stroke-linecap="round"/></svg>';
+/* Emblèmes des modes de jeu : pictogrammes originaux en deux tons (encre + accent) */
+const EMBLEMS = {
+  'm-find': '<svg class="emb" viewBox="0 0 48 48" aria-hidden="true"><path class="e-ink" d="M6 14 19 9l2 13-12 5z"/><path class="e-acc" d="M22 9l17 3-3 13-12-3z"/><path class="e-ink" d="M9 30l13-5 13 3 4 12-25 1z"/><circle class="e-dot" cx="30" cy="17" r="3"/></svg>',
+  'm-sky': '<svg class="emb" viewBox="0 0 48 48" aria-hidden="true"><path class="e-line" d="M6 41Q9 23 25 21"/><path class="e-acc" d="M43 9 20 18l9 5z"/><path class="e-ink" d="M43 9 29 23l4 9z"/><path class="e-line" d="M8 45h30"/></svg>',
+  'm-mission': '<svg class="emb" viewBox="0 0 48 48" aria-hidden="true"><circle class="e-ring" cx="21" cy="21" r="12"/><path class="e-ring" style="stroke-width:5" d="M31 31l10 10"/><path class="e-acc" d="M21 14.5 22.65 18.73 27.18 18.99 23.66 21.87 24.82 26.26 21 23.8 17.18 26.26 18.34 21.87 14.82 18.99 19.35 18.73z"/></svg>',
+  'm-explore': '<svg class="emb" viewBox="0 0 48 48" aria-hidden="true"><circle class="e-ring" cx="24" cy="24" r="17"/><path class="e-ring" style="stroke-width:2" d="M24 2v3M24 43v3M2 24h3M43 24h3"/><path class="e-acc" d="M24 9l5.5 15h-11z"/><path class="e-ink" d="M24 39l5.5-15h-11z"/><circle class="e-dot" cx="24" cy="24" r="2.2"/></svg>',
+  'm-race': '<svg class="emb" viewBox="0 0 48 48" aria-hidden="true"><path class="e-ring" d="M11 6v38"/><path class="e-acc" d="M13 8h27l-5 9 5 9H13z"/><path class="e-chk" d="M13 8h6v6h-6zM25 8h6v6h-6zM19 14h6v6h-6zM31 14h3.5v6H31zM13 20h6v6h-6zM25 20h6v6h-6z"/><path class="e-line" d="M19 35h22M25 41h16"/></svg>'
+};
 function ICON(name, cls = '') {
+  if (EMBLEMS[name]) return EMBLEMS[name];
   return `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
 }
-function paintIcons(root = document) { root.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ICON(el.dataset.ic); }); }
+function paintIcons(root = document) { root.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ICON(el.dataset.ic); }); root.querySelectorAll('[data-logo]').forEach(el => { el.innerHTML = LOGO; }); }
 paintIcons();
