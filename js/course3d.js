@@ -194,7 +194,7 @@ const Race3D = (() => {
       const mast = new T.Mesh(new T.CylinderGeometry(.05, .05, 3, 5), steel); mast.position.set(s * (HALF + 1.3), 8.6, 0); arch.add(mast);
       const f = new T.Mesh(new T.PlaneGeometry(2.3, 1.5).translate(1.2, 0, 0), flagMat()); f.position.set(s * (HALF + 1.3), 9.3, 0); arch.add(f); });
     const top = new T.Mesh(new T.BoxGeometry(2 * HALF + 3.3, 1.9, .5), [postM, postM, postM, postM,
-      new T.MeshBasicMaterial({ map: banner(String(texts && texts.title || 'Grand Prix').toUpperCase(), '#f77f00', '#fff') }), new T.MeshBasicMaterial({ map: banner('ABIDJAN · ARRIVÉE', '#009e60', '#fff') })]);
+      new T.MeshBasicMaterial({ map: banner(String(texts && texts.title || 'Grand Prix').toUpperCase(), '#f77f00', '#fff') }), new T.MeshBasicMaterial({ map: banner(String(texts && texts.sub || 'Abidjan · arrivée').toUpperCase(), '#009e60', '#fff') })]);
     top.position.y = 6.6; arch.add(top);
     arch.position.set(P[1][0], 0, -P[1][1]); arch.rotation.y = -hd(1); scene.add(arch);
     ['ALLEZ LES ÉLÉPHANTS !', 'AKWABA AU PLATEAU', 'BABI C’EST DOUX', 'CÔTE D’IVOIRE'].forEach((txt, k) => { const i = Math.floor((k + .5) * N / 4), s = k % 2 ? 1 : -1, p = xy(i, s * (HALF + 1.2));

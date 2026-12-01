@@ -1,8 +1,8 @@
 /* =====================================================================
-   COURSE DE KARTS · Abidjan seulement
+   GRAND PRIX D'ABIDJAN · course de karts (Abidjan seulement)
    Deux circuits tracés sur de vraies rues (OpenStreetMap) :
-     · Grand Prix du Plateau : technique, dans le quartier des affaires
-     · Boucle des Deux Ponts : rapide, traverse la lagune par les ponts
+     · Circuit du Plateau : technique, dans le quartier des affaires
+     · Circuit des Deux Ponts : rapide, traverse la lagune par les ponts
                                Félix-Houphouët-Boigny et Général-de-Gaulle
    Ce fichier contient les règles (physique, adversaires, tours, bonus),
    les écrans et le tableau de bord. Le décor 3D est dans js/course3d.js.
@@ -21,11 +21,11 @@ const saveSet = () => { try { localStorage.setItem('aq-race-set', JSON.stringify
 
 /* ---------- les circuits (points relevés sur les rues) ---------- */
 const TRACKS = [
-  { id: 'plateau', name: 'Plateau', title: 'Grand Prix du Plateau', note: 'Technique · rues serrées et une épingle', speed: 1,
+  { id: 'plateau', name: 'Plateau', title: 'Circuit du Plateau', note: 'Technique · rues serrées et une épingle', speed: 1,
     raw: [[-4.019505,5.3171],[-4.019596,5.319829],[-4.019601,5.323082],[-4.019709,5.325048],[-4.01987,5.325272],[-4.021683,5.325277],
       [-4.02274,5.325288],[-4.023341,5.325858],[-4.023861,5.326372],[-4.023913,5.3255],[-4.023893,5.3243],[-4.0237,5.324182],[-4.021731,5.324177],
       [-4.021769,5.322025],[-4.021785,5.31984],[-4.021168,5.318547],[-4.020701,5.31733]] },
-  { id: 'ponts', name: 'Deux Ponts', title: 'Boucle des Deux Ponts', note: 'Rapide · deux traversées de la lagune', speed: 1.18,
+  { id: 'ponts', name: 'Deux Ponts', title: 'Circuit des Deux Ponts', note: 'Rapide · deux traversées de la lagune', speed: 1.18,
     raw: [[-4.01949,5.315591],[-4.019224,5.309221],[-4.019134,5.308842],[-4.018941,5.308393],[-4.016518,5.309207],[-4.00878,5.311929],
       [-4.009194,5.313088],[-4.009213,5.313296],[-4.009046,5.313483],[-4.008616,5.31376],[-4.009291,5.314775],[-4.011356,5.317918],
       [-4.011399,5.318303],[-4.011327,5.318556],[-4.011142,5.318817],[-4.010697,5.31929],[-4.010633,5.319404],[-4.010624,5.3196],
@@ -122,7 +122,7 @@ ui.innerHTML = `
   <div class="r-sprites" id="rSprites"></div><div class="r-me" id="rMe"></div>
 
   <section class="r-card" id="rSetup">
-    <p class="kicker">Course de karts · Abidjan</p>
+    <p class="kicker">Grand Prix d'Abidjan · course de karts</p>
     <h2 class="r-big" id="rName"></h2>
     <p class="r-sub" id="rTitle"></p>
     <p class="r-spec" id="rSpec"></p>
@@ -470,7 +470,7 @@ function begin() {
   use3d = false;
   if (R3 && R3.init(ui)) {
     try { const c = remember();
-      if (!R3.built(TRK.id) || c.b.length > R3.count() * 1.3 + 20) R3.build(TRK.id, P, TAN, HALF, CURVE, c.b, c.w, { title: TRK.title });
+      if (!R3.built(TRK.id) || c.b.length > R3.count() * 1.3 + 20) R3.build(TRK.id, P, TAN, HALF, CURVE, c.b, c.w, { title: "Grand Prix d'Abidjan", sub: TRK.title });
       use3d = true; } catch (e) { use3d = false; R3.hide(); }                // décor impossible à construire : on joue sur la carte
   }
   newRace();
@@ -507,7 +507,7 @@ function finish() {
   rows.push({ n: PILOTS[R.pilot].n, t: total, me: true }); rows.sort((a, b) => a.t - b.t);
   const rank = rows.findIndex(r => r.me) + 1, best = bestOf(), record = !best || total < best;
   if (record) { try { localStorage.setItem(bestKey(), Math.round(total)); } catch (e) { /* rien */ } }
-  q('rEndKick').textContent = `${TRK.title} · ${R.diff === 'facile' ? 'Facile' : 'Normal'}${record ? ' · nouveau record' : ''}`;
+  q('rEndKick').textContent = `Grand Prix d'Abidjan · ${TRK.title} · ${R.diff === 'facile' ? 'Facile' : 'Normal'}${record ? ' · nouveau record' : ''}`;
   q('rEndTitle').textContent = rank === 1 ? 'Victoire !' : `${rank}e place`;
   q('rResults').innerHTML = rows.map((r, i) => `<li class="${r.me ? 'me' : ''}"><b>${i + 1}</b><span>${r.n}${r.me ? ' (toi)' : ''}</span><em>${fmtT(r.t)}</em></li>`).join('');
   q('rEndBest').textContent = `Tes tours : ${me.lapT.map(fmtT).join(' · ')}${best && !record ? ` · record ${fmtT(best)}` : ''}`;

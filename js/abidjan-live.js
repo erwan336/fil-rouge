@@ -9,6 +9,9 @@
    ===================================================================== */
 
 const ABJ = CITY.live;
+/* points de mesure : la ville, puis chaque commune (ou quartier) ; une seule requête pour tous */
+const LIVE_PTS = [ABJ, ...COMS.map(c => ({ lat: +c.label[1].toFixed(4), lon: +c.label[0].toFixed(4) }))];
+const LIVE_LATS = LIVE_PTS.map(p => p.lat).join(','), LIVE_LONS = LIVE_PTS.map(p => p.lon).join(',');
 /* bâtiments typés par commune (calculés depuis data/batiments-abidjan.geojson, même ordre que BTYPES) */
 const BT_COUNT = { 'Abobo': [239, 20, 52, 51, 6, 18, 6, 997], 'Adjamé': [377, 27, 3, 99, 8, 10, 8, 26], 'Attécoubé': [83, 0, 1, 0, 0, 1, 0, 3],
   'Cocody': [3212, 120, 1, 96, 21, 20, 3, 507], 'Koumassi': [715, 9, 9, 10, 2, 10, 0, 103], 'Marcory': [448, 80, 28, 3, 13, 9, 0, 11],
@@ -23,6 +26,11 @@ const WMO = c => c === 0 ? ['sun', 'Ciel dégagé'] : c <= 2 ? ['cloudsun', 'Peu
 const AIR = v => v <= 15 ? ['Bon', 'ok'] : v <= 35 ? ['Moyen', 'mid'] : v <= 55 ? ['Médiocre', 'warn'] : ['Mauvais', 'bad'];
 const CARD = deg => ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(((deg % 360) + 360) % 360 / 45) % 8];
 async function getJSON(url) { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); }
+/* toutes les communes d'un coup ; si le service refuse, on se contente de la ville */
+async function getMany(urlOf) {
+  try { const j = await getJSON(urlOf(LIVE_LATS, LIVE_LONS)); if (Array.isArray(j) && j.length === LIVE_PTS.length) return j; } catch (e) { /* on tente la ville seule */ }
+  return [await getJSON(urlOf(ABJ.lat, ABJ.lon))];
+}
 
 /* ---------- journal des événements ---------- */
 const LOG = [];
@@ -39,22 +47,25 @@ function renderLog() {
 }
 
 /* ---------- capteurs en direct ---------- */
-const LIVE = { wx: null, air: null, sea: null, at: null };
+const LIVE = { wx: null, air: null, sea: null, at: null, wxBy: {}, airBy: {} };
+/* données de la commune observée (sinon, celles de la ville) */
+const liveHere = () => { const c = COMS[selIdx]; return { c, wx: (c && LIVE.wxBy[c.name]) || LIVE.wx, air: (c && LIVE.airBy[c.name]) || LIVE.air }; };
 function renderSensors() {
-  const wx = LIVE.wx, air = LIVE.air, sea = LIVE.sea;
+  const { c, wx, air } = liveHere(), sea = LIVE.sea, bt = c ? ((CITY.btCount || BT_COUNT)[c.name] || []).reduce((a, b) => a + b, 0) : 0;
   const rows = [
-    ['thermo', `Météo · ${CITY.live.label}`, wx ? `${nf(wx.temperature_2m, 1)} °C · ${WMO(wx.weather_code)[1]}` : 'en attente…', wx ? 'ok' : 'wait'],
+    ['thermo', `Météo · ${c ? c.name : CITY.live.label}`, wx ? `${nf(wx.temperature_2m, 1)} °C · ${WMO(wx.weather_code)[1]}` : 'en attente…', wx ? 'ok' : 'wait'],
     ['wind', 'Vent', wx ? `${nf(wx.wind_speed_10m)} km/h · ${CARD(wx.wind_direction_10m)}` : '…', wx ? (wx.wind_speed_10m >= 30 ? 'warn' : 'ok') : 'wait'],
     ['air', 'Air · PM2,5', air ? `${nf(air.pm2_5, 1)} µg/m³ · ${AIR(air.pm2_5)[0]}` : '…', air ? AIR(air.pm2_5)[1] : 'wait'],
     CITY.sea && ['wave', `Mer · ${CITY.sea.label}`, sea ? `vagues ${nf(sea.wave_height, 1)} m · eau ${nf(sea.sea_surface_temperature, 1)} °C` : '…', sea ? (sea.wave_height >= 2 ? 'warn' : 'ok') : 'wait'],
     ['route', 'Trafic', CONFIG.tomtomKey ? 'réel · TomTom' : `simulation · ${typeof cars !== 'undefined' ? cars.length : 0} véhicules`, CONFIG.tomtomKey ? 'ok' : 'mid'],
-    ['building', 'Bâtiments typés', `${nf(CITY.id === 'daloa' ? 659 : 14670)} · OpenStreetMap`, 'ok']
+    ['building', 'Bâtiments typés', c ? `${nf(bt)} dans ${Z.la} ${CITY.zone}` : `${nf(CITY.id === 'daloa' ? 659 : 14670)} · OpenStreetMap`, 'ok']
   ];
   $('sensors').innerHTML = rows.filter(Boolean).map(([i, k, v, st]) => `<li class="${st}"><i>${ICON(i)}</i><span>${k}</span><b>${v}</b><em></em></li>`).join('');
   $('liveAge').textContent = LIVE.at ? `mis à jour ${hhmm(LIVE.at)}` : 'connexion…';
 }
 function renderTop() {
-  const wx = LIVE.wx, air = LIVE.air, sea = LIVE.sea;
+  const { c, wx, air } = liveHere(), sea = LIVE.sea;
+  if (c) $('liveWhere').textContent = c.name;
   if (wx) {
     const [ic, txt] = WMO(wx.weather_code);
     $('liveWx').innerHTML = `${ICON(ic)} ${nf(wx.temperature_2m, 1)} °C`; $('liveWx').title = txt;
@@ -67,7 +78,8 @@ function renderTop() {
 }
 async function loadWeather(first) {
   try {
-    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${ABJ.lat}&longitude=${ABJ.lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,precipitation&daily=sunrise,sunset&timezone=Africa%2FAbidjan&forecast_days=1`);
+    const arr = await getMany((la, lo) => `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,precipitation&daily=sunrise,sunset&timezone=Africa%2FAbidjan&forecast_days=1`), j = arr[0];
+    arr.slice(1).forEach((r, i) => { if (r && r.current && COMS[i]) LIVE.wxBy[COMS[i].name] = r.current; });
     const prev = LIVE.wx; LIVE.wx = j.current; LIVE.at = new Date();
     LIVE.sun = [j.daily.sunrise[0].slice(11, 16), j.daily.sunset[0].slice(11, 16)];
     const w = LIVE.wx;
@@ -80,7 +92,8 @@ async function loadWeather(first) {
 }
 async function loadAirSea(first) {
   try {
-    const a = await getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${ABJ.lat}&longitude=${ABJ.lon}&current=pm2_5,pm10`);
+    const arr = await getMany((la, lo) => `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${la}&longitude=${lo}&current=pm2_5,pm10`), a = arr[0];
+    arr.slice(1).forEach((r, i) => { if (r && r.current && COMS[i]) LIVE.airBy[COMS[i].name] = r.current; });
     LIVE.air = a.current; const [t] = AIR(a.current.pm2_5);
     addLog(a.current.pm2_5 > 35 ? 'alerte' : 'info', `Qualité de l'air ${t.toLowerCase()} : PM2,5 = ${nf(a.current.pm2_5, 1)} µg/m³.`);
   } catch (e) { if (first) addLog('alerte', 'Qualité de l\'air indisponible.'); }
@@ -103,7 +116,7 @@ function addTomTom() {
 }
 
 /* ---------- commune sélectionnée (change toute seule, ou au clic) ---------- */
-let selIdx = 0, selTimer = null, rings = [];
+let selIdx = 0, selTimer = null, rings = [], hoverOn = false, holdUntil = 0;
 function selectCommune(c, fromUser) {
   selIdx = COMS.indexOf(c);
   const n = (CITY.btCount || BT_COUNT)[c.name] || [], total = n.reduce((a, b) => a + b, 0) || 1;
@@ -114,10 +127,10 @@ function selectCommune(c, fromUser) {
     <dt>Bâtiments typés</dt><dd>${nf(total)}</dd><dt>Position</dt><dd>${Math.abs(c.label[1]).toFixed(3)}° N · ${Math.abs(c.label[0]).toFixed(3)}° O</dd>`;
   $('selBars').innerHTML = BTYPES.map((b, i) => n[i] ? `<i style="flex:${n[i]};background:${b.color}" title="${b.label} : ${n[i]}"></i>` : '').join('');
   rings.forEach(r => r.getElement().classList.toggle('on', r._com === c));
-  replay($('selCard'));
+  replay($('selCard')); renderTop(); renderSensors();
   if (fromUser) { addLog('zone', `Zone surveillée : ${c.name}.`); SFX.click(); }
 }
-function cycle() { clearInterval(selTimer); selTimer = setInterval(() => { if (G.mode == null && !document.hidden) selectCommune(COMS[(selIdx + 1) % COMS.length]); }, 7000); }
+function cycle() { clearInterval(selTimer); selTimer = setInterval(() => { if (G.mode == null && !document.hidden && !hoverOn && Date.now() > holdUntil) selectCommune(COMS[(selIdx + 1) % COMS.length]); }, 7000); }
 
 /* ---------- anneaux animés sur chaque commune ---------- */
 function addRings() {
@@ -166,6 +179,7 @@ function cityTexts() {
   document.querySelector('.hq-title .kicker').textContent = CITY.kicker;
   document.querySelector('.coords').textContent = `${CITY.coords} · ${COMS.length} ${CITY.zones} · ${nf(total)} km²`;
   $('liveClock').previousElementSibling.textContent = `Heure ${CITY.of} · GMT`;
+  $('liveWhereK').textContent = Z.cap;
   if (!CITY.sea) $('liveSea').parentNode.hidden = true;
   $('selCard').querySelector('.hq-kick span').textContent = `${Z.cap} observé${Z.e}`;
   document.querySelector('.mode[data-mode=find] b').textContent = `Trouve ${Z.la} ${CITY.zone}`;
@@ -203,6 +217,18 @@ addLog('info', `Centre de contrôle en ligne · ${CITY.name}. Données en direct
 renderSensors();
 map.on('load', () => {
   addTomTom();
+  /* la souris (ou le doigt) sur une commune : tout le tableau de bord passe sur cette commune */
+  const onHome = () => document.body.classList.contains('home');
+  map.on('mousemove', 'com-fill', e => {
+    if (!onHome() || !e.features.length) return;
+    const c = byId(e.features[0].id); if (!c) return;
+    hoverOn = true; if (COMS[selIdx] !== c) selectCommune(c);
+  });
+  map.on('mouseleave', 'com-fill', () => { if (hoverOn) { hoverOn = false; holdUntil = Date.now() + 15000; } });   // on garde la commune le temps de lire
+  map.on('click', 'com-fill', e => {
+    if (!onHome() || !e.features.length) return;
+    const c = byId(e.features[0].id); if (c) { selectCommune(c, true); holdUntil = Date.now() + 15000; }
+  });
   loadWeather(true); loadAirSea(true);
   setInterval(() => loadWeather(false), 10 * 60 * 1000);       // météo : toutes les 10 minutes
   setInterval(() => loadAirSea(false), 30 * 60 * 1000);        // air et mer : toutes les 30 minutes

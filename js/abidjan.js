@@ -517,7 +517,7 @@ function orbit(center, startHd) {
 const ROUNDS = { find: Math.min(10, COMS.length), sky: 8, mission: 6 };
 const TIME = { find: 12, sky: 20 };                   // secondes par manche (pas de chrono en mission)
 const MAXPT = { find: 200, sky: 200, mission: 300 };  // points « parfaits » par manche
-const NAMES = { race: 'Course', find: `Trouve ${Z.la} ${CITY.zone}`, sky: 'Survol', mission: 'Missions', explore: 'Explorer' };
+const NAMES = { race: 'Grand Prix', find: `Trouve ${Z.la} ${CITY.zone}`, sky: 'Survol', mission: 'Missions', explore: 'Explorer' };
 const G = { mode: null, list: [], k: 0, score: 0, streak: 0, res: [], locked: true, hintUsed: false, t0: 0, timer: null, spin: false,
   tries: 3, pistes: 1, guesses: [] };
 let marked = [];

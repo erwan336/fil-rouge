@@ -5,16 +5,18 @@ Le choix de la ville se fait sur l'accueil (adresse avec `#daloa` pour ouvrir di
 
 ## Accueil : centre de contrôle en direct
 
+Survoler une commune (ou la toucher sur téléphone) fait passer tout le tableau de bord sur cette commune : fiche, météo, vent, humidité et qualité de l'air mesurés à son emplacement.
+
 Fond satellite sombre, anneaux animés sur les 10 communes, fiche de la commune surveillée, et données **en direct 24 h/24** (gratuites, sans clé) : heure d'Abidjan, météo, vent, humidité, lever et coucher du soleil, qualité de l'air (PM2,5), état de la mer à Port-Bouët (Open-Meteo). Un journal affiche les mises à jour et les alertes (vent fort, pluie, chaleur, air médiocre, mer agitée).
 
 Trafic routier **réel** : optionnel, avec une clé gratuite TomTom à coller dans `js/config.js`. Sans clé, la circulation affichée est une simulation.
 
-## Course de karts (Abidjan seulement)
+## Grand Prix d'Abidjan (course de karts, Abidjan seulement)
 
 Deux circuits tracés sur de vraies rues, en 3D (Three.js) :
 
-- **Grand Prix du Plateau** (2,6 km) : technique, dans le quartier des affaires, avec une épingle.
-- **Boucle des Deux Ponts** (4,2 km) : rapide, traverse la lagune par les ponts Félix-Houphouët-Boigny et Général-de-Gaulle.
+- **Circuit du Plateau** (2,6 km) : technique, dans le quartier des affaires, avec une épingle.
+- **Circuit des Deux Ponts** (4,2 km) : rapide, traverse la lagune par les ponts Félix-Houphouët-Boigny et Général-de-Gaulle.
 
 Choix du circuit, de la difficulté et du nombre de tours, 12 pilotes, feux de départ, 7 adversaires, drift (Espace) avec mini-turbo, bonus « gnamakoudji » (E), aspiration derrière un kart, remise en piste (R), pause (Échap), feux d'artifice à la victoire, record par circuit. Clavier ZQSD, WASD ou flèches ; souris ou doigt (maintenir et viser) ; boutons tactiles sur téléphone.
 
@@ -36,7 +38,7 @@ index.html               le jeu
 css/abidjan.css          style « SIG néon »
 js/abidjan.js            logique du jeu et style de la carte
 js/abidjan-live.js       page d'accueil « centre de contrôle » et données en direct
-js/course.js             la course de karts « Grand Prix du Plateau » (règles, tableau de bord)
+js/course.js             le Grand Prix d'Abidjan, course de karts (règles, tableau de bord)
 js/course3d.js           le décor et les karts en vraie 3D (Three.js)
 js/icons.js              icônes dessinées (trait fin, style instrument de cartographie)
 js/config.js             réglages (clé TomTom optionnelle)
