@@ -158,7 +158,7 @@ function homeOn() {
 function homeLook() {
   if (!mapReady) return;
   applyBasemap(basemap, true);
-  map.setPaintProperty('sat', 'raster-brightness-max', document.body.classList.contains('home') && theme !== 'light' ? .82 : 1);
+  if (basemap === 'sat') map.setPaintProperty('sat', 'raster-brightness-max', document.body.classList.contains('home') && theme !== 'light' ? .82 : 1);
 }
 function homeOff() {
   document.body.classList.remove('home');
@@ -173,9 +173,10 @@ setInterval(() => { $('liveClock').textContent = new Date().toLocaleTimeString('
 /* ---------- textes de la page selon la ville ---------- */
 function cityTexts() {
   const total = COMS.reduce((a, c) => a + c.area, 0);
-  document.title = `${CITY.name} · Abidjan Quest`;
-  if (CITY.id === 'abidjan') document.title = 'Abidjan Quest';
-  document.querySelector('.hq-title h1').firstChild.textContent = CITY.name;
+  const de = CITY.id === 'daloa' ? 'de ' : "d'";
+  document.title = `À la découverte ${de}${CITY.name}`;
+  document.querySelector('.hq-title h1').innerHTML = `<span>À la découverte ${de}</span>${CITY.name}`;
+  $('brandName').innerHTML = `<b>À la découverte ${de}</b>${CITY.name}`;
   document.querySelector('.hq-title .kicker').textContent = CITY.kicker;
   document.querySelector('.coords').textContent = `${CITY.coords} · ${COMS.length} ${CITY.zones} · ${nf(total)} km²`;
   $('liveClock').previousElementSibling.textContent = `Heure ${CITY.of} · GMT`;

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1d26">
-<title>Abidjan Quest</title>
+<title>À la découverte d'Abidjan</title>
 <meta name="description" content="Atlas d'exploration en 3D des 10 communes d'Abidjan : survol, missions, données en direct.">
 <!--
   ABIDJAN QUEST · atlas d'exploration des 10 communes d'Abidjan.
@@ -31,7 +31,7 @@
 <header class="hud" id="hud">
   <button class="brand" id="homeBtn" aria-label="Retour à l'accueil">
     <span class="brand-mark" data-logo></span>
-    <span>Abidjan<b>Quest</b></span>
+    <span id="brandName"><b>À la découverte d'</b>Abidjan</span>
   </button>
   <div class="chips">
     <span class="chip" id="modeChip"></span>
@@ -53,6 +53,7 @@
   <p class="kicker">Fond de carte</p>
   <button role="menuitemradio" data-base="sat"><i class="sw sw-sat"></i><span><b>Satellite</b><small>Imagerie réelle</small></span></button>
   <button role="menuitemradio" data-base="clair"><i class="sw sw-clair"></i><span><b>Plan clair</b><small>Fond blanc d'atlas</small></span></button>
+  <button role="menuitemradio" data-base="faded"><i class="sw sw-faded"></i><span><b>Ville claire 3D</b><small>Immeubles blancs, noms des rues</small></span></button>
   <button role="menuitemradio" data-base="sombre"><i class="sw sw-sombre"></i><span><b>Plan sombre</b><small>Nuit lagunaire</small></span></button>
 </div>
 
@@ -148,7 +149,7 @@
     </div>
     <div class="hq-title"><span class="hq-logo" data-logo></span>
       <p class="kicker">Atlas d'exploration · Lagune Ébrié</p>
-      <h1>Abidjan<span>Quest</span></h1>
+      <h1><span>À la découverte d'</span>Abidjan</h1>
       <p class="coords">5°19′N · 4°01′O · 10 communes · 643 km²</p>
     </div>
     <div class="modes">

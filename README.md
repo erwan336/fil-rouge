@@ -1,4 +1,4 @@
-# Abidjan Quest
+# À la découverte d’Abidjan
 
 Jeu de carte 3D, simple et tout public, sur deux villes de Côte d'Ivoire : **Abidjan** (10 communes) et **Daloa** (22 quartiers).
 Le choix de la ville se fait sur l'accueil (adresse avec `#daloa` pour ouvrir directement Daloa).

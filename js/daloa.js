@@ -1,5 +1,5 @@
 /* =====================================================================
-   DALOA (Haut-Sassandra) · réglages de la ville pour Abidjan Quest
+   DALOA (Haut-Sassandra) · réglages de la ville pour « À la découverte d’Abidjan »
    - zones : js/daloa-quartiers.js (22 quartiers, zones approximatives)
    - lieux des missions : coordonnées OpenStreetMap
    La première piste de chaque mission (« Je suis dans le quartier … »)

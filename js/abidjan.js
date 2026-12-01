@@ -320,7 +320,7 @@ const STYLE = {
       'fill-extrusion-opacity': .95 } },
     /* … puis, par-dessus, les bâtiments dont le type est connu, en couleur
        (empreinte légèrement agrandie et plus haute : elle recouvre le bâtiment gris) */
-    { id: 'bt', type: 'fill-extrusion', source: 'btypes', minzoom: 12.5, paint: {
+    { id: 'bt', type: 'fill-extrusion', source: 'btypes', minzoom: 13.5, paint: {
       'fill-extrusion-color': BT_COLOR,
       'fill-extrusion-height': ['+', ['*', ['coalesce', ['get', 'h'], 5], 2.6], 1.5],
       'fill-extrusion-opacity': .95 } },
@@ -335,6 +335,16 @@ const STYLE = {
     /* contour de toute la ville : rouge, avec un halo */
     { id: 'city-glow', type: 'line', source: 'outline', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ff2d2d', 'line-width': 12, 'line-blur': 8, 'line-opacity': .55 } },
     { id: 'city-line', type: 'line', source: 'outline', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ff3b30', 'line-width': 3.2 } },
+    /* style « Ville claire 3D » : noms des rues et des lieux (masqués dans les autres fonds) */
+    { id: 'street-name', type: 'symbol', source: OMT, 'source-layer': 'transportation_name', minzoom: 13.5, layout: { visibility: 'none', 'symbol-placement': 'line',
+      'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-letter-spacing': .04 },
+      paint: { 'text-color': '#6f747b', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } },
+    { id: 'poi-dot', type: 'circle', source: OMT, 'source-layer': 'poi', minzoom: 14, filter: ['<=', ['coalesce', ['get', 'rank'], 99], 25], layout: { visibility: 'none' },
+      paint: { 'circle-radius': 4, 'circle-color': ['match', ['get', 'class'], ['shop', 'grocery', 'clothing_store'], '#e0904a', ['school', 'college', 'library'], '#6c8fd6', ['hospital', 'doctors', 'pharmacy'], '#e06a6a', ['park', 'garden'], '#58b36b', '#b58ad6'],
+        'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.5 } },
+    { id: 'poi-name', type: 'symbol', source: OMT, 'source-layer': 'poi', minzoom: 14.5, filter: ['<=', ['coalesce', ['get', 'rank'], 99], 25], layout: { visibility: 'none',
+      'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-max-width': 8 },
+      paint: { 'text-color': '#7b6a58', 'text-halo-color': '#ffffff', 'text-halo-width': 1.4 } },
     { id: 'ruler-line', type: 'line', source: 'ruler', filter: ['==', ['geometry-type'], 'LineString'],
       paint: { 'line-color': '#d6b06e', 'line-width': 2.5, 'line-dasharray': [2, 1.2] } },
     { id: 'ruler-pt', type: 'circle', source: 'ruler', filter: ['==', ['geometry-type'], 'Point'],
@@ -396,12 +406,24 @@ const SKY = {
 };
 let theme = store.get('aq-theme') === 'light' ? 'light' : 'dark', mapReady = false;
 /* ---------- Fond de carte : plan ou satellite ---------- */
-let basemap = store.get('aq-base') === 'plan' ? 'plan' : 'sat', traffic = true;
+let basemap = ['plan', 'faded'].includes(store.get('aq-base')) ? store.get('aq-base') : 'sat', traffic = true;
 const PLAN_FILLS = ['landuse', 'green', 'park', 'water'];
+/* « Ville claire 3D » (inspirée du style Faded de Mapbox, refaite ici sans compte ni clé) */
+const FADED = [['bg', 'background-color', '#f5f4f1'], ['landuse', 'fill-color', '#efeee9'], ['green', 'fill-color', '#dcebd6'], ['park', 'fill-color', '#d3e8cc'],
+  ['water', 'fill-color', '#bfe0f0'], ['water-glow', 'line-color', '#a6d2e8'], ['road-minor', 'line-color', '#ffffff'], ['road-glow', 'line-opacity', 0],
+  ['road-main', 'line-color', ['match', ['get', 'class'], 'motorway', '#ffe2b8', 'trunk', '#fff0d2', '#ffffff']], ['bld', 'fill-extrusion-color', '#f7f6f2'],
+  ['bld', 'fill-extrusion-height', ['coalesce', ['get', 'render_height'], 5]], ['bld', 'fill-extrusion-opacity', .96], ['bld-hi', 'fill-extrusion-color', '#efd9c2']];
+let wasFaded = false;
 function applyBasemap(b, quiet) {
   basemap = b; store.set('aq-base', b);
   paintBaseMenu();
   if (!mapReady) return;
+  const faded = b === 'faded';
+  if (wasFaded && !faded) { applyTheme(theme); map.setPaintProperty('bld', 'fill-extrusion-height', ['*', ['coalesce', ['get', 'render_height'], 5], 2.6]); }
+  vis(['street-name', 'poi-dot', 'poi-name'], faded); vis(['bt', 'grid', 'grid-label'], !faded);
+  wasFaded = faded;
+  if (faded) { vis(['sat'], false); vis(PLAN_FILLS, true); FADED.forEach(([l, p, v]) => { try { map.setPaintProperty(l, p, v); } catch (e) { /* couche absente */ } });
+    if (!quiet) toast('Ville claire 3D', '', 900); return; }
   const sat = b === 'sat';
   vis(['sat'], sat); vis(PLAN_FILLS, !sat);
   map.setPaintProperty('bld', 'fill-extrusion-opacity', sat ? .55 : .88);
@@ -409,13 +431,14 @@ function applyBasemap(b, quiet) {
   if (!quiet) toast(sat ? 'Vue satellite' : theme === 'light' ? 'Plan clair' : 'Plan sombre', '', 900);
 }
 /* le menu « fond de carte » : satellite, plan clair (blanc), plan sombre */
-const baseKey = () => basemap === 'sat' ? 'sat' : theme === 'light' ? 'clair' : 'sombre';
+const baseKey = () => basemap === 'faded' ? 'faded' : basemap === 'sat' ? 'sat' : theme === 'light' ? 'clair' : 'sombre';
 function paintBaseMenu() { document.querySelectorAll('#baseMenu [data-base]').forEach(b => b.setAttribute('aria-checked', b.dataset.base === baseKey())); }
 function chooseBase(k) {
   if (k === 'sat') applyBasemap('sat', true);
+  else if (k === 'faded') { applyTheme('light'); applyBasemap('faded', true); }
   else { applyTheme(k === 'clair' ? 'light' : 'dark'); applyBasemap('plan', true); }
   if (typeof homeLook === 'function') homeLook();
-  paintBaseMenu(); toast(k === 'sat' ? 'Vue satellite' : k === 'clair' ? 'Plan clair' : 'Plan sombre', '', 900);
+  paintBaseMenu(); toast(k === 'faded' ? 'Ville claire 3D' : k === 'sat' ? 'Vue satellite' : k === 'clair' ? 'Plan clair' : 'Plan sombre', '', 900);
 }
 
 function applyTheme(t) {
@@ -432,7 +455,8 @@ function applyTheme(t) {
 
 const map = new maplibregl.Map({
   container: 'map', style: STYLE, bounds: ALL_BBOX, fitBoundsOptions: { padding: 40 },
-  pitch: 45, bearing: -12, maxPitch: 75, antialias: true, attributionControl: { compact: true }
+  pitch: 45, bearing: -12, maxPitch: 75, antialias: true, attributionControl: { compact: true },
+  pixelRatio: Math.min(devicePixelRatio || 1, 1.5), fadeDuration: 0                  // fluidité : moins de pixels à dessiner sur les écrans très fins
 });
 const overview = (duration = 1600) => map.fitBounds(ALL_BBOX, { padding: { top: 120, bottom: 20, left: 10, right: 10 }, pitch: 42, bearing: -12, duration });
 const flyCommune = (c, opt = {}) => map.fitBounds(c.bbox, { padding: { top: 140, bottom: 60, left: innerWidth > 760 ? 400 : 30, right: 40 },
@@ -443,6 +467,9 @@ let roadTimer = null;
 const scheduleRoads = () => { clearTimeout(roadTimer); roadTimer = setTimeout(collectRoads, 350); };
 map.on('moveend', scheduleRoads);
 /* rotation automatique de l'accueil : elle s'arrête dès qu'on touche la carte */
+let dragging = false;
+map.on('movestart', e => { if (e.originalEvent) { dragging = true; carCanvas.style.visibility = 'hidden'; } });
+map.on('moveend', () => { if (dragging) { dragging = false; carCanvas.style.visibility = ''; } });
 let userTouched = false;            // vrai dès que la personne a bougé la carte elle-même : on ne la recadre plus à sa place
 ['dragstart', 'rotatestart', 'pitchstart', 'zoomstart', 'touchstart', 'wheel'].forEach(ev => map.on(ev, e => { if (e.originalEvent) { G.spin = false; userTouched = true; } }));
 map.on('idle', () => { if (traffic && !cars.length) scheduleRoads(); });
@@ -570,7 +597,7 @@ function showMenu() {
 }
 function spin(t = 0) {
   if (G.spin && !map.isMoving() && !document.hidden) map.setBearing(map.getBearing() + .04);
-  if (cars.length && !document.hidden) {
+  if (cars.length && !document.hidden && !dragging) {
     const dt = Math.min(.1, (t - (spin.flow || t)) / 1000); spin.flow = t;
     // vitesse ramenée à l'échelle de l'écran : on voit bouger les voitures à tous les zooms
     stepCars(dt * Math.pow(2, 15 - map.getZoom())); drawCars();

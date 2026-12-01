@@ -634,3 +634,8 @@ kbd{display:inline-block;min-width:20px;padding:1px 5px;margin-right:2px;border:
 .mode em{font-size:.95rem}
 .tag{font-size:1.05rem}
 .r-best{font-size:1rem}
+.sw-faded{background:linear-gradient(160deg,#f5f4f1 0 40%,#bfe0f0 41% 58%,#ecebe6 59%);box-shadow:inset 4px -6px 0 -2px #fff,inset 0 0 0 1px rgba(19,38,47,.12)}
+
+/* titre « À la découverte d'Abidjan » */
+.brand b{margin:0 4px 0 0}
+.hq-title h1 span{order:-1;margin:0 0 4px;font-size:.38em}
