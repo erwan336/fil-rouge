@@ -428,8 +428,19 @@ function paintPilots() {
 }
 function overviewTrack(d = 1600) {
   const ll = LINE.geometry.coordinates, b = ll.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [180, 90, -180, -90]);
-  map.fitBounds(b, { padding: innerWidth > 900 ? { top: 110, bottom: 60, left: 470, right: 60 } : { top: 80, bottom: 360, left: 20, right: 20 }, pitch: 50, bearing: 0, duration: d });
+  map.setPadding(innerWidth > 900 ? { top: 110, bottom: 60, left: 470, right: 60 } : { top: 80, bottom: 360, left: 20, right: 20 });   // le circuit reste à côté du panneau, même quand la caméra tourne
+  map.fitBounds(b, { padding: 10, pitch: 52, bearing: 0, duration: d });
   map.once('idle', remember);
+}
+/* écran de départ : la caméra tourne lentement autour du circuit, comme une vue de présentation */
+let orbitRaf = 0;
+function orbit(on) {
+  cancelAnimationFrame(orbitRaf); orbitRaf = 0; if (!on) return;
+  let last = 0;
+  const go = t => { orbitRaf = requestAnimationFrame(go); const dt = last ? Math.min(.05, (t - last) / 1000) : 0; last = t;
+    if (q('rSetup').hidden || userTouched || map.isMoving() || document.hidden) return;
+    map.setBearing(map.getBearing() + dt * 3); };
+  orbitRaf = requestAnimationFrame(go);
 }
 function selectTrack(k) { if (k === R.track || !TRACKS[k]) return; useTrack(k); saveSet(); addTrack(); paintSetup(); overviewTrack(); }
 const saved = {};
@@ -440,7 +451,7 @@ function toSetup() {                                    // retour à l'écran de
   stopAll(); hide3d(); S = null; busy = false; document.body.classList.remove('driving');
   q('rHud').hidden = true; q('rCount').className = 'r-count'; q('rMe').innerHTML = ''; q('rSprites').innerHTML = '';
   map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); freeMap(true);
-  show('rSetup'); paintSetup(); overviewTrack();
+  show('rSetup'); paintSetup(); overviewTrack(); userTouched = false; orbit(true);
 }
 function enter() {
   if (!mapReady) {                                      // carte pas encore chargée : on attend, puis on entre
@@ -456,7 +467,7 @@ function enter() {
   toSetup();
 }
 function leave() {
-  stopAll(); hide3d(); S = null; busy = false; ui.hidden = true; document.body.classList.remove('racing', 'driving');
+  orbit(false); stopAll(); hide3d(); S = null; busy = false; ui.hidden = true; document.body.classList.remove('racing', 'driving');
   removeTrack(); realHeights(false); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); freeMap(true);
   traffic = saved.traffic !== false; vis(['grid', 'grid-label'], true);
 }
@@ -480,7 +491,7 @@ function begin() {
   q('rMiniName').textContent = TRK.name; q('rLast').textContent = ''; q('rHelp').classList.remove('hide');
   q('rHud').hidden = false; paintItem();
   q('rTouch').hidden = !(matchMedia('(pointer: coarse)').matches || innerWidth < 900);
-  freeMap(false);
+  freeMap(false); orbit(false);
   S.last = 0; raf = requestAnimationFrame(loop); engineOn();
   S.helpT = setTimeout(() => q('rHelp').classList.add('hide'), 12000);
   // feux de départ : trois rouges, puis vert
