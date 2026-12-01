@@ -621,3 +621,16 @@ kbd{display:inline-block;min-width:20px;padding:1px 5px;margin-right:2px;border:
   .hq-play .mode{animation:mode-fade 260ms var(--ease-out) backwards !important}
   .mode:active,.icon:active{transform:none}
 }
+
+/* ---------- écriture marron : serif italique (Instrument Serif), comme la référence ---------- */
+:root{--serif:"Instrument Serif",Georgia,"Times New Roman",serif}
+.kicker,.hq-title h1 span,#liveWhere,#selStatus,.mode em,.brand b,.tag,.chip.streak,.r-best,.legend-top b,.cring.on b,.hq-kick em{
+  font-family:var(--serif);font-style:italic;font-weight:400;text-transform:none;letter-spacing:0}
+.kicker{font-size:1.05rem}
+.hq-title h1 span{font-size:.5em;letter-spacing:.01em;margin-top:2px}
+.brand b{font-size:1.05rem;vertical-align:0;margin-left:6px}
+#liveWhere{font-size:1.25rem;line-height:1.1}
+#selStatus,.hq-kick em{font-size:.92rem}
+.mode em{font-size:.95rem}
+.tag{font-size:1.05rem}
+.r-best{font-size:1rem}
