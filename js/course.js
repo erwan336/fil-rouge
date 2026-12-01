@@ -471,7 +471,7 @@ function begin() {
   if (R3 && R3.init(ui)) {
     try { const c = remember();
       if (!R3.built(TRK.id) || c.b.length > R3.count() * 1.3 + 20) R3.build(TRK.id, P, TAN, HALF, CURVE, c.b, c.w, { title: TRK.title });
-      use3d = true; } catch (e) { use3d = false; }
+      use3d = true; } catch (e) { use3d = false; R3.hide(); }                // décor impossible à construire : on joue sur la carte
   }
   newRace();
   document.body.classList.add('driving'); document.body.classList.toggle('r3d', use3d);

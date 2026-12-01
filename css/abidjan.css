@@ -564,3 +564,17 @@ kbd{display:inline-block;min-width:20px;padding:1px 5px;margin-right:2px;border:
 .mode:hover::after,.mode:focus-visible::after{transform:scaleX(1)}
 @media (max-width:900px){.emb{width:32px;height:32px}.mode::after{left:8px;right:8px}}
 .emb .e-ink{opacity:.45}
+
+/* ---------- course sur téléphone ---------- */
+@media (max-width:900px){
+  .r-modal-box{padding:16px;gap:12px}
+  .r-preview{padding:8px}
+  .r-preview #rPrev{width:120px}
+  .r-how{display:none}
+  .r-act{position:sticky;bottom:-16px;z-index:2;margin:0 -16px -16px;padding:12px 16px;background:var(--surface-solid);border-top:1px solid var(--rule)}
+  .r-touch div:last-child{display:grid;grid-template-columns:auto auto;gap:8px;justify-items:center;align-items:end}
+}
+@media (max-width:480px){
+  .r-touch button{width:56px;height:56px}
+  .r-touch button.gas{width:72px;height:72px}
+}

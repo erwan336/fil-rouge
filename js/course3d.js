@@ -235,7 +235,7 @@ const Race3D = (() => {
     ok: true,
     init(host) {
       if (renderer) return true;
-      try { canvas = document.createElement('canvas'); canvas.className = 'r-3d'; host.prepend(canvas);
+      try { canvas = document.createElement('canvas'); canvas.className = 'r-3d'; canvas.hidden = true; host.prepend(canvas);
         renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1));
         // si la carte graphique décroche, on prévient la course (pause) et le décor sera reconstruit
         canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); builtId = null; dispatchEvent(new Event('race3d-lost')); }); }
@@ -273,11 +273,11 @@ const Race3D = (() => {
       if (wave && wave.list.length) { wave.list.forEach((f, i) => { E.set(0, f[3], Math.sin(t * 6 + f[4]) * .5, 'YXZ'); Q.setFromEuler(E); P3.set(f[0], f[2], -f[1]); M.compose(P3, Q, S1); wave.stick.setMatrixAt(i, M); wave.flag.setMatrixAt(i, M); });
         wave.stick.instanceMatrix.needsUpdate = true; wave.flag.instanceMatrix.needsUpdate = true; }
       // caméra au ras de la route, derrière le kart
-      const sx = Math.sin(st.cam), cx = Math.cos(st.cam), k = Math.min(1, st.me.v / st.vmax), back = 6.4 + k * 1.4, up = 2.6 + k * .3;
+      const sx = Math.sin(st.cam), cx = Math.cos(st.cam), k = Math.min(1, st.me.v / st.vmax), pt = cam.aspect < 1, back = (pt ? 7.8 : 6.4) + k * 1.4, up = (pt ? 3.1 : 2.6) + k * .3;
       const shake = st.me.boost > 0 ? (Math.random() - .5) * .08 : 0;
       cam.position.set(st.me.x - sx * back + shake, up + shake, -(st.me.y - cx * back));
       cam.lookAt(st.me.x + sx * 7, 1.1, -(st.me.y + cx * 7));
-      const fov = 66 + k * 9 + (st.me.boost > 0 ? 9 : 0); if (Math.abs(cam.fov - fov) > .2) { cam.fov += (fov - cam.fov) * .12; cam.updateProjectionMatrix(); }
+      const base = pt ? Math.min(100, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / cam.aspect) * 180 / Math.PI) : 66, fov = Math.min(112, base + k * 9 + (st.me.boost > 0 ? 9 : 0));   // portrait : on garde au moins 62° de large if (Math.abs(cam.fov - fov) > .2) { cam.fov += (fov - cam.fov) * .12; cam.updateProjectionMatrix(); }
       renderer.render(scene, cam);
       // qualité adaptative : si les images sont trop lentes, on allège la définition pour rester fluide
       const now = performance.now(); if (lastT) avg = avg * .94 + (now - lastT) * .06; lastT = now;
