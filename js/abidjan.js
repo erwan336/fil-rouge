@@ -890,3 +890,6 @@ document.addEventListener('keydown', e => {
 });
 applyTheme(theme);
 paintBaseMenu();
+
+/* téléphone : un appui long sur la carte ou dans le jeu n'ouvre pas le menu « copier / enregistrer » */
+document.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea')) e.preventDefault(); });

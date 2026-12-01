@@ -131,7 +131,13 @@ function selectCommune(c, fromUser) {
   if (fromUser) { addLog('zone', `Zone surveillée : ${c.name}.`); SFX.click(); }
 }
 /* clic sur une commune : la carte zoome dessus (la commune reste affichée, la rotation s'arrête) */
-function zoomTo(c) { holdUntil = Date.now() + 60000; G.spin = false; userTouched = true; flyCommune(c, { duration: 1600 }); }
+function zoomTo(c) {
+  holdUntil = Date.now() + 60000; G.spin = false; userTouched = true;
+  const pad = innerWidth > 900 ? { top: 150, bottom: 40, left: 380, right: 60 } : { top: 120, bottom: 60, left: 20, right: 20 };
+  const cam = map.cameraForBounds(c.bbox, { padding: pad, maxZoom: 15.2 });
+  // vol en arc : la caméra prend de la hauteur puis descend sur la commune en s'inclinant
+  map.flyTo({ center: cam.center, zoom: cam.zoom, pitch: 58, bearing: map.getBearing() + 25, duration: 2600, curve: 1.9, essential: true });
+}
 function cycle() { clearInterval(selTimer); selTimer = setInterval(() => { if (G.mode == null && !document.hidden && !hoverOn && Date.now() > holdUntil) selectCommune(COMS[(selIdx + 1) % COMS.length]); }, 7000); }
 
 /* ---------- anneaux animés sur chaque commune ---------- */
