@@ -120,6 +120,7 @@
     on = state; btn.setAttribute('aria-pressed', on);
     if (on) {
       try { await load(); } catch (e) { on = false; btn.setAttribute('aria-pressed', false); toast('Données indisponibles', 'ko', 1400); return; }
+      if (window.AQ_SOTRA) AQ_SOTRA.off();   // lignes de bus décochées automatiquement à l'ouverture
       await addIcons(); addLayers(); vis(['ville-pts', 'ville-ic', 'ville-name'], true); applyFilter(); paintPanel(); panel.hidden = !!quiet;
     } else { vis(['ville-pts', 'ville-ic', 'ville-name', 'ville-ferry', 'ville-ferry-glow'], false); panel.hidden = true; popup && popup.remove(); }
     try { localStorage.setItem('aq-ville', on ? '1' : ''); } catch (e) { /* rien */ }

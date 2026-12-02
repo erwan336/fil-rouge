@@ -445,9 +445,10 @@
     open: async dest => { if (!on) await toggle(true); panel.hidden = false;
       if (dest != null) { const i = document.getElementById('itB'); i.value = dest; i.dispatchEvent(new Event('input')); setTimeout(() => i.focus(), 400); } },
     line: async i => { if (!on) await toggle(true); panel.hidden = false; selectLine(i); },
-    lines: async () => { await load(); return data.lines; }
+    lines: async () => { await load(); return data.lines; },
+    off: () => { if (on) toggle(false); }
   };
   btn.onclick = () => { SFX.click(); if (on && panel.hidden) { panel.hidden = false; return; } toggle(!on); };   // bus affichés, panneau fermé : on rouvre le panneau
-  const start = () => { let s = ''; try { s = localStorage.getItem('aq-sotra'); } catch (e) { /* rien */ } if (s === '1') toggle(true, true); };
+  const start = () => { try { localStorage.removeItem('aq-sotra'); } catch (e) { /* rien */ } };   // bus SOTRA toujours décochés au démarrage
   if (typeof mapReady !== 'undefined' && mapReady) start(); else map.once('load', () => setTimeout(start, 50));
 })();
