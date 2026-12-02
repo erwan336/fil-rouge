@@ -222,3 +222,17 @@
 .pt.dark .pt-cover{filter:saturate(.9) brightness(.92)}
 .pt.dark .pt-kick,.pt.dark .pt-brand em{color:#d08a4c}
 .pt.dark .pt-quick img.ill{background:#f3ece1;border-radius:16px;padding:6px;box-sizing:border-box}
+
+/* ===== Fond « ciel » bleu-vert + petites étoiles animées (décor, derrière le contenu) ===== */
+.pt{background:linear-gradient(#f3fbfc,#d3f0f4 360px,#9fd9e3 1000px,#6cc3d4)}
+.pt .pt-top{background:#f3fbfcd9;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.pt .pt-hero{background:transparent}
+.pt.dark{background:linear-gradient(#0e3641,#0b2c37 420px,#08222c)}
+.pt.dark .pt-top{background:#0e3641d9}
+.pt.dark .pt-hero{background:transparent}
+.pt:before,.pt:after{content:"";position:fixed;left:0;right:0;top:0;bottom:-180px;z-index:-1;pointer-events:none}
+.pt:before{background-image:radial-gradient(1.5px 1.5px at 20px 30px,#fff,transparent),radial-gradient(1px 1px at 90px 120px,#fff,transparent),radial-gradient(1.5px 1.5px at 150px 60px,#fff,transparent),radial-gradient(1px 1px at 60px 160px,#fff,transparent);background-size:180px 180px;opacity:.55;animation:ptTwinkle 4s ease-in-out infinite alternate}
+.pt:after{background-image:radial-gradient(2px 2px at 40px 80px,#fff,transparent),radial-gradient(1px 1px at 130px 20px,#fff,transparent),radial-gradient(1.5px 1.5px at 110px 150px,#fff,transparent);background-size:180px 180px;opacity:.4;animation:ptDrift 60s linear infinite}
+@keyframes ptTwinkle{from{opacity:.2}to{opacity:.6}}
+@keyframes ptDrift{to{transform:translateY(-180px)}}
+@media (prefers-reduced-motion:reduce){.pt:before,.pt:after{animation:none}}

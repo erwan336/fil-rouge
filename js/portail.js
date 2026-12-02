@@ -46,7 +46,7 @@
     mission: `${SH}<path d="M10 28h44v22a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4z" fill="url(#pgN)"/><path d="M10 28c0-9 8-16 22-16s22 7 22 16z" fill="#b8702f"/><rect x="10" y="27" width="44" height="5" fill="url(#pgY)"/><rect x="28" y="30" width="8" height="10" rx="2" fill="url(#pgY)"/><circle cx="32" cy="35" r="1.6" fill="#7a3d10"/><path d="M46 8l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z" fill="url(#pgY)"/>`,
     explore: `${SH}<circle cx="32" cy="30" r="23" fill="url(#pgN)"/><circle cx="32" cy="30" r="18" fill="url(#pgW)"/><path d="M32 14l5 16H27z" fill="url(#pgR)"/><path d="M32 46l-5-16h10z" fill="#9aa7b4"/><circle cx="32" cy="30" r="3" fill="#1b242d"/><path d="M32 13v3M32 44v3M15 30h3M46 30h3" stroke="#1b242d" stroke-width="2" stroke-linecap="round"/>`
   };
-  const PNG = ['bus', 'route', 'pharma', 'sante', 'marche', 'bateau', 'ecole'];   // icônes fournies (Icons8) : bus, itinéraire, pharmacie, hôpital, marché, bateau, école
+  const PNG = ['bus', 'route', 'pharma', 'sante', 'marche', 'bateau', 'ecole', 'home', 'jeux', 'carte'];   // icônes fournies (Icons8) : bus, itinéraire, pharmacie, hôpital, marché, bateau, école
   const ill = k => PNG.includes(k) ? `<img class="ill" src="img/${k}-96.png" alt="" width="96" height="96">`
     : `<svg class="ill" viewBox="0 0 64 64" aria-hidden="true">${ILL[k]}</svg>`;
 
