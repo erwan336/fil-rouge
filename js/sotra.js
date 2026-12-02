@@ -13,8 +13,8 @@
   const PAL = ['#f77f00', '#009e60', '#2a7fc0', '#d63c2e', '#8a5cc2', '#c99a10', '#0f9aa8', '#b5446e'];
   const KMH = 22, ACCEL = 6;                       // vitesse moyenne d'un bus, et accélération de la simulation
   let data = null, on = false, buses = [], raf = 0, last = 0, popup = null, sel = -1, allStops = null;   // sel : ligne choisie dans la liste (-1 = aucune)
-  const picked = new Set(COMS.map(c => c.name));  // communes cochées (toutes au départ)
-  try { const s = JSON.parse(localStorage.getItem('aq-sotra-com') || 'null'); if (Array.isArray(s)) { picked.clear(); s.forEach(n => picked.add(n)); } } catch (e) { /* rien */ }
+  const picked = new Set();                         // communes cochées (aucune au départ)
+  try { const s = JSON.parse(localStorage.getItem('aq-sotra-com2') || 'null'); if (Array.isArray(s)) { picked.clear(); s.forEach(n => picked.add(n)); } } catch (e) { /* rien */ }
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d'); cv.className = 'traffic sotra-cv';
   const esc = t => String(t).replace(/[<>&"]/g, '');
 
@@ -57,7 +57,7 @@
       document.getElementById('spBack').onclick = () => selectLine(-1); }
     else box.hidden = true;
     paintPanel();
-    try { localStorage.setItem('aq-sotra-com', JSON.stringify([...picked])); } catch (e) { /* rien */ }
+    try { localStorage.setItem('aq-sotra-com2', JSON.stringify([...picked])); } catch (e) { /* rien */ }
   }
   /* choisir une ligne : son itinéraire est tracé, la carte s'y cadre, et seuls ses bus roulent */
   /* mode « itinéraire seul » : quand une ligne est choisie, on masque les routes, la circulation

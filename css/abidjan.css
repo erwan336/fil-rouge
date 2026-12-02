@@ -697,3 +697,4 @@ body.line-focus .cring:not(.on){opacity:.25}
 @media (max-width:1300px){.ville-panel{right:max(14px,env(safe-area-inset-right))}}
 body.picking .ville-panel{display:none}
 body.picking .cring,body.picking .maplibregl-marker:not(:has(.iti-pin)){pointer-events:none}
+.vp-ic{width:20px;height:20px;margin-right:6px;vertical-align:-5px}
