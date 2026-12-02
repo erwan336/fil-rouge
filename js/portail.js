@@ -13,7 +13,9 @@
   const line = d => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const L = { search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>', chev: '<path d="m9 5 7 7-7 7"/>', back: '<path d="m15 5-7 7 7 7"/>',
     live: '<path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/>', locate: '<path d="m20.5 3.5-17 7.4 7.3 2 2 7.3z"/>',
-    out: '<path d="M14 4h4.5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H14M10 16l-4-4 4-4M6 12h9"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>' };
+    out: '<path d="M14 4h4.5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H14M10 16l-4-4 4-4M6 12h9"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/>',
+    moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>' };
 
   /* ---------- icônes illustrées (dégradés partagés, ombre douce) ---------- */
   const G = (id, a, b) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
@@ -44,7 +46,7 @@
     mission: `${SH}<path d="M10 28h44v22a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4z" fill="url(#pgN)"/><path d="M10 28c0-9 8-16 22-16s22 7 22 16z" fill="#b8702f"/><rect x="10" y="27" width="44" height="5" fill="url(#pgY)"/><rect x="28" y="30" width="8" height="10" rx="2" fill="url(#pgY)"/><circle cx="32" cy="35" r="1.6" fill="#7a3d10"/><path d="M46 8l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z" fill="url(#pgY)"/>`,
     explore: `${SH}<circle cx="32" cy="30" r="23" fill="url(#pgN)"/><circle cx="32" cy="30" r="18" fill="url(#pgW)"/><path d="M32 14l5 16H27z" fill="url(#pgR)"/><path d="M32 46l-5-16h10z" fill="#9aa7b4"/><circle cx="32" cy="30" r="3" fill="#1b242d"/><path d="M32 13v3M32 44v3M15 30h3M46 30h3" stroke="#1b242d" stroke-width="2" stroke-linecap="round"/>`
   };
-  const PNG = ['bus', 'route', 'pharma', 'sante', 'marche', 'bateau'];   // icônes fournies (Icons8) : bus, itinéraire, pharmacie, hôpital, marché, bateau
+  const PNG = ['bus', 'route', 'pharma', 'sante', 'marche', 'bateau', 'ecole'];   // icônes fournies (Icons8) : bus, itinéraire, pharmacie, hôpital, marché, bateau, école
   const ill = k => PNG.includes(k) ? `<img class="ill" src="img/${k}-96.png" alt="" width="96" height="96">`
     : `<svg class="ill" viewBox="0 0 64 64" aria-hidden="true">${ILL[k]}</svg>`;
 
@@ -77,14 +79,14 @@
   <header class="pt-top">
     <div class="pt-brand"><span class="pt-logo-s" data-logo></span><span><em>À la découverte d'</em><b>Abidjan</b></span></div>
     <nav class="pt-cats" aria-label="Rubriques">${TABS.slice(0, 4).map(([t, l]) => `<button data-nav="${t}">${ill(t === 'home' ? 'home' : t)}<span>${l}</span></button>`).join('')}</nav>
-    <div class="pt-right"><span class="pt-hello" id="ptHello">Akwaba !</span><button class="pt-round" id="ptAv" aria-label="Mon compte"></button></div>
+    <div class="pt-right"><span class="pt-hello" id="ptHello">Akwaba !</span><button class="pt-round pt-theme" id="ptTheme" aria-label="Mode sombre"></button><button class="pt-round" id="ptAv" aria-label="Mon compte"></button></div>
   </header>
   <div class="pt-hero">
     <h1 class="pt-h1" id="ptTitle">Accueil</h1>
     <form class="pt-search" id="ptSearch" role="search">
-      <label class="pt-f1"><small>Destination</small><input id="ptQ" type="search" placeholder="Où allez-vous ?" autocomplete="off"></label>
+      <div class="pt-fld"><label for="ptFrom"><small>Départ</small></label><input id="ptFrom" type="search" placeholder="Ma position, adresse, lieu…" autocomplete="off"><ul class="pt-sug" id="ptFromL" role="listbox"></ul></div>
       <span class="pt-sep"></span>
-      <label class="pt-f2"><small>Transport</small><select id="ptMode" aria-label="Transport"><option>Bus, gbaka, taxi…</option><option>Bus SOTRA</option><option>Gbaka</option><option>Taxi ou VTC</option><option>À pied</option></select></label>
+      <div class="pt-fld"><label for="ptQ"><small>Destination</small></label><input id="ptQ" type="search" placeholder="Où allez-vous ?" autocomplete="off"><ul class="pt-sug" id="ptQL" role="listbox"></ul></div>
       <button type="submit" aria-label="Chercher l'itinéraire">${line(L.search)}<span>Chercher</span></button>
     </form>
   </div>
@@ -99,8 +101,7 @@
 
       <section class="pt-duo">
         <div><div class="pt-row-h"><h2>La carte</h2></div>
-          <button class="pt-map" id="ptMap" aria-label="Ouvrir la carte"><img src="img/apercu.jpg" alt="Carte d'Abidjan" loading="lazy">
-          ${PINS.map(([x, y]) => `<span class="pt-pin" style="left:${x}%;top:${y}%"><i>${ill('bus')}</i></span>`).join('')}<span class="pt-me" style="left:52%;top:58%"></span><span class="pt-loc">${line(L.locate)}</span></button></div>
+          <button class="pt-map" id="ptMap" aria-label="Ouvrir la carte"><img src="img/apercu-sombre.jpg" alt="Carte d'Abidjan en mode sombre" loading="lazy">${PINS.map(([x, y]) => `<span class="pt-pin" style="left:${x}%;top:${y}%"><i>${ill('bus')}</i></span>`).join('')}<span class="pt-loc">${line(L.locate)}</span></button></div>
         <div><div class="pt-row-h"><h2>Prochains départs</h2><button class="pt-link" id="ptAll">Tout voir ${line(L.chev)}</button></div>
           <ul class="pt-deps" id="ptDeps"><li class="pt-empty">Chargement des lignes…</li></ul>
           <p class="pt-note">Départs simulés d'après les vraies lignes : pas encore de position réelle des bus. Icônes : <a href="https://icons8.com" target="_blank" rel="noopener">Icons8</a>.</p></div>
@@ -147,14 +148,49 @@
   $p('#ptAv').onclick = () => tab('compte');
   $p('#ptMap').onclick = () => hide();
   $p('#ptAll').onclick = () => hide(() => AQ_SOTRA.open());
-  $p('#ptSearch').onsubmit = e => { e.preventDefault(); const q = $p('#ptQ').value.trim(); hide(() => AQ_SOTRA.open(q)); };
+  /* ---------- recherche d'itinéraire directement depuis l'accueil ---------- */
+  const pts = { ptFrom: null, ptQ: null }; let sugT = 0;
+  const HERE = 'Ma position actuelle';
+  const myPos = () => new Promise(ok => { if (!navigator.geolocation) return ok(null);
+    navigator.geolocation.getCurrentPosition(g => ok([g.coords.longitude, g.coords.latitude]), () => ok(null), { enableHighAccuracy: true, timeout: 8000 }); });
+  async function suggest(id) {
+    const inp = $p('#' + id), box = $p('#' + id + 'L'), q = inp.value.trim(); pts[id] = null;
+    const here = id === 'ptFrom' ? `<li><button type="button" data-here="1">${line(L.locate)}${HERE}</button></li>` : '';
+    if (q.length < 2) { box.innerHTML = here; return; }
+    box.innerHTML = here + '<li class="pt-sug-wait">Recherche…</li>';
+    let list = []; try { list = await AQ_SOTRA.suggest(q); } catch (e) { /* hors ligne */ }
+    if (inp.value.trim() !== q) return;                     // l'utilisateur a continué à taper
+    box._list = list;
+    box.innerHTML = here + (list.map((x, i) => `<li><button type="button" data-i="${i}"><em>${esc(x.type)}</em>${esc(x.label)}</button></li>`).join('') || '<li class="pt-sug-wait">Aucun lieu trouvé</li>');
+  }
+  ['ptFrom', 'ptQ'].forEach(id => {
+    const inp = $p('#' + id), box = $p('#' + id + 'L');
+    inp.addEventListener('input', () => { clearTimeout(sugT); sugT = setTimeout(() => suggest(id), 300); });
+    inp.addEventListener('focus', () => { if (!inp.value) suggest(id); });
+    box.addEventListener('mousedown', e => e.preventDefault());       // garder le champ actif pendant le choix
+    box.addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+      if (b.dataset.here) { inp.value = 'Recherche de votre position…'; const p = await myPos(); inp.value = p ? HERE : ''; pts[id] = p ? { p, label: HERE } : null; if (!p) inp.placeholder = 'Position refusée : tapez une adresse'; }
+      else { const x = box._list[+b.dataset.i]; inp.value = x.label; pts[id] = x; }
+      box.innerHTML = ''; if (id === 'ptFrom') $p('#ptQ').focus(); });
+    inp.addEventListener('blur', () => setTimeout(() => { box.innerHTML = ''; }, 150));
+  });
+  $p('#ptSearch').onsubmit = async e => {
+    e.preventDefault();
+    const btn = $p('#ptSearch button[type=submit] span'), old = btn.textContent; btn.textContent = 'Calcul…';
+    const pick = async id => { if (pts[id]) return pts[id]; const q = $p('#' + id).value.trim();
+      if (!q || q === HERE) { if (id !== 'ptFrom') return null; const p = await myPos(); return p ? { p, label: HERE } : null; }
+      try { const l = await AQ_SOTRA.suggest(q); return l[0] || null; } catch (er) { return null; } };
+    const b = await pick('ptQ'), a = b ? await pick('ptFrom') : null; btn.textContent = old;
+    if (a && b) hide(() => AQ_SOTRA.route(a, b));
+    else hide(() => AQ_SOTRA.open(b ? b.label : $p('#ptQ').value.trim()));   // départ inconnu : on ouvre l'itinéraire avec la destination
+  };
 
   /* ---------- communes à découvrir (photos aériennes prises sur la carte du site) ---------- */
   function paintComs() {
     const list = coms(), box = $p('#ptComs');
     if (!list.length) { el.querySelector('.pt-coms-s').hidden = true; return; }
     // vraies photos (dossier COMMUNE_ABIDJAN, réduites) : fondu enchaîné satellite ↔ photo, en CSS, décalé d'une carte à l'autre
-    const PHOTOS = ['abobo', 'adjame', 'attecoube', 'cocody', 'koumassi', 'plateau', 'yopougon'];
+    const PHOTOS = ['abobo', 'adjame', 'attecoube', 'cocody', 'koumassi', 'marcory', 'plateau', 'port-bouet', 'treichville', 'yopougon'];
     box.innerHTML = list.map((c, k) => { let f = {}; try { f = factOf(c) || {}; } catch (e) { /* rien */ }
       const s = slug(c.name), ph = PHOTOS.includes(s);
       return `<button class="pt-ccard" data-com="${esc(c.name)}"><span class="pt-photo${ph ? ' has-ph' : ''}" style="--d:-${(k * 1.7).toFixed(1)}s"><img src="img/communes/${s}.jpg" alt="Vue aérienne de ${esc(c.name)}" loading="lazy">${ph ? `<img class="pt-ph" src="img/communes/photo/${s}.jpg" alt="Photo de ${esc(c.name)}" loading="lazy"><span class="pt-kind" aria-hidden="true"><b>Satellite</b><b>Photo</b></span>` : ''}${f.tag ? `<i>${esc(f.tag)}</i>` : ''}</span>
@@ -238,6 +274,17 @@
   if (FBC) fbInit().catch(() => { /* hors ligne */ });
 
   /* ---------- démarrage ---------- */
+  /* ---------- mode sombre (le même que celui de la carte, sombre par défaut) ---------- */
+  const isDark = () => !document.body.classList.contains('light');
+  const paintTheme = () => { const d = isDark(); el.classList.toggle('dark', d); const b = $p('#ptTheme'); b.innerHTML = line(d ? L.sun : L.moon); b.setAttribute('aria-label', d ? 'Passer en mode clair' : 'Passer en mode sombre'); };
+  $p('#ptTheme').onclick = () => { if (typeof applyTheme === 'function') applyTheme(isDark() ? 'light' : 'dark'); else document.body.classList.toggle('light'); paintTheme(); };
+  new MutationObserver(paintTheme).observe(document.body, { attributes: true, attributeFilter: ['class'] }); paintTheme();
+
+  /* ---------- vidéo de la carte : jouée seulement quand elle est visible ---------- */
+  const vid = $p('#ptVid');
+  if (vid && 'IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+    new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !el.hidden) { vid.preload = 'auto'; vid.play().catch(() => { /* lecture refusée : l'image reste */ }); } else vid.pause(); }), { threshold: .2 }).observe(vid);
+
   hello(); paintComs();
   if (location.hash === '#carte') el.hidden = true; else show();
 })();

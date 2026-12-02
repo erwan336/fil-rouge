@@ -173,6 +173,21 @@
   /* réseau complet : arrêts, lignes SOTRA, bateaux-bus, et marche entre arrêts proches ;
      on cherche le trajet le plus rapide (algorithme de Dijkstra), avec autant de correspondances que nécessaire */
   let graph = null, ferriesData = [];
+  /* lignes de transport data.gouv.ci, utilisées par le calcul d'itinéraire (chargées seulement à la première recherche) */
+  let resData = null;
+  const RES_COL = { gbaka: '#7b3fa0', woro: '#1fa34a', bus: '#e5600b', boat: '#1a7fb0' };
+  const RES_NAME = { gbaka: 'gbaka', woro: 'wôrô-wôrô', bus: 'bus', boat: 'bateau' };
+  const resGroup = n => /^Gbaka/.test(n) ? 'gbaka' : /^Woro/.test(n) ? 'woro' : ['monbato', 'Aqualines', 'STL'].includes(n) ? 'boat' : 'bus';
+  async function loadRes() {
+    if (resData) return resData;
+    try { const [a, b] = await Promise.all([fetch('data/reseaux.json').then(r => r.json()), fetch('data/reseaux-trajets.json').then(r => r.json())]);
+      resData = { nets: a.nets, lines: a.lines.map(l => ({ n: l.n, k: l.k, f: l.f, c: l.c })), r: b.r }; graph = null; } catch (e) { /* sans ces lignes */ }
+    return resData;
+  }
+  const nearName = p => { let best = '', bd = .6; if (allStops) allStops.forEach(x => { if (!x.name) return; const d = kmD(p, x.p); if (d < bd) { bd = d; best = x.name; } }); return best; };
+  const where = x => x.name ? `l'arrêt « ${esc(x.name)} »` : (n => n ? `près de « ${esc(n)} »` : 'le bord de la route')(nearName(x.p));
+  const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
+  const at = x => x.name ? `à l'arrêt « ${esc(x.name)} »` : (n => n ? `près de « ${esc(n)} »` : 'au bord de la route')(nearName(x.p));
   function buildGraph() {
     const nodes = [], sIdx = new Map();
     const addStop = (key, x) => { if (sIdx.has(key)) return sIdx.get(key); sIdx.set(key, nodes.length); nodes.push({ k: 's', x, adj: [] }); return nodes.length - 1; };
@@ -197,21 +212,34 @@
       fl.stops = ends.map(e => nodes[e.si].x.p);
       addLine(fl, ends, 20, 15);
     });
+    // lignes data.gouv.ci (gbaka, wôrô-wôrô, monbus, bateaux) : on monte et on descend tous les 300 m environ le long du trajet
+    if (resData) resData.lines.forEach((rl, li) => {
+      const net = resData.nets[rl.k] || '', g = resGroup(net), mins = /^\d+$/.test(rl.f) ? +rl.f : /^\d\d:\d\d$/.test(rl.f) ? +rl.f.slice(0, 2) * 60 + +rl.f.slice(3) : 0;
+      const speed = { gbaka: 22, woro: 20, boat: 18 }[g] || (net === 'Express' ? 25 : 18);
+      const wait = Math.min(20, Math.max(3, mins ? mins / 2 : { gbaka: 10, woro: 6, boat: 15 }[g] || 10));
+      (resData.r[li] || []).forEach((ch, ci) => {
+        const l = { res: g, net, ref: rl.c || '', name: (rl.n || net).replace(/^[^:]{1,25}:\s*/, ''), op: net, color: RES_COL[g], line: ch, speed };
+        l.cum = [0]; for (let k = 1; k < ch.length; k++) l.cum.push(l.cum[k - 1] + dist(ch[k - 1], ch[k])); l.len = l.cum[l.cum.length - 1];
+        const ord = []; ch.forEach((p, k) => { if (k % 2 && k !== ch.length - 1) return; ord.push({ si: addStop('r' + li + '-' + ci + '-' + k, { p, name: '', refs: new Set(), res: true }), v: l.cum[k] }); });
+        l.stops = ord.map(o => nodes[o.si].x.p);
+        addLine(l, ord, speed, wait + 4);
+      });
+    });
     // marche entre arrêts proches (moins de 350 m), grâce à une grille
     const cell = new Map(), C = .0035; nodes.forEach((n, i) => { if (n.k !== 's') return; const key = Math.floor(n.x.p[0] / C) + ',' + Math.floor(n.x.p[1] / C); if (!cell.has(key)) cell.set(key, []); cell.get(key).push(i); });
     nodes.forEach((n, i) => { if (n.k !== 's') return; const cx = Math.floor(n.x.p[0] / C), cy = Math.floor(n.x.p[1] / C);
-      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) (cell.get((cx + a) + ',' + (cy + b)) || []).forEach(j => { if (j <= i) return; const d = kmD(n.x.p, nodes[j].x.p);
-        if (d < .35) { const t = d * 1.25 / WALK * 60; link(i, j, t, 'walk'); link(j, i, t, 'walk'); } }); });
+      const near = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) (cell.get((cx + a) + ',' + (cy + b)) || []).forEach(j => { if (j === i) return; const d = kmD(n.x.p, nodes[j].x.p); if (d < .35) near.push([d, j]); });
+      near.sort((p, q) => p[0] - q[0]).slice(0, 10).forEach(([d, j]) => link(i, j, d * 1.25 / WALK * 60, 'walk')); });   // les 10 arrêts les plus proches à pied
     graph = { nodes };
   }
-  function planBus(A, B) {
+  function planBus(A, B, all) {          // all : avec les lignes data.gouv.ci (gbaka, wôrô-wôrô…)
     if (!graph) buildGraph();
     const N = graph.nodes, D = new Float64Array(N.length).fill(Infinity), P = new Int32Array(N.length).fill(-1), K = new Array(N.length), done = new Uint8Array(N.length);
     const heap = []; const push = (d, i) => { heap.push([d, i]); let c = heap.length - 1; while (c) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let c = 0; for (;;) { const l = 2 * c + 1, r = l + 1; let m = c; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return top; };
     N.forEach((n, i) => { if (n.k !== 's') return; const d = kmD(A, n.x.p); if (d < 1.5) { D[i] = d * 1.25 / WALK * 60; K[i] = 'start'; push(D[i], i); } });
     while (heap.length) { const [d, i] = pop(); if (done[i]) continue; done[i] = 1;
-      for (const [j, t, kind] of N[i].adj) { const nd = d + t; if (nd < D[j]) { D[j] = nd; P[j] = i; K[j] = kind; push(nd, j); } } }
+      for (const [j, t, kind] of N[i].adj) { if (!all && kind === 'board' && N[j].l.res) continue; const nd = d + t; if (nd < D[j]) { D[j] = nd; P[j] = i; K[j] = kind; push(nd, j); } } }
     let best = Infinity, end = -1;
     N.forEach((n, i) => { if (n.k !== 's' || D[i] === Infinity) return; const d = kmD(n.x.p, B); if (d < 1.5) { const t = D[i] + d * 1.25 / WALK * 60; if (t < best) { best = t; end = i; } } });
     if (end < 0) return null;
@@ -223,7 +251,8 @@
       const i = path[q], kind = K[i], n = N[i];
       if (kind === 'board') ride = { l: n.l, from: N[path[q - 1]].x };
       else if (kind === 'alight' && ride) { const y = n.x; legs.push({ k: 'bus', l: ride.l, x: ride.from, y, d: Math.abs(sOn(ride.l, y.p) - sOn(ride.l, ride.from.p)), corr: nbBus > 0 }); nbBus++; ride = null; }
-      else if (kind === 'walk') { const a = N[path[q - 1]].x, b = n.x; legs.push({ k: 'walk', a: a.p, b: b.p, d: kmD(a.p, b.p) * 1.25, to: b, mid: true }); }
+      else if (kind === 'walk') { const a = N[path[q - 1]].x, b = n.x, pr = legs[legs.length - 1];
+        if (pr && pr.k === 'walk') { pr.b = b.p; pr.d += kmD(a.p, b.p) * 1.25; pr.to = b; } else legs.push({ k: 'walk', a: a.p, b: b.p, d: kmD(a.p, b.p) * 1.25, to: b, mid: true }); }
     }
     const last = N[end].x; legs.push({ k: 'walk', a: last.p, b: B, d: kmD(last.p, B) * 1.25 });
     if (!legs.some(g => g.k === 'bus')) return null;
@@ -264,16 +293,20 @@
   async function compute() { try { await compute2(); } catch (e) { document.getElementById('spItiRes').innerHTML = '<p class="iti-note">Calcul impossible : ' + esc(e.message) + '</p>'; } }
   async function compute2() {
     const res = document.getElementById('spItiRes'); res.innerHTML = '<p class="iti-note">Calcul des itinéraires…</p>';
-    await loadGares();
-    const bus = planBus(pA, pB), car = await planCar(pA, pB), dWalk = kmD(pA, pB) * 1.25;
+    await loadGares(); await loadRes();
+    const bus = planBus(pA, pB, false), mix = resData ? planBus(pA, pB, true) : null, car = await planCar(pA, pB), dWalk = kmD(pA, pB) * 1.25;
     const ca = communeAt(pA), cb = communeAt(pB), same = ca && cb && ca === cb;
     opts = [];
     if (bus) { const nb = bus.legs.filter(g => g.k === 'bus').length, boat = bus.legs.some(g => g.k === 'bus' && g.l.ferry);
       opts.push({ k: 'bus', t: bus.t, legs: bus.legs, title: (boat ? 'Bus SOTRA + bateau-bus' : 'Bus SOTRA') + (nb > 1 ? ` · ${nb - 1} correspondance${nb > 2 ? 's' : ''}` : ' · direct') }); }
+    const mixRes = !!(mix && mix.legs.some(g => g.k === 'bus' && g.l.res));
+    if (mixRes && (!bus || mix.t < bus.t - 1)) { const legsB = mix.legs.filter(g => g.k === 'bus'), nb = legsB.length;
+      const kinds = [...new Set(legsB.map(g => g.l.res ? RES_NAME[g.l.res] : g.l.ferry ? 'bateau-bus' : 'bus SOTRA'))];
+      opts.push({ k: 'bus', mix: true, t: mix.t, legs: mix.legs, title: cap(kinds.join(' + ')) + (nb > 1 ? ` · ${nb - 1} correspondance${nb > 2 ? 's' : ''}` : ' · direct') }); }
     if (car) opts.push({ k: 'car', t: car.t, car, same, title: same ? `Wôrô-wôrô (taxi partagé de ${ca.name})` : 'Taxi compteur' });
     const gNear = P => { let best = null, bd = 8; (gares || []).forEach(g => { const d = kmD(P, [g[0], g[1]]); if (d < bd) { bd = d; best = { p: [g[0], g[1]], name: g[3], d }; } }); return best; };
     const gA = gNear(pA), gB = gNear(pB);
-    if (car && gA && gB && kmD(gA.p, gB.p) > 1.5) {
+    if (car && gA && gB && kmD(gA.p, gB.p) > 1.5 && !(mixRes && mix.legs.some(g => g.l && g.l.res === 'gbaka'))) {   // estimation seulement si aucun vrai trajet en gbaka
       const ride = car.t * 1.25 * kmD(gA.p, gB.p) / Math.max(.5, kmD(pA, pB));
       const acc = g => g.d <= 1.2 ? { woro: false, t: g.d * 1.25 / WALK * 60 } : { woro: true, t: g.d * 1.3 / 22 * 60 + 6 };   // à pied, ou wôrô-wôrô si la gare est loin
       gA.acc = acc(gA); gB.acc = acc(gB);
@@ -282,7 +315,7 @@
     if (car) opts.push({ k: 'car', t: car.t - 5 + 7, car, vtc: true, title: 'VTC (voiture réservée par application)' });
     if (car && !same) opts.push({ k: 'car', t: car.t * 1.15 + 6, car, same: true, woro: true, title: 'Wôrô-wôrô (avec changement de commune)' });
     if (dWalk < 7) opts.push({ k: 'walk', t: dWalk / WALK * 60, d: dWalk, title: 'À pied' });
-    if (!bus) opts.push({ k: 'none', t: 1e9, title: 'Bus SOTRA : aucun trajet trouvé à moins de 1,5 km' });
+    if (!bus && !mixRes) opts.push({ k: 'none', t: 1e9, title: 'Bus SOTRA : aucun trajet trouvé à moins de 1,5 km' });
     opts.sort((a, b) => a.t - b.t); cur = 0; drawIti();
   }
   function stepsOf(o) {
@@ -297,8 +330,11 @@
       `Environ ${mn(o.car.t)} min pour ${m(o.car.d)}, attente comprise, selon la circulation.`];
     const out = [];
     o.legs.forEach((g, i) => {
-      if (g.k === 'walk' && i === 0) { const gare = gareNear(g.b); out.push(`Marchez ${mn(g.d / WALK * 60)} min (${m(g.d)}) jusqu'à l'arrêt « ${esc(g.to.name || 'arrêt')} »${gare ? ` (${esc(gare)})` : ''}.`); }
-      else if (g.k === 'walk' && g.mid) out.push(`Marchez ${mn(g.d / WALK * 60)} min (${m(g.d)}) jusqu'à l'arrêt « ${esc(g.to.name || 'arrêt')} ».`);
+      if (g.k === 'walk' && i === 0) { const gare = gareNear(g.b); out.push(`Marchez ${mn(g.d / WALK * 60)} min (${m(g.d)}) jusqu'${g.to.name ? `à l'arrêt « ${esc(g.to.name)} »` : (n => n ? `à la route, près de « ${esc(n)} »` : 'à la route la plus proche')(nearName(g.to.p))}${gare ? ` (${esc(gare)})` : ''}.`); }
+      else if (g.k === 'walk' && g.mid) out.push(`Marchez ${mn(g.d / WALK * 60)} min (${m(g.d)}) jusqu'${g.to.name ? `à l'arrêt « ${esc(g.to.name)} »` : (n => n ? `à la route, près de « ${esc(n)} »` : 'à la route la plus proche')(nearName(g.to.p))}.`);
+      else if (g.k === 'bus' && g.l.res) { const nm = RES_NAME[g.l.res], net = g.l.net.replace('Woro-woro', 'Wôrô-wôrô');
+        out.push(`${g.corr ? `<b>Correspondance</b> ${at(g.x)} : prenez` : `${cap(at(g.x))}, prenez`} ${g.l.res === 'bus' ? 'le' : 'un'} <b style="color:${g.l.color}">${esc(nm)}</b> « ${esc(g.l.name)} »${net && !/^monbus$/.test(net) ? ` (${esc(net)})` : ''} · environ ${mn(g.d / g.l.speed * 60)} min.`);
+        out.push(`Descendez ${at(g.y)}.`); }
       else if (g.k === 'bus' && g.l.ferry) { out.push(`${g.corr ? '<b>Correspondance</b> : prenez' : 'Prenez'} le <b style="color:#0f8fb8">bateau-bus ${esc(g.l.op)} ${esc(g.l.ref)}</b> (${esc(g.l.name)}) · ${mn(g.d / 20 * 60)} min de traversée.`); out.push(`Descendez au ${esc(g.y.name || 'débarcadère')}.`); }
       else if (g.k === 'bus') { const dir = dirOf(g.l, g.x, g.y), n = nStops(g.l, g.x, g.y);
         out.push(`${g.corr ? `<b>Correspondance</b> à « ${esc(g.x.name || 'arrêt')} » : prenez` : 'Prenez'} la <b style="color:${g.l.color}">ligne ${esc(g.l.ref)}</b>${dir ? ` direction ${esc(dir)}` : ''} · ${n} arrêt${n > 1 ? 's' : ''} · ${mn(g.d / BUS * 60)} min.`);
@@ -431,6 +467,7 @@
       if (!cv.parentNode) map.getContainer().appendChild(cv);
       vis(['sotra-line', 'sotra-stop', 'sotra-stop-name'], true); cv.hidden = false; last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(draw);
       panel.hidden = !!quiet; paintPanel();
+      (window.requestIdleCallback || setTimeout)(() => loadGares().then(loadRes).then(() => { if (!graph) buildGraph(); }).catch(() => { /* plus tard */ }));
       if (!quiet) toast(`${data.lines.length} lignes SOTRA · bus simulés`, '', 1500);
     } else {
       if (sel >= 0) selectLine(-1); clearIti();
@@ -446,6 +483,14 @@
       if (dest != null) { const i = document.getElementById('itB'); i.value = dest; i.dispatchEvent(new Event('input')); setTimeout(() => i.focus(), 400); } },
     line: async i => { if (!on) await toggle(true); panel.hidden = false; selectLine(i); },
     lines: async () => { await load(); return data.lines; },
+    suggest: async q => { await load(); const nq = norm(q);
+      const loc = (await knownPlaces()).filter(x => x.n.includes(nq)).sort((a, b) => (a.n.startsWith(nq) ? 0 : 1) - (b.n.startsWith(nq) ? 0 : 1) || a.label.length - b.label.length).slice(0, 6);
+      let osm = []; if (q.length >= 3) try { osm = (await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=ci&viewbox=-4.25,5.50,-3.75,5.15&bounded=1&accept-language=fr&q=${encodeURIComponent(q)}`)).json())
+        .map(x => ({ label: x.display_name.split(',').slice(0, 3).join(','), type: 'Adresse', p: [+x.lon, +x.lat] })); } catch (e) { /* hors ligne */ }
+      return [...loc.map(x => ({ label: x.label, type: x.type, p: x.p })), ...osm]; },
+    route: async (a, b) => { if (!on) await toggle(true); panel.hidden = false; clearIti();
+      document.getElementById('itA').value = a.label; document.getElementById('itB').value = b.label; setPoint('A', a.p, a.label); setPoint('B', b.p, b.label);
+      map.fitBounds([[Math.min(a.p[0], b.p[0]), Math.min(a.p[1], b.p[1])], [Math.max(a.p[0], b.p[0]), Math.max(a.p[1], b.p[1])]], { padding: innerWidth > 900 ? { top: 160, bottom: 80, left: 80, right: 460 } : 60, maxZoom: 15, duration: 1200 }); },
     off: () => { if (on) toggle(false); }
   };
   btn.onclick = () => { SFX.click(); if (on && panel.hidden) { panel.hidden = false; return; } toggle(!on); };   // bus affichés, panneau fermé : on rouvre le panneau
