@@ -266,6 +266,8 @@
     }
     try { localStorage.setItem('aq-sotra', on ? '1' : ''); } catch (e) { /* rien */ }
   }
+  // un seul panneau ouvert à la fois sur tablette et téléphone
+  new MutationObserver(() => { if (!panel.hidden && innerWidth < 1300) document.querySelectorAll('.ville-panel').forEach(p => { p.hidden = true; }); }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
   btn.onclick = () => { SFX.click(); if (on && panel.hidden) { panel.hidden = false; return; } toggle(!on); };   // bus affichés, panneau fermé : on rouvre le panneau
   const start = () => { let s = ''; try { s = localStorage.getItem('aq-sotra'); } catch (e) { /* rien */ } if (s === '1') toggle(true, true); };
   if (typeof mapReady !== 'undefined' && mapReady) start(); else map.once('load', () => setTimeout(start, 50));

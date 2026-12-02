@@ -51,18 +51,34 @@
   const panel = document.createElement('aside'); panel.className = 'sotra-panel ville-panel'; panel.hidden = true;
   panel.innerHTML = `<div class="sp-top"><b>Vie quotidienne</b><button class="x" id="vpClose" aria-label="Fermer le panneau"><i data-ic="close"></i></button></div>
     <p class="sp-note">Coche ce que tu veux voir sur la carte. Données OpenStreetMap : certains lieux peuvent manquer.</p>
-    <ul class="sp-list" id="vpList"></ul>`;
+    <label class="vp-com">Commune <select id="vpCom"><option value="">Toutes les communes</option>${COMS.map(c => `<option>${esc(c.name)}</option>`).join('')}</select></label>
+    <ul class="sp-list" id="vpList"></ul>
+    <p class="vp-h">Transports</p>
+    <ul class="sp-list"><li><label><input type="checkbox" id="vpBus"><span><svg class="vp-ic" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="#13262f"/><g transform="translate(12 12)" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="5" width="11" height="12" rx="2.2"/><path d="M6.5 11h11M9 17v2M15 17v2"/></g></svg>Lignes de bus SOTRA</span><em>itinéraires</em></label></li></ul>`;
   document.body.appendChild(panel); paintIcons(panel);
+  /* un panneau ouvert : on range le panneau des jeux et la boussole pour que rien ne se chevauche */
+  const updOpen = () => document.body.classList.toggle('panel-open', [...document.querySelectorAll('.sotra-panel')].some(p => !p.hidden));
+  setTimeout(() => document.querySelectorAll('.sotra-panel').forEach(p => new MutationObserver(updOpen).observe(p, { attributes: true, attributeFilter: ['hidden'] })), 0);
   document.getElementById('vpClose').onclick = () => { panel.hidden = true; };
+  let com = '';                                        // commune choisie ('' = toutes)
+  try { com = localStorage.getItem('aq-ville-com') || ''; } catch (e) { /* rien */ }
+  document.getElementById('vpCom').value = com;
+  document.getElementById('vpCom').onchange = e => { com = e.target.value; applyFilter(); paintPanel();
+    try { localStorage.setItem('aq-ville-com', com); } catch (x) { /* rien */ }
+    const c = COMS.find(x => x.name === com); if (c && typeof flyCommune === 'function') { userTouched = true; G.spin = false; flyCommune(c, { duration: 1600 }); } };
+  // la case « Lignes de bus SOTRA » commande le bouton des bus
+  const busBtn = document.getElementById('sotraBtn'), busBox = document.getElementById('vpBus');
+  const syncBus = () => { busBox.checked = !!busBtn && busBtn.getAttribute('aria-pressed') === 'true'; };
+  busBox.onchange = () => { if (busBtn && (busBtn.getAttribute('aria-pressed') === 'true') !== busBox.checked) busBtn.click(); setTimeout(syncBus, 300); };
   function paintPanel() {
-    const n = k => data ? data.pts.filter(p => p[2] === k).length : 0;
+    const n = k => data ? data.pts.filter(p => p[2] === k && (!com || p[4] === com)).length : 0; if (typeof syncBus === 'function') syncBus();
     document.getElementById('vpList').innerHTML = CATS.map(c => `<li><label><input type="checkbox" data-k="${c.k}" ${picked.has(c.k) ? 'checked' : ''}>
       <span><svg class="vp-ic" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="${c.color}"/><g transform="translate(12 12)" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${GLYPH[c.k]}</g></svg>${c.label}</span><em>${n(c.k)}${c.k === 'port' && data ? ' · ' + data.ferries.length + ' lignes' : ''}</em></label></li>`).join('');
   }
   panel.addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? picked.add(k) : picked.delete(k); applyFilter(); });
   function applyFilter() {
     if (!map.getLayer('ville-pts')) return;
-    const f = ['in', ['get', 'c'], ['literal', [...picked]]];
+    const f = com ? ['all', ['in', ['get', 'c'], ['literal', [...picked]]], ['==', ['get', 'com'], com]] : ['in', ['get', 'c'], ['literal', [...picked]]];
     map.setFilter('ville-pts', f); map.setFilter('ville-name', f); if (map.getLayer('ville-ic')) map.setFilter('ville-ic', f);
     vis(['ville-ferry', 'ville-ferry-glow'], on && picked.has('port'));
     try { localStorage.setItem('aq-ville-cat2', JSON.stringify([...picked])); } catch (e) { /* rien */ }
@@ -72,12 +88,13 @@
   async function load() {
     if (data) return data;
     data = await (await fetch('data/ville.json')).json();
+    data.pts.forEach(p => { const c = communeAt([p[0], p[1]]); p[4] = c ? c.name : ''; });
     data.ferries.forEach(f => { f.name = f.name.replace(/^-?bus\s*\d*\s*:?\s*/i, '').trim(); });
     return data;
   }
   function addLayers() {
     if (map.getSource('ville')) return;
-    map.addSource('ville', { type: 'geojson', data: { type: 'FeatureCollection', features: data.pts.map(p => ({ type: 'Feature', properties: { c: p[2], n: p[3] }, geometry: { type: 'Point', coordinates: [p[0], p[1]] } })) } });
+    map.addSource('ville', { type: 'geojson', data: { type: 'FeatureCollection', features: data.pts.map(p => ({ type: 'Feature', properties: { c: p[2], n: p[3], com: p[4] }, geometry: { type: 'Point', coordinates: [p[0], p[1]] } })) } });
     map.addSource('ville-ferry', { type: 'geojson', data: { type: 'FeatureCollection', features: data.ferries.map(f => ({ type: 'Feature', properties: { n: f.name, op: f.op, ref: f.ref }, geometry: { type: 'LineString', coordinates: f.line } })) } });
     const before = map.getLayer('city-glow') ? 'city-glow' : undefined;
     map.addLayer({ id: 'ville-ferry-glow', type: 'line', source: 'ville-ferry', paint: { 'line-color': '#7fd3f0', 'line-width': 7, 'line-blur': 4, 'line-opacity': .5 } }, before);
@@ -108,6 +125,7 @@
     try { localStorage.setItem('aq-ville', on ? '1' : ''); } catch (e) { /* rien */ }
   }
   btn.onclick = () => { SFX.click(); if (on && panel.hidden) { panel.hidden = false; return; } toggle(!on); };
+  new MutationObserver(() => { if (!panel.hidden && innerWidth < 1300) document.querySelectorAll('.sotra-panel:not(.ville-panel)').forEach(p => { p.hidden = true; }); }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
 
   /* ---------- indicateur « accès aux services » dans la fiche de la commune ---------- */
   let stats = null;

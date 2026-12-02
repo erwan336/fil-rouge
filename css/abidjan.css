@@ -698,3 +698,18 @@ body.line-focus .cring:not(.on){opacity:.25}
 body.picking .ville-panel{display:none}
 body.picking .cring,body.picking .maplibregl-marker:not(:has(.iti-pin)){pointer-events:none}
 .vp-ic{width:20px;height:20px;margin-right:6px;vertical-align:-5px}
+
+.vp-com{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:.78rem;color:var(--muted)}
+.vp-com select{flex:1;min-width:0;padding:6px;border:1px solid var(--rule-strong);border-radius:2px;background:var(--surface-solid);color:var(--ink);font:inherit;font-size:.85rem}
+.vp-h{margin:10px 0 2px;font-family:var(--label);font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-size:.72rem;color:var(--accent)}
+
+/* ---------- panneaux sans chevauchement (ordinateur, tablette, téléphone) ---------- */
+body.home .sotra-panel{top:124px;max-height:calc(100% - 124px - 84px)}
+body.panel-open .compass{display:none}
+body.home.panel-open .hq-play .hq-title,body.home.panel-open .hq-play .modes{display:none}
+body.home.panel-open .hq-play{gap:0;padding-block:10px}
+@media (max-width:1300px){.ville-panel{right:max(14px,env(safe-area-inset-right))}}
+@media (max-width:900px){
+  body.home .sotra-panel,.sotra-panel{top:auto;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));width:auto;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 62px);max-height:46vh}
+}
+@media (max-width:900px) and (orientation:portrait) and (min-width:700px){body.home .sotra-panel{max-height:40vh}}
