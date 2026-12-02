@@ -768,3 +768,6 @@ body.iti-on .cring{opacity:.3}
 .comf select{height:34px;max-width:190px;padding:0 28px 0 10px;border:1px solid var(--rule-strong);border-radius:2px;background:transparent;color:var(--ink);font:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
 .comf select option{color:#13262f;background:#fff}
 @media (max-width:760px){.comf select{max-width:120px;font-size:.78rem}}
+/* icônes de jeux fournies (Icons8) sur une pastille claire, lisibles en mode sombre */
+.mode i .mode-img{display:block;width:40px;height:40px;padding:4px;box-sizing:border-box;background:#f3ece1;border-radius:10px;transition:transform .25s}
+@media (hover:hover){.mode:hover i .mode-img{transform:scale(1.08) rotate(-4deg)}}
