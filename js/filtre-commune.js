@@ -18,11 +18,24 @@
       { type: 'Feature', properties: { k: 'edge' }, geometry: c.f.geometry }] } : { type: 'FeatureCollection', features: [] };
     if (!map.getSource('comf')) {
       map.addSource('comf', { type: 'geojson', data });
-      const before = map.getLayer('com-label') ? 'com-label' : undefined;
-      map.addLayer({ id: 'comf-mask', type: 'fill', source: 'comf', filter: ['==', ['get', 'k'], 'mask'], paint: { 'fill-color': '#05131a', 'fill-opacity': .55 } }, before);
-      map.addLayer({ id: 'comf-edge', type: 'line', source: 'comf', filter: ['==', ['get', 'k'], 'edge'], paint: { 'line-color': '#e5600b', 'line-width': 2.5 } }, before);
-    } else map.getSource('comf').setData(data);
+      map.addLayer({ id: 'comf-mask', type: 'fill', source: 'comf', filter: ['==', ['get', 'k'], 'mask'], paint: { 'fill-color': bg(), 'fill-opacity': 1 } });
+      map.addLayer({ id: 'comf-edge', type: 'line', source: 'comf', filter: ['==', ['get', 'k'], 'edge'], paint: { 'line-color': '#e5600b', 'line-width': 2.5 } });
+    } else { map.getSource('comf').setData(data); map.setPaintProperty('comf-mask', 'fill-color', bg()); }
+    onTop();
+    // les anneaux des autres communes (marqueurs HTML) disparaissent aussi
+    if (typeof rings !== 'undefined') rings.forEach(r => { r.getElement().style.visibility = c && r._com !== c ? 'hidden' : ''; });
   }
+  // fond plein, de la couleur du thème : hors de la commune on ne voit plus rien (bâtis, routes, lignes, noms)
+  const bg = () => document.body.classList.contains('light') ? '#f3ece1' : '#0b1d26';
+  // le voile reste toujours au-dessus des couches ajoutées ensuite (bus, gbaka, lieux…)
+  function onTop() {
+    if (!window.AQ_COM || !map.getLayer('comf-mask')) return;
+    const ids = map.getStyle().layers.map(l => l.id);
+    if (ids[ids.length - 2] !== 'comf-mask' || ids[ids.length - 1] !== 'comf-edge') { map.moveLayer('comf-mask'); map.moveLayer('comf-edge'); }
+  }
+  if (typeof map !== 'undefined') map.on('styledata', onTop);
+  new MutationObserver(() => { if (window.AQ_COM && map.getLayer('comf-mask')) map.setPaintProperty('comf-mask', 'fill-color', bg()); })
+    .observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
   function apply(name) {
     const c = COMS.find(x => x.name === name) || null;

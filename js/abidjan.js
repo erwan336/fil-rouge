@@ -247,8 +247,10 @@ function drawCars() {
   const z = map.getZoom(), size = Math.max(4, Math.min(15, (z - 9.5) * 2.4)), half = size / 2;
   const [spA, spB] = SPRITES[theme];
   carCtx.globalCompositeOperation = theme === 'light' ? 'source-over' : 'lighter';
+  const only = window.AQ_COM && COMS.find(x => x.name === window.AQ_COM);   // filtre par commune : seulement les voitures dedans
   for (const c of cars) {
-    const p = map.project(carPos(c));
+    const ll = carPos(c); if (only && !inFeature(ll, only.f)) continue;
+    const p = map.project(ll);
     if (p.x < -20 || p.y < -20 || p.x > W + 20 || p.y > H + 20) continue;
     carCtx.drawImage(c.dir > 0 ? spA : spB, p.x - half, p.y - half, size, size);
   }
