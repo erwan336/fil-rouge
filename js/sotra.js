@@ -292,6 +292,9 @@
   }
   async function compute() { try { await compute2(); } catch (e) { document.getElementById('spItiRes').innerHTML = '<p class="iti-note">Calcul impossible : ' + esc(e.message) + '</p>'; } }
   async function compute2() {
+    if (window.AQ_LOGIN && !AQ_LOGIN.ok() && !(await AQ_LOGIN.need('chercher un itinéraire', () => compute()))) {
+      document.getElementById('spItiRes').innerHTML = '<p class="iti-note">Connectez-vous avec Google pour voir l’itinéraire.</p>'; return;
+    }
     const res = document.getElementById('spItiRes'); res.innerHTML = '<p class="iti-note">Calcul des itinéraires…</p>';
     await loadGares(); await loadRes();
     const bus = planBus(pA, pB, false), mix = resData ? planBus(pA, pB, true) : null, car = await planCar(pA, pB), dWalk = kmD(pA, pB) * 1.25;
