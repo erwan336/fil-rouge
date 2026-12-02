@@ -20,7 +20,7 @@
 
   /* ---------- panneau : cocher les communes ---------- */
   const panel = document.createElement('aside'); panel.className = 'sotra-panel'; panel.hidden = true;
-  panel.innerHTML = `<div class="sp-top"><b>Bus SOTRA</b><button class="x" id="spClose" aria-label="Fermer le panneau"><i data-ic="close"></i></button></div>
+  panel.innerHTML = `<div class="sp-top"><b>Transports &amp; itinéraires</b><button class="x" id="spClose" aria-label="Fermer le panneau"><i data-ic="close"></i></button></div>
     <p class="sp-note">Coche les communes : seules les lignes qui y passent restent affichées. Bus simulés.</p>
     <div class="sp-iti"><p class="vp-h">Itinéraire</p>
       <div class="iti-f"><span class="iti-k">A</span><input id="itA" type="text" placeholder="Départ : adresse, quartier, lieu…" autocomplete="off"><button id="itAM" title="Choisir sur la carte" aria-label="Choisir le départ sur la carte"><i data-ic="pin"></i></button></div><ul class="iti-list" id="itAL"></ul>

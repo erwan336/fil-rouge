@@ -51,7 +51,7 @@
     : `<svg class="ill" viewBox="0 0 64 64" aria-hidden="true">${ILL[k]}</svg>`;
 
   const QUICK = [
-    { k: 'bus', label: 'Bus SOTRA', sub: '112 lignes', go: () => AQ_SOTRA.open() },
+    { k: 'bus', label: 'Transports', sub: 'Bus, gbaka, bateaux', go: () => AQ_SOTRA.open() },
     { k: 'route', label: 'Itinéraire', sub: 'bus, gbaka, taxi', go: () => AQ_SOTRA.open('') },
     { k: 'gbaka', label: 'Gbaka', sub: 'gares routières', go: () => AQ_VILLE('gare') },
     { k: 'vie', label: 'Vie quotidienne', sub: 'tous les services', go: () => AQ_VILLE() },
