@@ -440,6 +440,13 @@
   }
   // un seul panneau ouvert à la fois sur tablette et téléphone
   new MutationObserver(() => { if (!panel.hidden && innerWidth < 1300) document.querySelectorAll('.ville-panel').forEach(p => { p.hidden = true; }); }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+  /* accès depuis la page d'accueil (js/portail.js) */
+  window.AQ_SOTRA = {
+    open: async dest => { if (!on) await toggle(true); panel.hidden = false;
+      if (dest != null) { const i = document.getElementById('itB'); i.value = dest; i.dispatchEvent(new Event('input')); setTimeout(() => i.focus(), 400); } },
+    line: async i => { if (!on) await toggle(true); panel.hidden = false; selectLine(i); },
+    lines: async () => { await load(); return data.lines; }
+  };
   btn.onclick = () => { SFX.click(); if (on && panel.hidden) { panel.hidden = false; return; } toggle(!on); };   // bus affichés, panneau fermé : on rouvre le panneau
   const start = () => { let s = ''; try { s = localStorage.getItem('aq-sotra'); } catch (e) { /* rien */ } if (s === '1') toggle(true, true); };
   if (typeof mapReady !== 'undefined' && mapReady) start(); else map.once('load', () => setTimeout(start, 50));
