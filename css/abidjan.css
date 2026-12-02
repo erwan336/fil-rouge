@@ -743,3 +743,4 @@ body.home.panel-open .hq-play{gap:0;padding-block:10px}
 @media (max-width:900px){.sotra-panel .sp-top{cursor:default}.sotra-panel .sp-top::after{content:none}}
 .iti-ty{display:inline-block;min-width:76px;margin-right:6px;font-family:var(--label);font-weight:600;font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
 .sotra-panel .sp-top::after{order:2}.sotra-panel .sp-top .x{order:3}
+body.iti-on .cring{opacity:.3}

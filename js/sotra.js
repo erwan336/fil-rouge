@@ -255,7 +255,7 @@
     if (pA && pB) compute();
   }
   function clearIti() {
-    mA && mA.remove(); mB && mB.remove(); mA = mB = null; pA = pB = null; pick = 0; opts = [];
+    mA && mA.remove(); mB && mB.remove(); mA = mB = null; pA = pB = null; pick = 0; opts = []; dim(false);
     window.AQ_PICKING = false; document.body.classList.remove('picking');
     const src = map.getSource('iti'); if (src) src.setData({ type: 'FeatureCollection', features: [] });
     document.getElementById('spItiRes').innerHTML = ''; ['itA', 'itB'].forEach(id => { document.getElementById(id).value = ''; });
@@ -271,6 +271,14 @@
     if (bus) { const nb = bus.legs.filter(g => g.k === 'bus').length, boat = bus.legs.some(g => g.k === 'bus' && g.l.ferry);
       opts.push({ k: 'bus', t: bus.t, legs: bus.legs, title: (boat ? 'Bus SOTRA + bateau-bus' : 'Bus SOTRA') + (nb > 1 ? ` · ${nb - 1} correspondance${nb > 2 ? 's' : ''}` : ' · direct') }); }
     if (car) opts.push({ k: 'car', t: car.t, car, same, title: same ? `Wôrô-wôrô (taxi partagé de ${ca.name})` : 'Taxi compteur' });
+    const gNear = P => { let best = null, bd = 8; (gares || []).forEach(g => { const d = kmD(P, [g[0], g[1]]); if (d < bd) { bd = d; best = { p: [g[0], g[1]], name: g[3], d }; } }); return best; };
+    const gA = gNear(pA), gB = gNear(pB);
+    if (car && gA && gB && kmD(gA.p, gB.p) > 1.5) {
+      const ride = car.t * 1.25 * kmD(gA.p, gB.p) / Math.max(.5, kmD(pA, pB));
+      const acc = g => g.d <= 1.2 ? { woro: false, t: g.d * 1.25 / WALK * 60 } : { woro: true, t: g.d * 1.3 / 22 * 60 + 6 };   // à pied, ou wôrô-wôrô si la gare est loin
+      gA.acc = acc(gA); gB.acc = acc(gB);
+      opts.push({ k: 'gbaka', t: gA.acc.t + 12 + ride + gB.acc.t, gA, gB, ride, title: 'Gbaka (minibus depuis une gare)' + (gA.acc.woro || gB.acc.woro ? ' + wôrô-wôrô' : '') });
+    }
     if (car) opts.push({ k: 'car', t: car.t - 5 + 7, car, vtc: true, title: 'VTC (voiture réservée par application)' });
     if (car && !same) opts.push({ k: 'car', t: car.t * 1.15 + 6, car, same: true, woro: true, title: 'Wôrô-wôrô (avec changement de commune)' });
     if (dWalk < 7) opts.push({ k: 'walk', t: dWalk / WALK * 60, d: dWalk, title: 'À pied' });
@@ -280,6 +288,9 @@
   function stepsOf(o) {
     if (o.k === 'none') return ['Aucun arrêt SOTRA utile près du départ ou de l\'arrivée : essayez le taxi ou le wôrô-wôrô.'];
     if (o.k === 'walk') return [`Marchez ${mn(o.t)} min (${m(o.d)}) jusqu'à votre destination.`];
+    if (o.k === 'gbaka') return [o.gA.acc.woro ? `Prenez un wôrô-wôrô jusqu'à la gare « ${esc(o.gA.name)} » (${m(o.gA.d)} · environ ${mn(o.gA.acc.t)} min).` : `Marchez ${mn(o.gA.acc.t)} min jusqu'à la gare « ${esc(o.gA.name)} ».`,
+      `Prenez un gbaka vers « ${esc(o.gB.name)} » (attente d'environ 12 min, le temps que le minibus se remplisse) · environ ${mn(o.ride)} min de route.`,
+      o.gB.acc.woro ? `Prenez un wôrô-wôrô jusqu'à votre destination (${m(o.gB.d)} · environ ${mn(o.gB.acc.t)} min).` : `Marchez ${mn(o.gB.acc.t)} min jusqu'à votre destination.`];
     if (o.vtc) return ['Commandez un VTC depuis votre application : le chauffeur vient vous chercher à votre position.', `Environ ${mn(o.car.t - 5)} min de trajet pour ${m(o.car.d)}, plus environ 7 min d'attente du chauffeur, selon la circulation.`, "Le prix est affiché dans l'application avant de confirmer."];
     if (o.woro) return ['Prenez un wôrô-wôrô jusqu\'à la gare de votre commune, puis un autre wôrô-wôrô (ou un gbaka) vers la commune d\'arrivée.', `Environ ${mn(o.t)} min au total, attentes comprises, selon la circulation.`];
     if (o.k === 'car') return [o.same ? `Prenez un wôrô-wôrô vers votre destination (taxi partagé : il prend d'autres passagers sur sa route).` : `Prenez un taxi compteur (orange) jusqu'à votre destination.`,
@@ -296,7 +307,18 @@
     });
     return out;
   }
-  function drawIti() {
+  const DIM = [['road-main', 'line-opacity', .12], ['road-glow', 'line-opacity', 0], ['road-minor', 'line-opacity', .15], ['rail', 'line-opacity', .1],
+    ['sotra-line', 'line-opacity', .06], ['sotra-stop', 'icon-opacity', 0], ['com-line', 'line-opacity', .25], ['com-glow', 'line-opacity', 0],
+    ['ville-ferry', 'line-opacity', .15], ['ville-pts', 'circle-opacity', .2], ['bt', 'fill-extrusion-opacity', .35]];
+  let dimSaved = null;
+  function dim(on) {
+    if (on && !dimSaved) { dimSaved = DIM.map(([l, p]) => [l, p, map.getLayer(l) ? map.getPaintProperty(l, p) : undefined]);
+      DIM.forEach(([l, p, v]) => { if (map.getLayer(l)) map.setPaintProperty(l, p, v); });
+      cv.style.display = 'none'; if (typeof carCanvas !== 'undefined') carCanvas.style.display = 'none'; document.body.classList.add('iti-on'); }
+    else if (!on && dimSaved) { dimSaved.forEach(([l, p, v]) => { if (map.getLayer(l)) map.setPaintProperty(l, p, v === undefined ? null : v); }); dimSaved = null;
+      cv.style.display = ''; if (typeof carCanvas !== 'undefined') carCanvas.style.display = ''; document.body.classList.remove('iti-on'); }
+  }
+  function drawIti() { dim(true);
     const res = document.getElementById('spItiRes');
     if (opts[cur] && opts[cur].k === 'none') { const k = opts.findIndex(o => o.k !== 'none'); if (k >= 0) cur = k; }
     if (!opts.length) { res.innerHTML = '<p class="iti-note">Aucun trajet trouvé.</p>'; return; }
@@ -304,6 +326,7 @@
     if (o.k === 'bus') o.legs.forEach(g => { if (g.k === 'walk') feats.push({ type: 'Feature', properties: { k: 'walk', c: '#13262f' }, geometry: { type: 'LineString', coordinates: [g.a, g.b] } });
       else feats.push({ type: 'Feature', properties: { k: 'bus', c: g.l.color }, geometry: { type: 'LineString', coordinates: slice(g.l, sOn(g.l, g.x.p), sOn(g.l, g.y.p)) } }); });
     else if (o.k === 'car') feats.push({ type: 'Feature', properties: { k: 'bus', c: o.vtc ? '#6a4fb3' : o.same ? '#2f9d58' : '#f77f00' }, geometry: { type: 'LineString', coordinates: o.car.line } });
+    else if (o.k === 'gbaka') { feats.push({ type: 'Feature', properties: { k: o.gA.acc.woro ? 'bus' : 'walk', c: o.gA.acc.woro ? '#2f9d58' : '#13262f' }, geometry: { type: 'LineString', coordinates: [pA, o.gA.p] } }, { type: 'Feature', properties: { k: 'bus', c: '#c99a10' }, geometry: { type: 'LineString', coordinates: [o.gA.p, o.gB.p] } }, { type: 'Feature', properties: { k: o.gB.acc.woro ? 'bus' : 'walk', c: o.gB.acc.woro ? '#2f9d58' : '#13262f' }, geometry: { type: 'LineString', coordinates: [o.gB.p, pB] } }); }
     else if (o.k === 'walk') feats.push({ type: 'Feature', properties: { k: 'walk', c: '#13262f' }, geometry: { type: 'LineString', coordinates: [pA, pB] } });
     if (!map.getSource('iti')) {
       map.addSource('iti', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
