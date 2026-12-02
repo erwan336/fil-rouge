@@ -731,3 +731,15 @@ body.home.panel-open .hq-play{gap:0;padding-block:10px}
 .iti-steps{list-style:decimal;padding-left:20px}
 .iti-steps li{border-left:0;background:none;padding:3px 0}
 .sp-iti input{-webkit-user-select:text;user-select:text}
+
+/* ---------- panneau plus visible, déplaçable et redimensionnable ---------- */
+.sotra-panel{width:330px;background:var(--surface-solid);border:1.5px solid var(--accent);box-shadow:0 18px 50px rgba(0,0,0,.45),0 0 0 4px color-mix(in srgb,var(--accent) 18%,transparent)}
+.sotra-panel .sp-top{cursor:grab;margin:-12px -12px 8px;padding:10px 12px;background:var(--accent);touch-action:none}
+.sotra-panel .sp-top b{color:#fff8ee;font-size:.92rem}
+.sotra-panel .sp-top .x{color:#fff8ee}
+.sotra-panel .sp-top::after{content:"⋮⋮ déplacer";margin-left:auto;margin-right:10px;font-size:.66rem;letter-spacing:.1em;color:#fff8ee;opacity:.75}
+.sotra-panel.dragging{opacity:.92}.sotra-panel.dragging .sp-top{cursor:grabbing}
+@media (min-width:901px){.sotra-panel{resize:both;min-width:280px;min-height:220px;max-width:70vw}}
+@media (max-width:900px){.sotra-panel .sp-top{cursor:default}.sotra-panel .sp-top::after{content:none}}
+.iti-ty{display:inline-block;min-width:76px;margin-right:6px;font-family:var(--label);font-weight:600;font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.sotra-panel .sp-top::after{order:2}.sotra-panel .sp-top .x{order:3}

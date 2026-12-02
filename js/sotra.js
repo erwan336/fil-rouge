@@ -272,27 +272,59 @@
   panel.addEventListener('click', e => { const b = e.target.closest('button[data-o]'); if (b) { SFX.click(); cur = +b.dataset.o; drawIti(); } });
   /* recherche d'adresse (OpenStreetMap), limitée à Abidjan */
   let searchT = null;
+  const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  let places = null;
+  async function knownPlaces() {
+    if (places) return places;
+    const TYPE = { sante: 'Santé', pharmacie: 'Pharmacie', ecole: 'École', univ: 'Université', marche: 'Marché', banque: 'Banque', gare: 'Gare', port: 'Débarcadère' };
+    const m = new Map();
+    if (allStops) allStops.forEach(x => { if (x.name) m.set('Arrêt ' + x.name, { label: x.name, type: 'Arrêt SOTRA', p: x.p }); });
+    try { const v = await (await fetch('data/ville.json')).json(); v.pts.forEach(p => { if (p[3]) m.set(p[2] + p[3], { label: p[3], type: TYPE[p[2]] || '', p: [p[0], p[1]] }); }); } catch (e) { /* sans les lieux */ }
+    COMS.forEach(c => m.set('Commune ' + c.name, { label: c.name, type: 'Commune', p: c.label }));
+    places = [...m.values()].map(x => ({ ...x, n: norm(x.label) }));
+    return places;
+  }
   async function search(which) {
     const inp = document.getElementById(which === 'A' ? 'itA' : 'itB'), box = document.getElementById(which === 'A' ? 'itAL' : 'itBL'), q = inp.value.trim();
-    if (q.length < 3) { box.innerHTML = ''; return; }
+    if (q.length < 2) { box.innerHTML = ''; return; }
+    const nq = norm(q), loc = (await knownPlaces()).filter(x => x.n.includes(nq)).sort((a, b) => (a.n.startsWith(nq) ? 0 : 1) - (b.n.startsWith(nq) ? 0 : 1) || a.label.length - b.label.length).slice(0, 6);
+    const locHtml = loc.map(x => `<li><button data-w="${which}" data-ll="${x.p[0]},${x.p[1]}"><span class="iti-ty">${esc(x.type)}</span>${esc(x.label)}</button></li>`).join('');
+    box.innerHTML = locHtml || '<li class="iti-none">Recherche…</li>';
+    if (q.length < 3) { if (!locHtml) box.innerHTML = ''; return; }
     try {
       const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=ci&viewbox=-4.25,5.50,-3.75,5.15&bounded=1&accept-language=fr&q=${encodeURIComponent(q)}`)).json();
-      box.innerHTML = r.length ? r.map(x => `<li><button data-w="${which}" data-ll="${x.lon},${x.lat}">${esc(x.display_name.split(',').slice(0, 3).join(','))}</button></li>`).join('') : '<li class="iti-none">Aucune adresse trouvée</li>';
-    } catch (e) { box.innerHTML = '<li class="iti-none">Recherche indisponible (connexion ?)</li>'; }
+      const osm = r.map(x => `<li><button data-w="${which}" data-ll="${x.lon},${x.lat}"><span class="iti-ty">Adresse</span>${esc(x.display_name.split(',').slice(0, 3).join(','))}</button></li>`).join('');
+      box.innerHTML = (locHtml + osm) || '<li class="iti-none">Aucune adresse trouvée</li>';
+    } catch (e) { box.innerHTML = locHtml || '<li class="iti-none">Recherche indisponible (connexion ?)</li>'; }
   }
   ['A', 'B'].forEach(w => {
     const inp = document.getElementById('it' + w);
-    inp.addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(() => search(w), 600); });     // une recherche par pause de frappe
+    inp.addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(() => search(w), 350); });     // une recherche par pause de frappe
     document.getElementById('it' + w + 'M').onclick = () => { SFX.click(); if (sel >= 0) selectLine(-1); pick = w === 'A' ? 1 : 2; window.AQ_PICKING = true; document.body.classList.add('picking'); map.getCanvas().style.cursor = 'crosshair'; toast(`Touche la carte : ${w === 'A' ? 'départ' : 'arrivée'}`, '', 1200); };
   });
   panel.addEventListener('click', e => { const b = e.target.closest('button[data-ll]'); if (!b) return; SFX.click();
-    const p = b.dataset.ll.split(',').map(Number); document.getElementById('it' + b.dataset.w + 'L').innerHTML = ''; setPoint(b.dataset.w, p, b.textContent); });
+    const p = b.dataset.ll.split(',').map(Number); document.getElementById('it' + b.dataset.w + 'L').innerHTML = ''; setPoint(b.dataset.w, p, b.lastChild.textContent); });
   map.on('click', e => {
     if (!on || !pick) return; const p = [e.lngLat.lng, e.lngLat.lat], w = pick === 1 ? 'A' : 'B';
     pick = 0; setTimeout(() => { window.AQ_PICKING = false; document.body.classList.remove('picking'); }, 50); map.getCanvas().style.cursor = '';
     document.getElementById('it' + w).value = ''; setPoint(w, p);
   });
   panel.querySelector('#spIti').onclick = () => { SFX.click(); clearIti(); };
+
+  /* panneaux déplaçables : on les tire par leur titre ; la position est gardée */
+  function makeDraggable(p, key) {
+    const h = p.querySelector('.sp-top'); if (!h || p.dataset.drag) return; p.dataset.drag = '1';
+    const place = (x, y) => { const r = p.getBoundingClientRect(), X = Math.max(4, Math.min(innerWidth - r.width - 4, x)), Y = Math.max(60, Math.min(innerHeight - 60, y));
+      Object.assign(p.style, { left: X + 'px', top: Y + 'px', right: 'auto', bottom: 'auto' }); return [X, Y]; };
+    try { const v = JSON.parse(localStorage.getItem(key) || 'null'); if (v && innerWidth > 900) requestAnimationFrame(() => place(v[0], v[1])); } catch (e) { /* rien */ }
+    let d = null;
+    h.addEventListener('pointerdown', e => { if (innerWidth <= 900 || e.target.closest('button')) return; const r = p.getBoundingClientRect(); d = [e.clientX - r.left, e.clientY - r.top]; h.setPointerCapture(e.pointerId); p.classList.add('dragging'); });
+    h.addEventListener('pointermove', e => { if (d) place(e.clientX - d[0], e.clientY - d[1]); });
+    h.addEventListener('pointerup', e => { if (!d) return; d = null; p.classList.remove('dragging'); const r = p.getBoundingClientRect(); try { localStorage.setItem(key, JSON.stringify([r.left, r.top])); } catch (x) { /* rien */ } });
+    h.addEventListener('dblclick', () => { Object.assign(p.style, { left: '', top: '', right: '', bottom: '' }); try { localStorage.removeItem(key); } catch (x) { /* rien */ } });   // double-clic : place d'origine
+  }
+  makeDraggable(panel, 'aq-pos-sotra');
+  setTimeout(() => document.querySelectorAll('.ville-panel').forEach(p => makeDraggable(p, 'aq-pos-ville')), 0);
 
   /* ---------- les bus (simulés) : petits traits allongés, orientés dans leur sens de marche ---------- */
   function draw(t) {
