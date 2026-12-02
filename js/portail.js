@@ -204,8 +204,9 @@
     if (!lines) { try { lines = await AQ_SOTRA.lines(); } catch (e) { box.innerHTML = '<li class="pt-empty">Lignes indisponibles pour le moment.</li>'; return; } }
     const now = Date.now() / 60000, slot = Math.floor(now / 10);
     const wait = (i, per) => Math.max(1, Math.round(per - ((now + i * 3.7) % per)));
-    const rows = [0, 1, 2].map(k => { const li = (slot * 7 + k * 37) % lines.length; return { li, ref: lines[li].ref || '?', to: (lines[li].name || '').split(/\s*(?:→|=>|->|-)\s*/).pop() || 'Abidjan', m: wait(li, 12 + k * 3), c: ['#e5600b', '#1559d1', '#6546cf'][k] }; });
-    rows.push({ gbaka: true, ref: 'Gbaka', to: 'Adjamé – Yopougon', m: wait(5, 9), c: '#178443' });
+    const COL = ['#e5600b', '#1559d1', '#6546cf', '#c2185b', '#00838f', '#8d6e63', '#3949ab', '#d84315', '#2e7d32', '#ad1457'];
+    const rows = COL.map((c, k) => { const li = (slot * 7 + k * 37) % lines.length; return { li, ref: lines[li].ref || '?', to: (lines[li].name || '').split(/\s*(?:→|=>|->|-)\s*/).pop() || 'Abidjan', m: wait(li, 12 + k * 3), c }; });
+    [['Adjamé – Yopougon', 9], ['Adjamé – Abobo', 11], ['Yopougon – Songon', 14]].forEach(([to, per], k) => rows.push({ gbaka: true, ref: 'Gbaka', to, m: wait(5 + k * 4, per), c: '#178443' }));
     rows.sort((a, b) => a.m - b.m);
     box.innerHTML = rows.map(r => `<li><button ${r.gbaka ? 'data-g="1"' : `data-l="${r.li}"`}><span class="pt-ty">${ill(r.gbaka ? 'gbaka' : 'bus')}</span>
       <span class="pt-ref" style="--c:${r.c}">${esc(r.ref)}</span><span class="pt-to"><b>${r.gbaka ? 'Gbaka' : 'Bus'}</b><small>${esc(r.to)}</small></span>

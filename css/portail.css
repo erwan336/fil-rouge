@@ -236,3 +236,14 @@
 @keyframes ptTwinkle{from{opacity:.45}to{opacity:.95}}
 @keyframes ptDrift{to{transform:translateY(-180px)}}
 @media (prefers-reduced-motion:reduce){.pt:before,.pt:after{animation:none}}
+
+/* « Nos jeux » : les 5 cartes occupent toute la largeur, icônes plus grandes */
+@media (min-width:900px){.pt-strip.pt-games-s{grid-auto-columns:calc((100% - 4 * 18px) / 5)}}
+.pt-cover .ill{width:60%}
+/* « Prochains départs » : la liste descend jusqu'en bas de la carte (sur grand écran) */
+@media (min-width:900px){
+  .pt-duo{align-items:stretch}
+  .pt-duo>div:last-child{display:flex;flex-direction:column;height:0;min-height:100%}
+  .pt-duo .pt-deps{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none}
+  .pt-duo .pt-deps::-webkit-scrollbar{display:none}
+}
