@@ -744,3 +744,20 @@ body.home.panel-open .hq-play{gap:0;padding-block:10px}
 .iti-ty{display:inline-block;min-width:76px;margin-right:6px;font-family:var(--label);font-weight:600;font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
 .sotra-panel .sp-top::after{order:2}.sotra-panel .sp-top .x{order:3}
 body.iti-on .cring{opacity:.3}
+
+/* réseaux de transport data.gouv.ci (js/reseaux.js) */
+.rs-sec .vp-h small{font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);margin-left:6px}
+.rs-list details{margin:0;border-top:1px solid var(--rule)}
+.rs-list summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 2px;cursor:pointer;list-style:none;font-size:.88rem;color:var(--ink)}
+.rs-list summary::-webkit-details-marker{display:none}
+.rs-list summary::before{content:"▸";color:var(--accent);margin-right:2px}
+.rs-list details[open] summary::before{content:"▾"}
+.rs-g{display:flex;align-items:center;gap:8px;flex:1;cursor:pointer;font-weight:600}
+.rs-g input{accent-color:var(--accent);width:15px;height:15px;margin:0}
+.rs-list summary em{font-style:normal;font-family:var(--mono);font-size:.7rem;color:var(--muted)}
+.rs-list .sp-list{margin:0 0 6px 18px}
+.rs-sw{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:7px;vertical-align:middle}
+.rs-load{width:100%;padding:8px;border:1px dashed var(--rule-strong);background:none;color:var(--ink);font:inherit;font-size:.85rem;cursor:pointer;border-radius:3px}
+.rs-src{font-size:.7rem;color:var(--muted);margin:6px 0 0;line-height:1.35}
+.rs-src a{color:var(--accent)}
+.maplibregl-popup.aq-pop{z-index:3}

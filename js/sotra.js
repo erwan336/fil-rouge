@@ -309,7 +309,7 @@
   }
   const DIM = [['road-main', 'line-opacity', .12], ['road-glow', 'line-opacity', 0], ['road-minor', 'line-opacity', .15], ['rail', 'line-opacity', .1],
     ['sotra-line', 'line-opacity', .06], ['sotra-stop', 'icon-opacity', 0], ['com-line', 'line-opacity', .25], ['com-glow', 'line-opacity', 0],
-    ['ville-ferry', 'line-opacity', .15], ['ville-pts', 'circle-opacity', .2], ['bt', 'fill-extrusion-opacity', .35]];
+    ['ville-ferry', 'line-opacity', .15], ['ville-pts', 'circle-opacity', .2], ['bt', 'fill-extrusion-opacity', .35], ['res-line', 'line-opacity', .1], ['res-case', 'line-opacity', 0]];
   let dimSaved = null;
   function dim(on) {
     if (on && !dimSaved) { dimSaved = DIM.map(([l, p]) => [l, p, map.getLayer(l) ? map.getPaintProperty(l, p) : undefined]);
