@@ -152,6 +152,6 @@
     return `<dt>Santé · pharmacies</dt><dd>${s.sante} · ${s.pharmacie}</dd><dt>Écoles · marchés</dt><dd>${s.ecole} · ${s.marche}</dd>
       <dt>Arrêts de bus</dt><dd>${s.arrets}</dd><dt>Accès aux services</dt><dd><b class="acc acc-${s.rank <= 3 ? 'ok' : s.rank <= 7 ? 'mid' : 'low'}">${lvl}</b> · ${s.rank}${s.rank === 1 ? 're' : 'e'} / ${COMS.length}</dd>`;
   };
-  const start = () => { buildStats().catch(() => {}); let s = ''; try { s = localStorage.getItem('aq-ville'); } catch (e) { /* rien */ } if (s === '1') toggle(true, true); };
+  const start = () => { buildStats().catch(() => {}); /* rien n'est allumé au démarrage : l'utilisateur active lui-même la Vie quotidienne */ };
   if (typeof mapReady !== 'undefined' && mapReady) start(); else map.once('load', () => setTimeout(start, 80));
 })();
