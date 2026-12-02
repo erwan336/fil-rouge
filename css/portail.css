@@ -166,3 +166,6 @@
 @media (min-width:900px) and (max-width:1180px){.pt-quick{grid-template-columns:repeat(9,1fr);gap:10px}.pt-quick small{display:none}.pt-quick .ill{width:46px;height:46px}.pt-quick b{font-size:.8rem}}
 @media (max-width:899px){.pt-search .pt-f2,.pt-search .pt-sep{display:none}.pt-top{box-shadow:none}}
 @media (min-width:600px) and (max-width:899px){.pt-quick{grid-template-columns:repeat(3,1fr)}}
+.pt img.ill{object-fit:contain}
+.pt-note a{color:inherit}
+.pt-pin img.ill{transform:rotate(45deg);width:26px;height:26px}
