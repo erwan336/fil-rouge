@@ -216,7 +216,7 @@ body.shake #map{animation:shake .35s}
 .live i{width:8px;height:8px;border-radius:50%;background:var(--alert);animation:pulse 1.6s infinite}
 @keyframes pulse{50%{opacity:.3}}
 .hq-stat{padding:7px 16px;border-left:1px solid var(--rule);white-space:nowrap}
-.hq-stat small{display:flex;align-items:center;gap:5px;font-size:.72rem;color:var(--muted)}
+.hq-stat small{display:flex;align-items:center;gap:5px;font-size:.72rem;font-weight:700;color:var(--ink,#13262f)}
 .hq-stat small .ic{width:13px;height:13px}
 .hq-stat b{font-family:var(--mono);font-size:.92rem;font-weight:500;font-variant-numeric:tabular-nums}
 .q{font-family:var(--label);font-weight:600;letter-spacing:.1em;text-transform:uppercase;font-size:.72rem;padding:1px 6px;border-radius:2px;margin-right:4px}
