@@ -357,6 +357,13 @@
     else if (!on && dimSaved) { dimSaved.forEach(([l, p, v]) => { if (map.getLayer(l)) map.setPaintProperty(l, p, v === undefined ? null : v); }); dimSaved = null;
       cv.style.display = ''; if (typeof carCanvas !== 'undefined') carCanvas.style.display = ''; document.body.classList.remove('iti-on'); }
   }
+  const footCache = new Map();
+  function footLine(a, b) {
+    const k = a.map(v => v.toFixed(5)) + ';' + b.map(v => v.toFixed(5));
+    if (!footCache.has(k)) footCache.set(k, fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson`)
+      .then(r => r.json()).then(j => j.routes && j.routes[0] ? j.routes[0].geometry.coordinates : null).catch(() => null));
+    return footCache.get(k);
+  }
   function drawIti() { dim(true);
     const res = document.getElementById('spItiRes');
     if (opts[cur] && opts[cur].k === 'none') { const k = opts.findIndex(o => o.k !== 'none'); if (k >= 0) cur = k; }
@@ -374,6 +381,11 @@
       map.addLayer({ id: 'iti-walk', type: 'line', source: 'iti', filter: ['==', ['get', 'k'], 'walk'], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#13262f', 'line-width': 3, 'line-dasharray': [.5, 1.6] } });
     }
     map.getSource('iti').setData({ type: 'FeatureCollection', features: feats });
+    // tronçons à pied : on suit les vraies rues et pistes (itinéraire piéton OpenStreetMap) au lieu de la ligne droite
+    const walks = feats.filter(f => f.properties.k === 'walk'), mine = o;
+    if (walks.length) Promise.all(walks.map(async f => { const c = f.geometry.coordinates, a = c[0], b = c[c.length - 1];
+      if (kmD(a, b) < .03) return; const l = await footLine(a, b); if (l && l.length > 1) f.geometry.coordinates = [a, ...l, b]; }))
+      .then(() => { if (opts[cur] === mine && map.getSource('iti')) map.getSource('iti').setData({ type: 'FeatureCollection', features: feats }); });
     res.innerHTML = `<div class="iti-opts">${opts.map((x, i) => `<button data-o="${i}" class="${i === cur ? 'on' : ''}" ${x.k === 'none' ? 'disabled' : ''}><span>${esc(x.title)}</span><b>${x.k === 'none' ? '—' : mn(x.t) + ' min'}</b></button>`).join('')}</div>
       <ol class="iti-steps">${stepsOf(o).map(t => `<li>${t}</li>`).join('')}</ol>
       <p class="iti-note">Temps estimés : attente moyenne de ${WAIT} min par bus ; voiture selon un trafic moyen, pas en direct.</p>`;
