@@ -12,7 +12,7 @@
   if (typeof CITY === 'undefined' || CITY.id !== 'abidjan') { if (btn) btn.remove(); return; }
   const PAL = ['#f77f00', '#009e60', '#2a7fc0', '#d63c2e', '#8a5cc2', '#c99a10', '#0f9aa8', '#b5446e'];
   const KMH = 22, ACCEL = 6;                       // vitesse moyenne d'un bus, et accélération de la simulation
-  let data = null, on = false, buses = [], raf = 0, last = 0, popup = null, sel = -1;   // sel : ligne choisie dans la liste (-1 = aucune)
+  let data = null, on = false, buses = [], raf = 0, last = 0, popup = null, sel = -1, allStops = null;   // sel : ligne choisie dans la liste (-1 = aucune)
   const picked = new Set(COMS.map(c => c.name));  // communes cochées (toutes au départ)
   try { const s = JSON.parse(localStorage.getItem('aq-sotra-com') || 'null'); if (Array.isArray(s)) { picked.clear(); s.forEach(n => picked.add(n)); } } catch (e) { /* rien */ }
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d'); cv.className = 'traffic sotra-cv';
@@ -22,6 +22,7 @@
   const panel = document.createElement('aside'); panel.className = 'sotra-panel'; panel.hidden = true;
   panel.innerHTML = `<div class="sp-top"><b>Bus SOTRA</b><button class="x" id="spClose" aria-label="Fermer le panneau"><i data-ic="close"></i></button></div>
     <p class="sp-note">Coche les communes : seules les lignes qui y passent restent affichées. Bus simulés.</p>
+    <div class="sp-iti"><button id="spIti" class="sp-iti-go">Itinéraire : choisir départ et arrivée</button><div id="spItiRes"></div></div>
     <div class="sp-act"><button id="spAll">Tout cocher</button><button id="spNone">Tout décocher</button></div>
     <div class="sp-sel" id="spSel" hidden></div>
     <ul class="sp-list" id="spList"></ul>
@@ -109,7 +110,7 @@
     const r = await fetch('data/sotra.json'); data = await r.json();
     data.lines.forEach(prep);
     // arrêts uniques, avec leur nom, les lignes qui s'y arrêtent et leur commune
-    const stops = new Map();
+    const stops = new Map(); allStops = stops;
     data.lines.forEach(l => l.stops.forEach(s => { const k = s[0] + ',' + s[1]; if (!stops.has(k)) { const c = communeAt([s[0], s[1]]); stops.set(k, { p: [s[0], s[1]], name: s[2] || '', refs: new Set(), coms: c ? [c.name] : [] }); } stops.get(k).refs.add(l.ref); }));
     map.addSource('sotra', { type: 'geojson', data: { type: 'FeatureCollection', features: data.lines.map((l, i) => ({ type: 'Feature', id: i, properties: { ref: l.ref, color: l.color }, geometry: { type: 'LineString', coordinates: l.line } })) } });
     map.addSource('sotra-stops', { type: 'geojson', data: { type: 'FeatureCollection', features: [...stops.values()].map(s => ({ type: 'Feature',
@@ -138,11 +139,11 @@
     buses = data.lines.flatMap(l => [0, .5].map(f => ({ l, s: l.len * f, dir: f ? -1 : 1 })));     // deux bus par ligne, aller-retour
     const pop = (ll, html) => { popup && popup.remove(); popup = new maplibregl.Popup({ className: 'aq-pop', maxWidth: '280px', offset: 8 }).setLngLat(ll).setHTML(html).addTo(map); };
     map.on('click', 'sotra-stop', e => {
-      if (!on || (sel < 0 && map.getZoom() < 14.5)) return; const p = e.features[0].properties;
+      if (!on || window.AQ_PICKING || (sel < 0 && map.getZoom() < 14.5)) return; const p = e.features[0].properties;
       pop(e.lngLat, `<span class="pop-type"><i style="background:#ffffff;border:1px solid #13262f"></i>Arrêt SOTRA</span><b>${esc(p.name || 'Arrêt sans nom')}</b><small>Lignes : ${esc(p.refs)}</small>`);
     });
     map.on('click', 'sotra-line', e => {
-      if (!on || ((sel >= 0 || map.getZoom() >= 14.5) && map.queryRenderedFeatures(e.point, { layers: ['sotra-stop'] }).length)) return;
+      if (!on || window.AQ_PICKING || ((sel >= 0 || map.getZoom() >= 14.5) && map.queryRenderedFeatures(e.point, { layers: ['sotra-stop'] }).length)) return;
       const l = data.lines[e.features[0].id];
       pop(e.lngLat, `<span class="pop-type"><i style="background:${l.color}"></i>Ligne SOTRA ${esc(l.ref)}</span><b>${esc(l.name)}</b><small>${l.km.toLocaleString('fr-FR')} km · ${l.stops.length} arrêts · passe par ${esc(l.coms.join(', '))} · bus simulés</small>`);
     });
@@ -150,6 +151,81 @@
     applyFilter();
     return data;
   }
+
+  /* ---------- itinéraire : marche + une ou deux lignes SOTRA ----------
+     temps estimés : marche 4,5 km/h, bus 18 km/h, 8 min d'attente par bus */
+  const WALK = 4.5, BUS = 18, WAIT = 8, NEAR = .8;
+  const kmD = (a, b) => dist(a, b);
+  function sOn(l, p) {                             // position (km) d'un point sur une ligne : projection sur le tracé
+    let best = 1e9, bs = 0;
+    for (let i = 1; i < l.line.length; i++) { const a = l.line[i - 1], b = l.line[i], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-12;
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)), q = [a[0] + dx * t, a[1] + dy * t], d = kmD(p, q);
+      if (d < best) { best = d; bs = l.cum[i - 1] + (l.cum[i] - l.cum[i - 1]) * t; } }
+    return bs;
+  }
+  function slice(l, s1, s2) { const a = Math.min(s1, s2), b = Math.max(s1, s2), out = [posOn(l, a)];
+    l.line.forEach((p, i) => { if (l.cum[i] > a && l.cum[i] < b) out.push(p); }); out.push(posOn(l, b)); return out; }
+  function plan(A, B) {
+    const byRef = new Map(data.lines.map(l => [l.ref, l]));
+    const st = [...allStops.values()];
+    const near = P => st.map(x => ({ x, w: kmD(P, x.p) })).filter(o => o.w < NAMED(o)).sort((a, b) => a.w - b.w).slice(0, 25);
+    const NAMED = () => NEAR;
+    const nA = near(A), nB = near(B);
+    const direct = kmD(A, B), walkOnly = { t: direct * 1.25 / WALK * 60, legs: [{ k: 'walk', a: A, b: B, d: direct * 1.25 }] };
+    let best = walkOnly;
+    const ride = (l, x, y) => Math.abs(sOn(l, y.p) - sOn(l, x.p));
+    // un seul bus
+    for (const a of nA) for (const b of nB) for (const r of a.x.refs) { if (!b.x.refs.has(r)) continue; const l = byRef.get(r); if (!l) continue;
+      const d = ride(l, a.x, b.x), t = (a.w + b.w) * 1.25 / WALK * 60 + WAIT + d / BUS * 60;
+      if (t < best.t) best = { t, legs: [{ k: 'walk', a: A, b: a.x.p, d: a.w * 1.25 }, { k: 'bus', l, x: a.x, y: b.x, d }, { k: 'walk', a: b.x.p, b: B, d: b.w * 1.25 }] }; }
+    // deux bus, avec correspondance à un arrêt commun
+    const linesA = new Map(), linesB = new Map();
+    nA.forEach(a => a.x.refs.forEach(r => { if (!linesA.has(r) || linesA.get(r).w > a.w) linesA.set(r, a); }));
+    nB.forEach(b => b.x.refs.forEach(r => { if (!linesB.has(r) || linesB.get(r).w > b.w) linesB.set(r, b); }));
+    for (const [ra, a] of linesA) for (const [rb, b] of linesB) {
+      if (ra === rb) continue; const la = byRef.get(ra), lb = byRef.get(rb); if (!la || !lb) continue;
+      for (const x of st) { if (!x.refs.has(ra) || !x.refs.has(rb)) continue;
+        const d1 = ride(la, a.x, x), d2 = ride(lb, x, b.x), t = (a.w + b.w) * 1.25 / WALK * 60 + 2 * WAIT + (d1 + d2) / BUS * 60;
+        if (t < best.t) best = { t, legs: [{ k: 'walk', a: A, b: a.x.p, d: a.w * 1.25 }, { k: 'bus', l: la, x: a.x, y: x, d: d1 }, { k: 'bus', l: lb, x, y: b.x, d: d2 }, { k: 'walk', a: b.x.p, b: B, d: b.w * 1.25 }] }; } }
+    return best;
+  }
+  let pick = 0, pA = null, mA = null, mB = null;
+  const pin = t => { const e = document.createElement('div'); e.className = 'iti-pin'; e.textContent = t; return e; };
+  function clearIti() {
+    mA && mA.remove(); mB && mB.remove(); mA = mB = null; pick = 0; window.AQ_PICKING = false; document.body.classList.remove('picking');
+    const src = map.getSource('iti'); if (src) src.setData({ type: 'FeatureCollection', features: [] });
+    document.getElementById('spItiRes').innerHTML = ''; document.getElementById('spIti').textContent = 'Itinéraire : choisir départ et arrivée';
+    map.getCanvas().style.cursor = '';
+  }
+  function showIti(A, B) {
+    const r = plan(A, B), feats = [];
+    r.legs.forEach(g => { if (g.k === 'walk') feats.push({ type: 'Feature', properties: { k: 'walk', c: '#13262f' }, geometry: { type: 'LineString', coordinates: [g.a, g.b] } });
+      else feats.push({ type: 'Feature', properties: { k: 'bus', c: g.l.color }, geometry: { type: 'LineString', coordinates: slice(g.l, sOn(g.l, g.x.p), sOn(g.l, g.y.p)) } }); });
+    if (!map.getSource('iti')) {
+      map.addSource('iti', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.addLayer({ id: 'iti-bus-halo', type: 'line', source: 'iti', filter: ['==', ['get', 'k'], 'bus'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 11 } });
+      map.addLayer({ id: 'iti-bus', type: 'line', source: 'iti', filter: ['==', ['get', 'k'], 'bus'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 6.5 } });
+      map.addLayer({ id: 'iti-walk', type: 'line', source: 'iti', filter: ['==', ['get', 'k'], 'walk'], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#13262f', 'line-width': 3, 'line-dasharray': [.5, 1.6] } });
+    }
+    map.getSource('iti').setData({ type: 'FeatureCollection', features: feats });
+    const m = d => d < 1 ? Math.round(d * 100) * 10 + ' m' : d.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' km';
+    const steps = r.legs.map(g => g.k === 'walk' ? `<li class="w"><b>À pied</b> ${m(g.d)} · ${Math.max(1, Math.round(g.d / WALK * 60))} min</li>`
+      : `<li style="--c:${g.l.color}"><b>Ligne ${esc(g.l.ref)}</b> de « ${esc(g.x.name || 'arrêt')} » à « ${esc(g.y.name || 'arrêt')} » · ${m(g.d)}</li>`).join('');
+    document.getElementById('spItiRes').innerHTML = `<p class="iti-t">Environ <b>${Math.round(r.t)} min</b>${r.legs.length === 1 ? ' à pied (aucun bus utile tout près)' : ''}</p><ol class="iti-steps">${steps}</ol>
+      <p class="iti-note">Estimation : attente moyenne de ${WAIT} min par bus, sans le trafic réel.</p>`;
+    const bb = feats.flatMap(f => f.geometry.coordinates).reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [180, 90, -180, -90]);
+    userTouched = true; G.spin = false;
+    map.fitBounds(bb, { padding: innerWidth > 900 ? { top: 130, bottom: 60, left: 380, right: 320 } : { top: 100, bottom: 320, left: 30, right: 30 }, pitch: 40, duration: 1500 });
+  }
+  map.on('click', e => {
+    if (!on || !pick) return; const p = [e.lngLat.lng, e.lngLat.lat];
+    if (pick === 1) { pA = p; mA && mA.remove(); mA = new maplibregl.Marker({ element: pin('A') }).setLngLat(p).addTo(map); pick = 2; document.getElementById('spIti').textContent = "Touche maintenant l'arrivée (B)"; return; }
+    mB && mB.remove(); mB = new maplibregl.Marker({ element: pin('B') }).setLngLat(p).addTo(map); pick = 0;
+    setTimeout(() => { window.AQ_PICKING = false; document.body.classList.remove('picking'); }, 50); map.getCanvas().style.cursor = '';
+    document.getElementById('spIti').textContent = 'Nouvel itinéraire'; showIti(pA, p);
+  });
+  panel.querySelector('#spIti').onclick = async () => { SFX.click(); if (sel >= 0) selectLine(-1); clearIti(); pick = 1; window.AQ_PICKING = true; document.body.classList.add('picking');
+    document.getElementById('spIti').textContent = 'Touche la carte au départ (A)…'; map.getCanvas().style.cursor = 'crosshair'; };
 
   /* ---------- les bus (simulés) : petits traits allongés, orientés dans leur sens de marche ---------- */
   function draw(t) {
@@ -185,7 +261,7 @@
       panel.hidden = !!quiet; paintPanel();
       if (!quiet) toast(`${data.lines.length} lignes SOTRA · bus simulés`, '', 1500);
     } else {
-      if (sel >= 0) selectLine(-1);
+      if (sel >= 0) selectLine(-1); clearIti();
       vis(['sotra-line', 'sotra-stop', 'sotra-stop-name'], false); cv.hidden = true; panel.hidden = true; cancelAnimationFrame(raf); popup && popup.remove();
     }
     try { localStorage.setItem('aq-sotra', on ? '1' : ''); } catch (e) { /* rien */ }

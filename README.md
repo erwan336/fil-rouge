@@ -56,9 +56,13 @@ data/batiments-daloa.geojson   659 bâtiments typés de Daloa (OpenStreetMap)
 
 OpenStreetMap ne donne que des **points** pour les quartiers de Daloa, pas leurs contours. Le jeu trace donc des **polygones de Thiessen** : chaque endroit est rattaché au point de quartier le plus proche, dans la commune de Daloa et à moins de 1,6 km d'un quartier. Les limites sont donc approximatives.
 
-## Bus SOTRA
+## Bus SOTRA et itinéraires
 
-Bouton « Bus SOTRA » : les 85 lignes réelles et 3 826 arrêts (OpenStreetMap, `data/sotra.json`). Les bus qui roulent sont **simulés** : la SOTRA ne publie pas la position de ses bus en données ouvertes.
+Bouton « Bus SOTRA » : 112 lignes réelles et 5 845 arrêts nommés (OpenStreetMap, `data/sotra.json`), filtre par commune, lignes listées par commune, itinéraire d'une seule ligne. **Itinéraire** : on touche un départ et une arrivée, le site propose la marche et une ou deux lignes SOTRA (temps estimé). Les bus qui roulent sont **simulés**.
+
+## Vie quotidienne
+
+Bouton « Vie quotidienne » (`js/ville.js`, `data/ville.json`) : santé, pharmacies, écoles, universités, marchés, banques, gares routières et taxis, bateaux-bus (STL, SOTRA, Citrans) et débarcadères. La fiche de chaque commune donne le nombre de services et un indicateur « accès aux services » (services essentiels et arrêts de bus par km², classement sur 10).
 
 ## Données et outils
 

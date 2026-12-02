@@ -125,6 +125,7 @@ function selectCommune(c, fromUser) {
   $('selTag').textContent = factOf(c).text;
   $('selStats').innerHTML = `<dt>Superficie</dt><dd>${nf(c.area, 1)} km²</dd><dt>Taille</dt><dd>${c.rank === 1 ? 'la plus grande' : c.rank === COMS.length ? 'la plus petite' : c.rank + 'e / ' + COMS.length}</dd>
     <dt>Bâtiments typés</dt><dd>${nf(total)}</dd><dt>Position</dt><dd>${Math.abs(c.label[1]).toFixed(3)}° N · ${Math.abs(c.label[0]).toFixed(3)}° O</dd>`;
+  if (window.villeStats) $('selStats').insertAdjacentHTML('beforeend', window.villeStats(c));
   $('selBars').innerHTML = BTYPES.map((b, i) => n[i] ? `<i style="flex:${n[i]};background:${b.color}" title="${b.label} : ${n[i]}"></i>` : '').join('');
   rings.forEach(r => r.getElement().classList.toggle('on', r._com === c));
   replay($('selCard')); renderTop(); renderSensors();
@@ -236,7 +237,7 @@ map.on('load', () => {
   });
   map.on('mouseleave', 'com-fill', () => { if (hoverOn) { hoverOn = false; holdUntil = Date.now() + 15000; } });   // on garde la commune le temps de lire
   map.on('click', 'com-fill', e => {
-    if (!onHome() || !e.features.length) return;
+    if (!onHome() || !e.features.length || window.AQ_PICKING) return;
     const c = byId(e.features[0].id); if (c) { selectCommune(c, true); holdUntil = Date.now() + 15000; }   // clic sur la surface : la fiche change, sans zoom (le zoom se fait sur le repère ou le nom)
   });
   loadWeather(true); loadAirSea(true);
