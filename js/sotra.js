@@ -271,6 +271,7 @@
     if (bus) { const nb = bus.legs.filter(g => g.k === 'bus').length, boat = bus.legs.some(g => g.k === 'bus' && g.l.ferry);
       opts.push({ k: 'bus', t: bus.t, legs: bus.legs, title: (boat ? 'Bus SOTRA + bateau-bus' : 'Bus SOTRA') + (nb > 1 ? ` · ${nb - 1} correspondance${nb > 2 ? 's' : ''}` : ' · direct') }); }
     if (car) opts.push({ k: 'car', t: car.t, car, same, title: same ? `Wôrô-wôrô (taxi partagé de ${ca.name})` : 'Taxi compteur' });
+    if (car) opts.push({ k: 'car', t: car.t - 5 + 7, car, vtc: true, title: 'VTC (voiture réservée par application)' });
     if (car && !same) opts.push({ k: 'car', t: car.t * 1.15 + 6, car, same: true, woro: true, title: 'Wôrô-wôrô (avec changement de commune)' });
     if (dWalk < 7) opts.push({ k: 'walk', t: dWalk / WALK * 60, d: dWalk, title: 'À pied' });
     if (!bus) opts.push({ k: 'none', t: 1e9, title: 'Bus SOTRA : aucun trajet trouvé à moins de 1,5 km' });
@@ -279,6 +280,7 @@
   function stepsOf(o) {
     if (o.k === 'none') return ['Aucun arrêt SOTRA utile près du départ ou de l\'arrivée : essayez le taxi ou le wôrô-wôrô.'];
     if (o.k === 'walk') return [`Marchez ${mn(o.t)} min (${m(o.d)}) jusqu'à votre destination.`];
+    if (o.vtc) return ['Commandez un VTC depuis votre application : le chauffeur vient vous chercher à votre position.', `Environ ${mn(o.car.t - 5)} min de trajet pour ${m(o.car.d)}, plus environ 7 min d'attente du chauffeur, selon la circulation.`, "Le prix est affiché dans l'application avant de confirmer."];
     if (o.woro) return ['Prenez un wôrô-wôrô jusqu\'à la gare de votre commune, puis un autre wôrô-wôrô (ou un gbaka) vers la commune d\'arrivée.', `Environ ${mn(o.t)} min au total, attentes comprises, selon la circulation.`];
     if (o.k === 'car') return [o.same ? `Prenez un wôrô-wôrô vers votre destination (taxi partagé : il prend d'autres passagers sur sa route).` : `Prenez un taxi compteur (orange) jusqu'à votre destination.`,
       `Environ ${mn(o.car.t)} min pour ${m(o.car.d)}, attente comprise, selon la circulation.`];
@@ -301,7 +303,7 @@
     const o = opts[cur], feats = [];
     if (o.k === 'bus') o.legs.forEach(g => { if (g.k === 'walk') feats.push({ type: 'Feature', properties: { k: 'walk', c: '#13262f' }, geometry: { type: 'LineString', coordinates: [g.a, g.b] } });
       else feats.push({ type: 'Feature', properties: { k: 'bus', c: g.l.color }, geometry: { type: 'LineString', coordinates: slice(g.l, sOn(g.l, g.x.p), sOn(g.l, g.y.p)) } }); });
-    else if (o.k === 'car') feats.push({ type: 'Feature', properties: { k: 'bus', c: o.same ? '#2f9d58' : '#f77f00' }, geometry: { type: 'LineString', coordinates: o.car.line } });
+    else if (o.k === 'car') feats.push({ type: 'Feature', properties: { k: 'bus', c: o.vtc ? '#6a4fb3' : o.same ? '#2f9d58' : '#f77f00' }, geometry: { type: 'LineString', coordinates: o.car.line } });
     else if (o.k === 'walk') feats.push({ type: 'Feature', properties: { k: 'walk', c: '#13262f' }, geometry: { type: 'LineString', coordinates: [pA, pB] } });
     if (!map.getSource('iti')) {
       map.addSource('iti', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
