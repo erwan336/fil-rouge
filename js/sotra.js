@@ -22,7 +22,10 @@
   const panel = document.createElement('aside'); panel.className = 'sotra-panel'; panel.hidden = true;
   panel.innerHTML = `<div class="sp-top"><b>Bus SOTRA</b><button class="x" id="spClose" aria-label="Fermer le panneau"><i data-ic="close"></i></button></div>
     <p class="sp-note">Coche les communes : seules les lignes qui y passent restent affichées. Bus simulés.</p>
-    <div class="sp-iti"><button id="spIti" class="sp-iti-go">Itinéraire : choisir départ et arrivée</button><div id="spItiRes"></div></div>
+    <div class="sp-iti"><p class="vp-h">Itinéraire</p>
+      <div class="iti-f"><span class="iti-k">A</span><input id="itA" type="text" placeholder="Départ : adresse, quartier, lieu…" autocomplete="off"><button id="itAM" title="Choisir sur la carte" aria-label="Choisir le départ sur la carte"><i data-ic="pin"></i></button></div><ul class="iti-list" id="itAL"></ul>
+      <div class="iti-f"><span class="iti-k">B</span><input id="itB" type="text" placeholder="Arrivée : adresse, quartier, lieu…" autocomplete="off"><button id="itBM" title="Choisir sur la carte" aria-label="Choisir l'arrivée sur la carte"><i data-ic="pin"></i></button></div><ul class="iti-list" id="itBL"></ul>
+      <button id="spIti" class="sp-iti-clear">Effacer</button><div id="spItiRes"></div></div>
     <div class="sp-act"><button id="spAll">Tout cocher</button><button id="spNone">Tout décocher</button></div>
     <div class="sp-sel" id="spSel" hidden></div>
     <ul class="sp-list" id="spList"></ul>
@@ -152,55 +155,106 @@
     return data;
   }
 
-  /* ---------- itinéraire : marche + une ou deux lignes SOTRA ----------
-     temps estimés : marche 4,5 km/h, bus 18 km/h, 8 min d'attente par bus */
+  /* ---------- itinéraire « comme sur une appli » : bus SOTRA, wôrô-wôrô ou taxi, à pied ----------
+     Temps estimés : marche 4,5 km/h, bus 18 km/h + 8 min d'attente, voiture = trajet routier OSRM × 1,4 (trafic) + 5 min d'attente.
+     Adresses : recherche OpenStreetMap (Nominatim), limitée à Abidjan. */
   const WALK = 4.5, BUS = 18, WAIT = 8, NEAR = .8;
   const kmD = (a, b) => dist(a, b);
-  function sOn(l, p) {                             // position (km) d'un point sur une ligne : projection sur le tracé
+  function sOn(l, p) {                             // position (km) d'un point sur une ligne : projection sur le tracé (mémorisée)
+    const key = p[0] + ',' + p[1]; l.sc = l.sc || new Map(); if (l.sc.has(key)) return l.sc.get(key);
     let best = 1e9, bs = 0;
     for (let i = 1; i < l.line.length; i++) { const a = l.line[i - 1], b = l.line[i], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-12;
       const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)), q = [a[0] + dx * t, a[1] + dy * t], d = kmD(p, q);
       if (d < best) { best = d; bs = l.cum[i - 1] + (l.cum[i] - l.cum[i - 1]) * t; } }
-    return bs;
+    l.sc.set(key, bs); return bs;
   }
   function slice(l, s1, s2) { const a = Math.min(s1, s2), b = Math.max(s1, s2), out = [posOn(l, a)];
-    l.line.forEach((p, i) => { if (l.cum[i] > a && l.cum[i] < b) out.push(p); }); out.push(posOn(l, b)); return out; }
-  function plan(A, B) {
-    const byRef = new Map(data.lines.map(l => [l.ref, l]));
-    const st = [...allStops.values()];
-    const near = P => st.map(x => ({ x, w: kmD(P, x.p) })).filter(o => o.w < NAMED(o)).sort((a, b) => a.w - b.w).slice(0, 25);
-    const NAMED = () => NEAR;
-    const nA = near(A), nB = near(B);
-    const direct = kmD(A, B), walkOnly = { t: direct * 1.25 / WALK * 60, legs: [{ k: 'walk', a: A, b: B, d: direct * 1.25 }] };
-    let best = walkOnly;
+    l.line.forEach((p, i) => { if (l.cum[i] > a && l.cum[i] < b) out.push(p); }); out.push(posOn(l, b)); return s1 <= s2 ? out : out.reverse(); }
+  function planBus(A, B) {
+    const byRef = new Map(data.lines.map(l => [l.ref, l])), st = [...allStops.values()];
+    const near = P => st.map(x => ({ x, w: kmD(P, x.p) })).filter(o => o.w < NEAR).sort((a, b) => a.w - b.w).slice(0, 25);
+    const nA = near(A), nB = near(B); let best = null;
     const ride = (l, x, y) => Math.abs(sOn(l, y.p) - sOn(l, x.p));
-    // un seul bus
     for (const a of nA) for (const b of nB) for (const r of a.x.refs) { if (!b.x.refs.has(r)) continue; const l = byRef.get(r); if (!l) continue;
-      const d = ride(l, a.x, b.x), t = (a.w + b.w) * 1.25 / WALK * 60 + WAIT + d / BUS * 60;
-      if (t < best.t) best = { t, legs: [{ k: 'walk', a: A, b: a.x.p, d: a.w * 1.25 }, { k: 'bus', l, x: a.x, y: b.x, d }, { k: 'walk', a: b.x.p, b: B, d: b.w * 1.25 }] }; }
-    // deux bus, avec correspondance à un arrêt commun
+      const d = ride(l, a.x, b.x); if (d < .3) continue; const t = (a.w + b.w) * 1.25 / WALK * 60 + WAIT + d / BUS * 60;
+      if (!best || t < best.t) best = { t, legs: [{ k: 'walk', a: A, b: a.x.p, d: a.w * 1.25, to: a.x }, { k: 'bus', l, x: a.x, y: b.x, d }, { k: 'walk', a: b.x.p, b: B, d: b.w * 1.25 }] }; }
     const linesA = new Map(), linesB = new Map();
     nA.forEach(a => a.x.refs.forEach(r => { if (!linesA.has(r) || linesA.get(r).w > a.w) linesA.set(r, a); }));
     nB.forEach(b => b.x.refs.forEach(r => { if (!linesB.has(r) || linesB.get(r).w > b.w) linesB.set(r, b); }));
     for (const [ra, a] of linesA) for (const [rb, b] of linesB) {
       if (ra === rb) continue; const la = byRef.get(ra), lb = byRef.get(rb); if (!la || !lb) continue;
       for (const x of st) { if (!x.refs.has(ra) || !x.refs.has(rb)) continue;
-        const d1 = ride(la, a.x, x), d2 = ride(lb, x, b.x), t = (a.w + b.w) * 1.25 / WALK * 60 + 2 * WAIT + (d1 + d2) / BUS * 60;
-        if (t < best.t) best = { t, legs: [{ k: 'walk', a: A, b: a.x.p, d: a.w * 1.25 }, { k: 'bus', l: la, x: a.x, y: x, d: d1 }, { k: 'bus', l: lb, x, y: b.x, d: d2 }, { k: 'walk', a: b.x.p, b: B, d: b.w * 1.25 }] }; } }
+        const d1 = ride(la, a.x, x), d2 = ride(lb, x, b.x); if (d1 < .3 || d2 < .3) continue;
+        const t = (a.w + b.w) * 1.25 / WALK * 60 + 2 * WAIT + (d1 + d2) / BUS * 60;
+        if (!best || t < best.t) best = { t, legs: [{ k: 'walk', a: A, b: a.x.p, d: a.w * 1.25, to: a.x }, { k: 'bus', l: la, x: a.x, y: x, d: d1 }, { k: 'bus', l: lb, x, y: b.x, d: d2, corr: true }, { k: 'walk', a: b.x.p, b: B, d: b.w * 1.25 }] }; } }
     return best;
   }
-  let pick = 0, pA = null, mA = null, mB = null;
+  async function planCar(A, B) {
+    try {
+      const ac = new AbortController(); setTimeout(() => ac.abort(), 6000);              // pas plus de 6 s d'attente
+      const r = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${A[0]},${A[1]};${B[0]},${B[1]}?overview=full&geometries=geojson`, { signal: ac.signal })).json();
+      if (r.code !== 'Ok') return null; const o = r.routes[0];
+      return { t: o.duration / 60 * 1.4 + 5, d: o.distance / 1000, line: o.geometry.coordinates };
+    } catch (e) { const d = kmD(A, B) * 1.35; return { t: d / 22 * 60 + 5, d, line: [A, B] }; }   // hors ligne : estimation à vol d'oiseau
+  }
+  /* gares routières proches (pour dire « jusqu'à la gare de… ») */
+  let gares = null;
+  async function loadGares() { if (gares) return gares; try { const v = await (await fetch('data/ville.json')).json(); gares = v.pts.filter(p => p[2] === 'gare' && p[3]); } catch (e) { gares = []; } return gares; }
+  const gareNear = p => { let best = null, bd = .25; (gares || []).forEach(g => { const d = kmD(p, [g[0], g[1]]); if (d < bd) { bd = d; best = g[3]; } }); return best; };
+  const mn = x => Math.max(1, Math.round(x)), m = d => d < 1 ? Math.round(d * 100) * 10 + ' m' : d.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' km';
+  function dirOf(l, x, y) { const parts = l.name.split(/\s*[→-]\s*/); if (parts.length < 2) return ''; return sOn(l, y.p) >= sOn(l, x.p) ? parts[parts.length - 1] : parts[0]; }
+  function nStops(l, x, y) { const a = sOn(l, x.p), b = sOn(l, y.p), lo = Math.min(a, b), hi = Math.max(a, b); let n = 0;
+    l.stops.forEach(s => { const v = sOn(l, s); if (v > lo + .02 && v <= hi + .02) n++; }); return Math.max(1, n); }
+
+  let pick = 0, pA = null, pB = null, mA = null, mB = null, opts = [], cur = 0;
   const pin = t => { const e = document.createElement('div'); e.className = 'iti-pin'; e.textContent = t; return e; };
+  function setPoint(which, p, label) {
+    if (which === 'A') { pA = p; mA && mA.remove(); mA = new maplibregl.Marker({ element: pin('A') }).setLngLat(p).addTo(map); }
+    else { pB = p; mB && mB.remove(); mB = new maplibregl.Marker({ element: pin('B') }).setLngLat(p).addTo(map); }
+    const inp = document.getElementById(which === 'A' ? 'itA' : 'itB'); if (label) inp.value = label; else if (!inp.value) inp.value = 'Point sur la carte';
+    if (pA && pB) compute();
+  }
   function clearIti() {
-    mA && mA.remove(); mB && mB.remove(); mA = mB = null; pick = 0; window.AQ_PICKING = false; document.body.classList.remove('picking');
+    mA && mA.remove(); mB && mB.remove(); mA = mB = null; pA = pB = null; pick = 0; opts = [];
+    window.AQ_PICKING = false; document.body.classList.remove('picking');
     const src = map.getSource('iti'); if (src) src.setData({ type: 'FeatureCollection', features: [] });
-    document.getElementById('spItiRes').innerHTML = ''; document.getElementById('spIti').textContent = 'Itinéraire : choisir départ et arrivée';
+    document.getElementById('spItiRes').innerHTML = ''; ['itA', 'itB'].forEach(id => { document.getElementById(id).value = ''; });
     map.getCanvas().style.cursor = '';
   }
-  function showIti(A, B) {
-    const r = plan(A, B), feats = [];
-    r.legs.forEach(g => { if (g.k === 'walk') feats.push({ type: 'Feature', properties: { k: 'walk', c: '#13262f' }, geometry: { type: 'LineString', coordinates: [g.a, g.b] } });
+  async function compute() { try { await compute2(); } catch (e) { document.getElementById('spItiRes').innerHTML = '<p class="iti-note">Calcul impossible : ' + esc(e.message) + '</p>'; } }
+  async function compute2() {
+    const res = document.getElementById('spItiRes'); res.innerHTML = '<p class="iti-note">Calcul des itinéraires…</p>';
+    await loadGares();
+    const bus = planBus(pA, pB), car = await planCar(pA, pB), dWalk = kmD(pA, pB) * 1.25;
+    const ca = communeAt(pA), cb = communeAt(pB), same = ca && cb && ca === cb;
+    opts = [];
+    if (bus) opts.push({ k: 'bus', t: bus.t, legs: bus.legs, title: 'Bus SOTRA' + (bus.legs.filter(g => g.k === 'bus').length > 1 ? ' · 1 correspondance' : '') });
+    if (car) opts.push({ k: 'car', t: car.t, car, same, title: same ? `Wôrô-wôrô (taxi partagé de ${ca.name})` : 'Taxi compteur' });
+    if (dWalk < 4) opts.push({ k: 'walk', t: dWalk / WALK * 60, d: dWalk, title: 'À pied' });
+    opts.sort((a, b) => a.t - b.t); cur = 0; drawIti();
+  }
+  function stepsOf(o) {
+    if (o.k === 'walk') return [`Marchez ${mn(o.t)} min (${m(o.d)}) jusqu'à votre destination.`];
+    if (o.k === 'car') return [o.same ? `Prenez un wôrô-wôrô vers votre destination (taxi partagé : il prend d'autres passagers sur sa route).` : `Prenez un taxi compteur (orange) jusqu'à votre destination.`,
+      `Environ ${mn(o.car.t)} min pour ${m(o.car.d)}, attente comprise, selon la circulation.`];
+    const out = [];
+    o.legs.forEach((g, i) => {
+      if (g.k === 'walk' && i === 0) { const gare = gareNear(g.b); out.push(`Marchez ${mn(g.d / WALK * 60)} min (${m(g.d)}) jusqu'à l'arrêt « ${esc(g.to.name || 'arrêt')} »${gare ? ` (${esc(gare)})` : ''}.`); }
+      else if (g.k === 'bus') { const dir = dirOf(g.l, g.x, g.y), n = nStops(g.l, g.x, g.y);
+        out.push(`${g.corr ? `<b>Correspondance</b> à « ${esc(g.x.name || 'arrêt')} » : prenez` : 'Prenez'} la <b style="color:${g.l.color}">ligne ${esc(g.l.ref)}</b>${dir ? ` direction ${esc(dir)}` : ''} · ${n} arrêt${n > 1 ? 's' : ''} · ${mn(g.d / BUS * 60)} min.`);
+        out.push(`Descendez à « ${esc(g.y.name || 'arrêt')} ».`); }
+      else if (g.k === 'walk') out.push(`Marchez ${mn(g.d / WALK * 60)} min (${m(g.d)}) jusqu'à votre destination.`);
+    });
+    return out;
+  }
+  function drawIti() {
+    const res = document.getElementById('spItiRes');
+    if (!opts.length) { res.innerHTML = '<p class="iti-note">Aucun trajet trouvé.</p>'; return; }
+    const o = opts[cur], feats = [];
+    if (o.k === 'bus') o.legs.forEach(g => { if (g.k === 'walk') feats.push({ type: 'Feature', properties: { k: 'walk', c: '#13262f' }, geometry: { type: 'LineString', coordinates: [g.a, g.b] } });
       else feats.push({ type: 'Feature', properties: { k: 'bus', c: g.l.color }, geometry: { type: 'LineString', coordinates: slice(g.l, sOn(g.l, g.x.p), sOn(g.l, g.y.p)) } }); });
+    else if (o.k === 'car') feats.push({ type: 'Feature', properties: { k: 'bus', c: o.same ? '#2f9d58' : '#f77f00' }, geometry: { type: 'LineString', coordinates: o.car.line } });
+    else feats.push({ type: 'Feature', properties: { k: 'walk', c: '#13262f' }, geometry: { type: 'LineString', coordinates: [pA, pB] } });
     if (!map.getSource('iti')) {
       map.addSource('iti', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addLayer({ id: 'iti-bus-halo', type: 'line', source: 'iti', filter: ['==', ['get', 'k'], 'bus'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 11 } });
@@ -208,24 +262,37 @@
       map.addLayer({ id: 'iti-walk', type: 'line', source: 'iti', filter: ['==', ['get', 'k'], 'walk'], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#13262f', 'line-width': 3, 'line-dasharray': [.5, 1.6] } });
     }
     map.getSource('iti').setData({ type: 'FeatureCollection', features: feats });
-    const m = d => d < 1 ? Math.round(d * 100) * 10 + ' m' : d.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' km';
-    const steps = r.legs.map(g => g.k === 'walk' ? `<li class="w"><b>À pied</b> ${m(g.d)} · ${Math.max(1, Math.round(g.d / WALK * 60))} min</li>`
-      : `<li style="--c:${g.l.color}"><b>Ligne ${esc(g.l.ref)}</b> de « ${esc(g.x.name || 'arrêt')} » à « ${esc(g.y.name || 'arrêt')} » · ${m(g.d)}</li>`).join('');
-    document.getElementById('spItiRes').innerHTML = `<p class="iti-t">Environ <b>${Math.round(r.t)} min</b>${r.legs.length === 1 ? ' à pied (aucun bus utile tout près)' : ''}</p><ol class="iti-steps">${steps}</ol>
-      <p class="iti-note">Estimation : attente moyenne de ${WAIT} min par bus, sans le trafic réel.</p>`;
-    const bb = feats.flatMap(f => f.geometry.coordinates).reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [180, 90, -180, -90]);
+    res.innerHTML = `<div class="iti-opts">${opts.map((x, i) => `<button data-o="${i}" class="${i === cur ? 'on' : ''}"><span>${esc(x.title)}</span><b>${mn(x.t)} min</b></button>`).join('')}</div>
+      <ol class="iti-steps">${stepsOf(o).map(t => `<li>${t}</li>`).join('')}</ol>
+      <p class="iti-note">Temps estimés : attente moyenne de ${WAIT} min par bus ; voiture selon un trafic moyen, pas en direct.</p>`;
+    const bb = feats.flatMap(f => f.geometry.coordinates).concat([pA, pB]).reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [180, 90, -180, -90]);
     userTouched = true; G.spin = false;
-    map.fitBounds(bb, { padding: innerWidth > 900 ? { top: 130, bottom: 60, left: 380, right: 320 } : { top: 100, bottom: 320, left: 30, right: 30 }, pitch: 40, duration: 1500 });
+    map.fitBounds(bb, { padding: innerWidth > 900 ? { top: 130, bottom: 60, left: 380, right: 320 } : { top: 100, bottom: 360, left: 30, right: 30 }, pitch: 40, duration: 1400 });
   }
-  map.on('click', e => {
-    if (!on || !pick) return; const p = [e.lngLat.lng, e.lngLat.lat];
-    if (pick === 1) { pA = p; mA && mA.remove(); mA = new maplibregl.Marker({ element: pin('A') }).setLngLat(p).addTo(map); pick = 2; document.getElementById('spIti').textContent = "Touche maintenant l'arrivée (B)"; return; }
-    mB && mB.remove(); mB = new maplibregl.Marker({ element: pin('B') }).setLngLat(p).addTo(map); pick = 0;
-    setTimeout(() => { window.AQ_PICKING = false; document.body.classList.remove('picking'); }, 50); map.getCanvas().style.cursor = '';
-    document.getElementById('spIti').textContent = 'Nouvel itinéraire'; showIti(pA, p);
+  panel.addEventListener('click', e => { const b = e.target.closest('button[data-o]'); if (b) { SFX.click(); cur = +b.dataset.o; drawIti(); } });
+  /* recherche d'adresse (OpenStreetMap), limitée à Abidjan */
+  let searchT = null;
+  async function search(which) {
+    const inp = document.getElementById(which === 'A' ? 'itA' : 'itB'), box = document.getElementById(which === 'A' ? 'itAL' : 'itBL'), q = inp.value.trim();
+    if (q.length < 3) { box.innerHTML = ''; return; }
+    try {
+      const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=ci&viewbox=-4.25,5.50,-3.75,5.15&bounded=1&accept-language=fr&q=${encodeURIComponent(q)}`)).json();
+      box.innerHTML = r.length ? r.map(x => `<li><button data-w="${which}" data-ll="${x.lon},${x.lat}">${esc(x.display_name.split(',').slice(0, 3).join(','))}</button></li>`).join('') : '<li class="iti-none">Aucune adresse trouvée</li>';
+    } catch (e) { box.innerHTML = '<li class="iti-none">Recherche indisponible (connexion ?)</li>'; }
+  }
+  ['A', 'B'].forEach(w => {
+    const inp = document.getElementById('it' + w);
+    inp.addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(() => search(w), 600); });     // une recherche par pause de frappe
+    document.getElementById('it' + w + 'M').onclick = () => { SFX.click(); if (sel >= 0) selectLine(-1); pick = w === 'A' ? 1 : 2; window.AQ_PICKING = true; document.body.classList.add('picking'); map.getCanvas().style.cursor = 'crosshair'; toast(`Touche la carte : ${w === 'A' ? 'départ' : 'arrivée'}`, '', 1200); };
   });
-  panel.querySelector('#spIti').onclick = async () => { SFX.click(); if (sel >= 0) selectLine(-1); clearIti(); pick = 1; window.AQ_PICKING = true; document.body.classList.add('picking');
-    document.getElementById('spIti').textContent = 'Touche la carte au départ (A)…'; map.getCanvas().style.cursor = 'crosshair'; };
+  panel.addEventListener('click', e => { const b = e.target.closest('button[data-ll]'); if (!b) return; SFX.click();
+    const p = b.dataset.ll.split(',').map(Number); document.getElementById('it' + b.dataset.w + 'L').innerHTML = ''; setPoint(b.dataset.w, p, b.textContent); });
+  map.on('click', e => {
+    if (!on || !pick) return; const p = [e.lngLat.lng, e.lngLat.lat], w = pick === 1 ? 'A' : 'B';
+    pick = 0; setTimeout(() => { window.AQ_PICKING = false; document.body.classList.remove('picking'); }, 50); map.getCanvas().style.cursor = '';
+    document.getElementById('it' + w).value = ''; setPoint(w, p);
+  });
+  panel.querySelector('#spIti').onclick = () => { SFX.click(); clearIti(); };
 
   /* ---------- les bus (simulés) : petits traits allongés, orientés dans leur sens de marche ---------- */
   function draw(t) {

@@ -713,3 +713,21 @@ body.home.panel-open .hq-play{gap:0;padding-block:10px}
   body.home .sotra-panel,.sotra-panel{top:auto;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));width:auto;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 62px);max-height:46vh}
 }
 @media (max-width:900px) and (orientation:portrait) and (min-width:700px){body.home .sotra-panel{max-height:40vh}}
+
+/* ---------- itinéraire : adresses et options ---------- */
+.iti-f{display:grid;grid-template-columns:22px 1fr 32px;gap:6px;align-items:center;margin:0 0 4px}
+.iti-k{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font:700 11px var(--mono)}
+.iti-f input{min-width:0;padding:7px 8px;border:1px solid var(--rule-strong);border-radius:2px;background:var(--surface-solid);color:var(--ink);font:inherit;font-size:.85rem}
+.iti-f button{height:32px;border:1px solid var(--rule-strong);border-radius:2px;background:none;color:var(--accent);display:grid;place-items:center}
+.iti-list{list-style:none;margin:0 0 4px 28px;padding:0}
+.iti-list button{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--rule);padding:5px 4px;font-size:.76rem;color:var(--ink)}
+.iti-list button:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.iti-none{font-size:.74rem;color:var(--muted);padding:4px}
+.sp-iti-clear{width:100%;margin:2px 0 6px;background:none;border:1px solid var(--rule-strong);border-radius:2px;padding:5px;font-size:.74rem;color:var(--muted)}
+.iti-opts{display:flex;flex-direction:column;gap:4px;margin:4px 0 8px}
+.iti-opts button{display:flex;justify-content:space-between;gap:8px;align-items:center;background:none;border:1px solid var(--rule-strong);border-radius:2px;padding:7px 8px;color:var(--ink);font-size:.8rem;text-align:left}
+.iti-opts button b{font-family:var(--mono);font-size:.82rem;white-space:nowrap}
+.iti-opts button.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.iti-steps{list-style:decimal;padding-left:20px}
+.iti-steps li{border-left:0;background:none;padding:3px 0}
+.sp-iti input{-webkit-user-select:text;user-select:text}
