@@ -44,7 +44,8 @@
     mission: `${SH}<path d="M10 28h44v22a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4z" fill="url(#pgN)"/><path d="M10 28c0-9 8-16 22-16s22 7 22 16z" fill="#b8702f"/><rect x="10" y="27" width="44" height="5" fill="url(#pgY)"/><rect x="28" y="30" width="8" height="10" rx="2" fill="url(#pgY)"/><circle cx="32" cy="35" r="1.6" fill="#7a3d10"/><path d="M46 8l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z" fill="url(#pgY)"/>`,
     explore: `${SH}<circle cx="32" cy="30" r="23" fill="url(#pgN)"/><circle cx="32" cy="30" r="18" fill="url(#pgW)"/><path d="M32 14l5 16H27z" fill="url(#pgR)"/><path d="M32 46l-5-16h10z" fill="#9aa7b4"/><circle cx="32" cy="30" r="3" fill="#1b242d"/><path d="M32 13v3M32 44v3M15 30h3M46 30h3" stroke="#1b242d" stroke-width="2" stroke-linecap="round"/>`
   };
-  const ill = k => k === 'bus' ? '<img class="ill" src="img/bus-96.png" alt="" width="96" height="96">'   // icône bus fournie (Icons8, style Cool)
+  const PNG = ['bus', 'route', 'pharma', 'sante', 'marche', 'bateau'];   // icônes fournies (Icons8) : bus, itinéraire, pharmacie, hôpital, marché, bateau
+  const ill = k => PNG.includes(k) ? `<img class="ill" src="img/${k}-96.png" alt="" width="96" height="96">`
     : `<svg class="ill" viewBox="0 0 64 64" aria-hidden="true">${ILL[k]}</svg>`;
 
   const QUICK = [
@@ -102,7 +103,7 @@
           ${PINS.map(([x, y]) => `<span class="pt-pin" style="left:${x}%;top:${y}%"><i>${ill('bus')}</i></span>`).join('')}<span class="pt-me" style="left:52%;top:58%"></span><span class="pt-loc">${line(L.locate)}</span></button></div>
         <div><div class="pt-row-h"><h2>Prochains départs</h2><button class="pt-link" id="ptAll">Tout voir ${line(L.chev)}</button></div>
           <ul class="pt-deps" id="ptDeps"><li class="pt-empty">Chargement des lignes…</li></ul>
-          <p class="pt-note">Départs simulés d'après les vraies lignes : pas encore de position réelle des bus. Icône bus : <a href="https://icons8.com" target="_blank" rel="noopener">Icons8</a>.</p></div>
+          <p class="pt-note">Départs simulés d'après les vraies lignes : pas encore de position réelle des bus. Icônes : <a href="https://icons8.com" target="_blank" rel="noopener">Icons8</a>.</p></div>
       </section>
 
       <section><div class="pt-row-h"><h2>Nos jeux</h2><button class="pt-link" data-go="jeux">Tout voir ${line(L.chev)}</button></div>
@@ -152,8 +153,11 @@
   function paintComs() {
     const list = coms(), box = $p('#ptComs');
     if (!list.length) { el.querySelector('.pt-coms-s').hidden = true; return; }
-    box.innerHTML = list.map(c => { let f = {}; try { f = factOf(c) || {}; } catch (e) { /* rien */ }
-      return `<button class="pt-ccard" data-com="${esc(c.name)}"><span class="pt-photo"><img src="img/communes/${slug(c.name)}.jpg" alt="Vue aérienne de ${esc(c.name)}" loading="lazy">${f.tag ? `<i>${esc(f.tag)}</i>` : ''}</span>
+    // vraies photos (dossier COMMUNE_ABIDJAN, réduites) : fondu enchaîné satellite ↔ photo, en CSS, décalé d'une carte à l'autre
+    const PHOTOS = ['abobo', 'adjame', 'attecoube', 'cocody', 'koumassi', 'plateau', 'yopougon'];
+    box.innerHTML = list.map((c, k) => { let f = {}; try { f = factOf(c) || {}; } catch (e) { /* rien */ }
+      const s = slug(c.name), ph = PHOTOS.includes(s);
+      return `<button class="pt-ccard" data-com="${esc(c.name)}"><span class="pt-photo${ph ? ' has-ph' : ''}" style="--d:-${(k * 1.7).toFixed(1)}s"><img src="img/communes/${s}.jpg" alt="Vue aérienne de ${esc(c.name)}" loading="lazy">${ph ? `<img class="pt-ph" src="img/communes/photo/${s}.jpg" alt="Photo de ${esc(c.name)}" loading="lazy"><span class="pt-kind" aria-hidden="true"><b>Satellite</b><b>Photo</b></span>` : ''}${f.tag ? `<i>${esc(f.tag)}</i>` : ''}</span>
         <b>${esc(c.name)}</b><small>${esc((f.text || '').split(/[.:;]/)[0])}</small></button>`; }).join('');
   }
 

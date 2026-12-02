@@ -169,3 +169,13 @@
 .pt img.ill{object-fit:contain}
 .pt-note a{color:inherit}
 .pt-pin img.ill{transform:rotate(45deg);width:26px;height:26px}
+/* communes : fondu enchaîné satellite ↔ vraie photo (CSS, opacité seule : calculé à part par la carte graphique) */
+.pt-photo .pt-ph{position:absolute;inset:0;opacity:0;will-change:opacity;animation:ptSwap 10s cubic-bezier(.77,0,.175,1) var(--d,0s) infinite}
+@keyframes ptSwap{0%,42%{opacity:0}50%,92%{opacity:1}100%{opacity:0}}
+.pt-kind{position:absolute;left:10px;bottom:10px;display:grid;font-size:.72rem;font-weight:700;letter-spacing:.02em}
+.pt-kind b{grid-area:1/1;padding:4px 9px;border-radius:999px;background:#13262fcc;color:#fff;animation:ptSwap 10s cubic-bezier(.77,0,.175,1) var(--d,0s) infinite}
+.pt-kind b:first-child{animation-name:ptSwapInv}
+@keyframes ptSwapInv{0%,42%{opacity:1}50%,92%{opacity:0}100%{opacity:1}}
+@media (hover:hover) and (pointer:fine){.pt-ccard:hover .pt-ph,.pt-ccard:hover .pt-kind b{animation-play-state:paused}}
+@media (prefers-reduced-motion:reduce){.pt-photo .pt-ph{opacity:1}.pt-kind b:first-child{opacity:0}.pt-kind b:last-child{opacity:1}}
+.pt-kind b{min-width:84px;text-align:center}
