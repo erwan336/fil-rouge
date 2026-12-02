@@ -1,106 +1,120 @@
 /* =====================================================================
    PAGE D'ACCUEIL « APPLICATION » (portail)
-   - onglets en bas : Accueil · Jeux · Carte · Lignes · Compte
-   - recherche « Où allez-vous ? » → itinéraire (js/sotra.js)
-   - raccourcis : bus, itinéraire, vie quotidienne, pharmacies, santé…
-   - prochains départs (bus simulés)
+   - pleine page sur ordinateur : barre du haut avec onglets illustrés,
+     grande recherche, rangées de cartes (communes, jeux), départs ;
+   - sur téléphone : même contenu en colonne, barre d'onglets en bas ;
+   - icônes illustrées originales (dessinées pour le site) ;
    - connexion Google / Facebook avec Firebase, active dès que
      CONFIG.firebase est rempli dans js/config.js
    ===================================================================== */
 (() => {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const st = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* rien */ } } };
-  const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
-  const IC = {
-    search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
-    user: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.3-3.6 4.2-5.4 7.5-5.4s6.2 1.8 7.5 5.4"/>',
-    home: '<path d="M4 11 12 4l8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z"/>',
-    map: '<path d="m9 4-5 2v14l5-2 6 2 5-2V4l-5 2z"/><path d="M9 4v14M15 6v14"/>',
-    bus: '<rect x="5" y="3.5" width="14" height="14" rx="3"/><path d="M5 10.5h14M8.5 17.5v2.5M15.5 17.5v2.5"/><circle cx="8.5" cy="14" r=".6" fill="currentColor"/><circle cx="15.5" cy="14" r=".6" fill="currentColor"/>',
-    minibus: '<path d="M3 16V8.5A2.5 2.5 0 0 1 5.5 6h10l5 5v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 11h17M8 6v5M13 6v5"/><circle cx="7" cy="17.5" r="1.6"/><circle cx="16.5" cy="17.5" r="1.6"/>',
-    game: '<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r=".9" fill="currentColor"/><circle cx="17.5" cy="13.8" r=".9" fill="currentColor"/>',
-    route: '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8 18h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"/>',
-    pin: '<path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
-    cross: '<path d="M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5z"/>',
-    health: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/><path d="M12 10.5v5M9.5 13h5"/>',
-    basket: '<path d="M4 10h16l-1.6 9a1 1 0 0 1-1 .8H6.6a1 1 0 0 1-1-.8z"/><path d="m8.5 10 3.5-6 3.5 6M10 14v3M14 14v3"/>',
-    boat: '<path d="M3 15.5h18l-2.4 3.6a1 1 0 0 1-.8.4H6.2a1 1 0 0 1-.8-.4z"/><path d="M6 15.5V11h12v4.5M9 11V7.5h6V11"/><path d="M2.5 21c1.6 0 1.6-.8 3.2-.8"/>',
-    station: '<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6M4 20h16"/>',
-    school: '<path d="m2.5 9 9.5-5 9.5 5-9.5 5z"/><path d="M6.5 11v5c1.5 1.6 3.4 2.4 5.5 2.4s4-.8 5.5-2.4v-5"/>',
-    live: '<path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M6 6a8.5 8.5 0 0 0 0 12M18 6a8.5 8.5 0 0 1 0 12"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>',
-    chev: '<path d="m9 5 7 7-7 7"/>',
-    locate: '<path d="m20.5 3.5-17 7.4 7.3 2 2 7.3z"/>',
-    star: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>',
-    out: '<path d="M14 4h4.5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H14M10 16l-4-4 4-4M6 12h9"/>'
+  const line = d => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const L = { search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>', chev: '<path d="m9 5 7 7-7 7"/>', back: '<path d="m15 5-7 7 7 7"/>',
+    live: '<path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/>', locate: '<path d="m20.5 3.5-17 7.4 7.3 2 2 7.3z"/>',
+    out: '<path d="M14 4h4.5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H14M10 16l-4-4 4-4M6 12h9"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>' };
+
+  /* ---------- icônes illustrées (dégradés partagés, ombre douce) ---------- */
+  const G = (id, a, b) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
+  const DEFS = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    ${G('pgO', '#ffb35e', '#e5600b')}${G('pgG', '#63d690', '#178443')}${G('pgB', '#74b8ff', '#1559d1')}${G('pgR', '#ff7d6d', '#cc2a20')}
+    ${G('pgY', '#ffe680', '#eea316')}${G('pgS', '#effaff', '#93c9ef')}${G('pgW', '#ffffff', '#d9e1ea')}${G('pgK', '#56626e', '#1b242d')}
+    ${G('pgP', '#b9a2ff', '#6546cf')}${G('pgN', '#e8ae72', '#94531f')}${G('pgT', '#86e0f4', '#168cb6')}${G('pgL', '#b9e38a', '#4d9b2f')}</defs></svg>`;
+  const SH = '<ellipse cx="32" cy="58" rx="19" ry="3.6" fill="#3b2a18" opacity=".16"/>';
+  const HI = (x, y, w, h, r) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="#fff" opacity=".38"/>`;
+  const ILL = {
+    bus: `${SH}<rect x="13" y="9" width="38" height="41" rx="9" fill="url(#pgO)"/>${HI(16, 11, 32, 5, 2.5)}<rect x="17" y="19" width="30" height="15" rx="3.5" fill="url(#pgS)"/><path d="M19 22l7 10M30 21l6 11" stroke="#fff" stroke-width="2" opacity=".7"/><circle cx="21" cy="42" r="3.2" fill="#fff4b8"/><circle cx="43" cy="42" r="3.2" fill="#fff4b8"/><rect x="27" y="40.5" width="10" height="3" rx="1.5" fill="#8a3a07" opacity=".45"/><rect x="16" y="48" width="8" height="8" rx="2.5" fill="url(#pgK)"/><rect x="40" y="48" width="8" height="8" rx="2.5" fill="url(#pgK)"/><rect x="9" y="20" width="4" height="8" rx="2" fill="url(#pgK)"/><rect x="51" y="20" width="4" height="8" rx="2" fill="url(#pgK)"/>`,
+    gbaka: `${SH}<path d="M6 44V25a7 7 0 0 1 7-7h29l14 13v13a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="url(#pgG)"/>${HI(10, 20, 30, 3, 1.5)}<path d="M11 24h9v9h-9zM23 24h9v9h-9zM35 24h7l8 9H35z" fill="url(#pgS)"/><rect x="6" y="37" width="50" height="3" fill="#fff" opacity=".55"/><circle cx="17" cy="48" r="6" fill="url(#pgK)"/><circle cx="17" cy="48" r="2.2" fill="#c9d2da"/><circle cx="45" cy="48" r="6" fill="url(#pgK)"/><circle cx="45" cy="48" r="2.2" fill="#c9d2da"/><rect x="52" y="38" width="4" height="3" rx="1" fill="#fff4b8"/>`,
+    route: `${SH}<path d="M8 14l16-5 16 5 16-5v39l-16 5-16-5-16 5z" fill="url(#pgW)"/><path d="M24 9v39l16 5V14z" fill="#c8d3de"/><path d="M14 44c6-2 4-12 12-14s12 4 18-6" fill="none" stroke="#e5600b" stroke-width="3" stroke-dasharray="4 3" stroke-linecap="round"/><path d="M46 8a7 7 0 0 1 7 7c0 5-7 12-7 12s-7-7-7-12a7 7 0 0 1 7-7z" fill="url(#pgR)"/><circle cx="46" cy="15" r="2.6" fill="#fff"/><circle cx="14" cy="44" r="3" fill="#1559d1"/>`,
+    vie: `${SH}<path d="M32 5c11 0 19 8 19 18.5C51 37 32 55 32 55S13 37 13 23.5C13 13 21 5 32 5z" fill="url(#pgR)"/>${HI(20, 9, 12, 5, 2.5)}<path d="M22 25l10-8 10 8v11H22z" fill="#fff"/><rect x="29" y="29" width="6" height="7" rx="1" fill="#cc2a20"/><path d="M20 26l12-10 12 10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
+    pharma: `${SH}<path d="M26 10h14v14h14v14H40v14H26V38H12V24h14z" fill="#0f6b34" transform="translate(3 3)"/><path d="M24 8h14v14h14v14H38v14H24V36H10V22h14z" fill="url(#pgG)"/>${HI(26, 10, 10, 4, 2)}<path d="M28 24v10M23 29h10" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/>`,
+    sante: `${SH}<rect x="12" y="18" width="40" height="36" rx="3" fill="url(#pgW)"/><rect x="22" y="8" width="20" height="14" rx="3" fill="url(#pgW)"/><path d="M29.5 10.5h5v3.5H38v5h-3.5v3.5h-5V19H26v-5h3.5z" fill="url(#pgR)"/>${[17, 27, 37].map(x => `<rect x="${x}" y="27" width="7" height="6" rx="1.3" fill="url(#pgS)"/><rect x="${x}" y="37" width="7" height="6" rx="1.3" fill="url(#pgS)"/>`).join('')}<rect x="27" y="45" width="10" height="9" rx="1.5" fill="url(#pgB)"/><rect x="12" y="18" width="40" height="4" fill="#cc2a20" opacity=".8"/>`,
+    marche: `${SH}<circle cx="23" cy="24" r="8" fill="url(#pgO)"/><circle cx="35" cy="21" r="8" fill="url(#pgR)"/><circle cx="43" cy="27" r="7" fill="url(#pgL)"/><path d="M35 13c1-3 4-4 6-3" stroke="#178443" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M8 29h48l-5 22a4 4 0 0 1-4 3H17a4 4 0 0 1-4-3z" fill="url(#pgN)"/><path d="M8 29h48v5H8z" fill="#b8702f"/><path d="M20 37l2 12M32 37v12M44 37l-2 12" stroke="#fff" stroke-width="2.2" opacity=".45" stroke-linecap="round"/>`,
+    ecole: `${SH}<rect x="12" y="38" width="40" height="8" rx="2" fill="url(#pgB)"/><rect x="15" y="46" width="36" height="8" rx="2" fill="url(#pgR)"/><rect x="12" y="38" width="40" height="2.5" fill="#fff" opacity=".4"/><path d="M32 8l26 11-26 11L6 19z" fill="url(#pgK)"/><path d="M18 24v8c4 4 9 5 14 5s10-1 14-5v-8l-14 6z" fill="#2c3742"/><path d="M52 21v12" stroke="url(#pgY)" stroke-width="2.6" stroke-linecap="round"/><circle cx="52" cy="35" r="3" fill="url(#pgY)"/>${HI(22, 12, 14, 3, 1.5)}`,
+    bateau: `${SH}<rect x="22" y="14" width="18" height="12" rx="2.5" fill="url(#pgW)"/><rect x="25" y="17" width="5" height="5" rx="1" fill="url(#pgS)"/><rect x="32" y="17" width="5" height="5" rx="1" fill="url(#pgS)"/><rect x="28" y="8" width="4" height="7" fill="url(#pgO)"/><path d="M8 27h48l-7 15H15z" fill="url(#pgW)"/><path d="M10 31h44l-2 4H12z" fill="url(#pgB)"/><path d="M4 47c5 0 5-3 10-3s5 3 10 3 5-3 10-3 5 3 10 3 5-3 10-3 5 3 6 3v8H4z" fill="url(#pgT)"/>`,
+    home: `${SH}<path d="M14 30h36v24H14z" fill="url(#pgW)"/><path d="M8 32L32 10l24 22" fill="url(#pgO)"/><path d="M8 32L32 10l24 22" fill="none" stroke="#c4510a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><rect x="27" y="39" width="10" height="15" rx="2" fill="url(#pgN)"/><rect x="17" y="36" width="7" height="7" rx="1.2" fill="url(#pgS)"/><rect x="40" y="36" width="7" height="7" rx="1.2" fill="url(#pgS)"/><rect x="42" y="14" width="5" height="9" fill="#a8612b"/>`,
+    jeux: `${SH}<path d="M18 18h28c8 0 12 7 13 17s-2 15-7 15c-4 0-6-4-9-8H21c-3 4-5 8-9 8-5 0-8-5-7-15s5-17 13-17z" fill="url(#pgP)"/>${HI(20, 20, 24, 4, 2)}<path d="M19 27v10M14 32h10" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><circle cx="42" cy="29" r="3" fill="url(#pgY)"/><circle cx="48" cy="35" r="3" fill="url(#pgG)"/><circle cx="36" cy="35" r="3" fill="url(#pgR)"/><circle cx="42" cy="41" r="3" fill="url(#pgB)"/>`,
+    carte: `${SH}<circle cx="32" cy="30" r="22" fill="url(#pgT)"/><path d="M18 18c5-3 9 0 12 3s-2 7 2 9 4 8-1 11-9-2-11-6-6-4-6-9 1-6 4-8zM40 12c4 1 9 5 10 10s-4 2-6 6-5-1-6-5 0-10 2-11z" fill="url(#pgL)"/><ellipse cx="25" cy="17" rx="7" ry="3" fill="#fff" opacity=".35" transform="rotate(-25 25 17)"/>`,
+    lignes: `${SH}<rect x="8" y="12" width="48" height="38" rx="6" fill="url(#pgW)"/><path d="M14 40c8 0 8-18 18-18s10 14 18 14" fill="none" stroke="#e5600b" stroke-width="3.4" stroke-linecap="round"/><path d="M14 22c10 0 14 18 36 18" fill="none" stroke="#1559d1" stroke-width="3.4" stroke-linecap="round"/>${[[14, 40], [32, 22], [50, 36], [14, 22], [50, 40]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.6" fill="#fff" stroke="#1b242d" stroke-width="2"/>`).join('')}`,
+    compte: `${SH}<circle cx="32" cy="30" r="22" fill="url(#pgB)"/><circle cx="32" cy="25" r="8" fill="#fff"/><path d="M17 45c3-7 9-10 15-10s12 3 15 10a22 22 0 0 1-30 0z" fill="#fff"/>${HI(20, 12, 14, 4, 2)}`,
+    find: `${SH}<path d="M8 16l14-5 14 5 14-5v34l-14 5-14-5-14 5z" fill="url(#pgL)"/><path d="M22 11v34l14 5V16z" fill="#7fbf55"/><circle cx="36" cy="28" r="11" fill="url(#pgS)" stroke="url(#pgK)" stroke-width="4"/><path d="M44 36l9 9" stroke="url(#pgO)" stroke-width="6" stroke-linecap="round"/>${HI(30, 21, 8, 3, 1.5)}`,
+    race: `${SH}<path d="M14 8v48" stroke="url(#pgK)" stroke-width="4" stroke-linecap="round"/><path d="M16 10h34l-6 10 6 10H16z" fill="#fff"/>${[0, 1, 2, 3].map(r => [0, 1, 2, 3, 4].map(c => (r + c) % 2 ? '' : `<rect x="${16 + c * 6.8}" y="${10 + r * 5}" width="6.8" height="5" fill="#1b242d"/>`).join('')).join('')}<path d="M16 10h34l-6 10 6 10H16" fill="none" stroke="#1b242d" stroke-width="1.6"/><rect x="26" y="38" width="28" height="10" rx="4" fill="url(#pgR)"/><circle cx="31" cy="50" r="4" fill="url(#pgK)"/><circle cx="49" cy="50" r="4" fill="url(#pgK)"/><circle cx="40" cy="36" r="4.5" fill="url(#pgY)"/>`,
+    sky: `${SH}<path d="M54 12c2 2 0 6-3 9l-8 8 4 20-4 4-9-15-8 8 1 7-3 3-4-8-8-4 3-3 7 1 8-8-15-9 4-4 20 4 8-8c3-3 7-5 9-3z" fill="url(#pgW)"/><path d="M54 12c2 2 0 6-3 9l-8 8-5-5 8-8c3-3 6-6 8-4z" fill="url(#pgB)"/><path d="M43 29l4 20-4 4-4-7zM35 21l-20-4-4 4 7 4z" fill="#c8d3de"/>`,
+    mission: `${SH}<path d="M10 28h44v22a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4z" fill="url(#pgN)"/><path d="M10 28c0-9 8-16 22-16s22 7 22 16z" fill="#b8702f"/><rect x="10" y="27" width="44" height="5" fill="url(#pgY)"/><rect x="28" y="30" width="8" height="10" rx="2" fill="url(#pgY)"/><circle cx="32" cy="35" r="1.6" fill="#7a3d10"/><path d="M46 8l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z" fill="url(#pgY)"/>`,
+    explore: `${SH}<circle cx="32" cy="30" r="23" fill="url(#pgN)"/><circle cx="32" cy="30" r="18" fill="url(#pgW)"/><path d="M32 14l5 16H27z" fill="url(#pgR)"/><path d="M32 46l-5-16h10z" fill="#9aa7b4"/><circle cx="32" cy="30" r="3" fill="#1b242d"/><path d="M32 13v3M32 44v3M15 30h3M46 30h3" stroke="#1b242d" stroke-width="2" stroke-linecap="round"/>`
   };
-  const ic = (k, extra) => svg(IC[k], extra);
-  const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
-  const FB = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1877F2"/><path fill="#fff" d="M13.4 21v-6.9h2.3l.4-2.7h-2.7V9.7c0-.8.2-1.3 1.3-1.3h1.4V6c-.2 0-1.1-.1-2.1-.1-2.1 0-3.5 1.3-3.5 3.6v2h-2.3v2.7h2.3V21z"/></svg>';
+  const ill = k => `<svg class="ill" viewBox="0 0 64 64" aria-hidden="true">${ILL[k]}</svg>`;
 
   const QUICK = [
-    { k: 'bus', label: 'Bus SOTRA', c: '#f07b1d', go: () => AQ_SOTRA.open() },
-    { k: 'route', label: 'Itinéraire', c: '#1673e6', go: () => AQ_SOTRA.open('') },
-    { k: 'pin', label: 'Vie quotidienne', c: '#a8612b', go: () => AQ_VILLE() },
-    { k: 'cross', label: 'Pharmacies', c: '#1f9d55', go: () => AQ_VILLE('pharmacie') },
-    { k: 'health', label: 'Santé', c: '#d63c2e', go: () => AQ_VILLE('sante') },
-    { k: 'basket', label: 'Marchés', c: '#e08a1e', go: () => AQ_VILLE('marche') },
-    { k: 'school', label: 'Écoles', c: '#2a7fc0', go: () => AQ_VILLE('ecole') },
-    { k: 'boat', label: 'Bateaux-bus', c: '#0f8fb8', go: () => AQ_VILLE('port') }
+    { k: 'bus', label: 'Bus SOTRA', sub: '112 lignes', go: () => AQ_SOTRA.open() },
+    { k: 'route', label: 'Itinéraire', sub: 'bus, gbaka, taxi', go: () => AQ_SOTRA.open('') },
+    { k: 'gbaka', label: 'Gbaka', sub: 'gares routières', go: () => AQ_VILLE('gare') },
+    { k: 'vie', label: 'Vie quotidienne', sub: 'tous les services', go: () => AQ_VILLE() },
+    { k: 'pharma', label: 'Pharmacies', sub: 'près de chez vous', go: () => AQ_VILLE('pharmacie') },
+    { k: 'sante', label: 'Santé', sub: 'hôpitaux, cliniques', go: () => AQ_VILLE('sante') },
+    { k: 'marche', label: 'Marchés', sub: 'grands marchés', go: () => AQ_VILLE('marche') },
+    { k: 'ecole', label: 'Écoles', sub: 'écoles, universités', go: () => AQ_VILLE('ecole') },
+    { k: 'bateau', label: 'Bateaux-bus', sub: 'sur la lagune', go: () => AQ_VILLE('port') }
   ];
   const GAMES = [
-    { m: 'find', t: 'Trouve la commune', s: "Un nom s'affiche : touche la bonne commune.", c: '#f07b1d' },
-    { m: 'race', t: "Grand Prix d'Abidjan", s: 'Course de karts sur deux circuits, dans les vraies rues.', c: '#d63c2e' },
-    { m: 'sky', t: 'Survol en avion', s: "Décolle de l'aéroport, devine le quartier survolé.", c: '#1673e6' },
-    { m: 'mission', t: 'Missions', s: "Retrouve un lieu célèbre à l'aide des pistes.", c: '#1f9d55' },
-    { m: 'explore', t: 'Explorer', s: 'Carte libre, fiches et mesures de distance.', c: '#a8612b' }
+    { m: 'find', k: 'find', t: 'Trouve la commune', s: "Un nom s'affiche : touche la bonne commune.", bg: '#ffe2c4,#ffb877' },
+    { m: 'race', k: 'race', t: "Grand Prix d'Abidjan", s: 'Course de karts sur deux circuits, dans les vraies rues.', bg: '#ffd6d1,#ff8f80' },
+    { m: 'sky', k: 'sky', t: 'Survol en avion', s: "Décolle de l'aéroport, devine le quartier survolé.", bg: '#d6ebff,#8cc2ff' },
+    { m: 'mission', k: 'mission', t: 'Missions', s: "Retrouve un lieu célèbre à l'aide des pistes.", bg: '#fff1c2,#ffd166' },
+    { m: 'explore', k: 'explore', t: 'Explorer', s: 'Carte libre, fiches et mesures de distance.', bg: '#dff3d3,#a9dc8c' }
   ];
-  const PINS = [['Yopougon', 24, 67], ['Plateau', 46, 47], ['Cocody', 66, 12], ['Adjamé', 44, 20], ['Marcory', 60, 46], ['Port-Bouët', 86, 68], ['Koumassi', 82, 52]];
+  const TABS = [['home', 'Accueil'], ['jeux', 'Jeux'], ['carte', 'Carte'], ['lignes', 'Lignes'], ['compte', 'Compte']];
+  const PINS = [[24, 67], [46, 47], [66, 12], [44, 20], [60, 46], [86, 68], [82, 52]];
+  const slug = n => n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]+/g, '-');
+  const coms = () => (typeof COMS !== 'undefined' && typeof CITY !== 'undefined' && /abidjan/i.test(CITY.name || '')) ? COMS.slice() : [];
+  const gcard = g => `<button class="pt-gcard" data-m="${g.m}"><span class="pt-cover" style="background:linear-gradient(135deg,${g.bg})">${ill(g.k)}</span><b>${g.t}</b><small>${g.s}</small><em data-best="${g.m}"></em></button>`;
 
   const el = document.createElement('section'); el.className = 'pt'; el.id = 'portail';
-  el.innerHTML = `
-  <div class="pt-app">
-    <header class="pt-head">
-      <div><p class="pt-kick">À la découverte d'<b>Abidjan</b></p><h1 id="ptTitle">Accueil</h1><p class="pt-hello" id="ptHello">Akwaba !</p></div>
-      <button class="pt-round" id="ptAv" aria-label="Mon compte">${ic('user')}</button>
-    </header>
+  el.innerHTML = `${DEFS}
+  <header class="pt-top">
+    <div class="pt-brand"><span class="pt-logo-s" data-logo></span><span><em>À la découverte d'</em><b>Abidjan</b></span></div>
+    <nav class="pt-cats" aria-label="Rubriques">${TABS.slice(0, 4).map(([t, l]) => `<button data-nav="${t}">${ill(t === 'home' ? 'home' : t)}<span>${l}</span></button>`).join('')}</nav>
+    <div class="pt-right"><span class="pt-hello" id="ptHello">Akwaba !</span><button class="pt-round" id="ptAv" aria-label="Mon compte"></button></div>
+  </header>
+  <div class="pt-hero">
+    <h1 class="pt-h1" id="ptTitle">Accueil</h1>
+    <form class="pt-search" id="ptSearch" role="search">
+      <label class="pt-f1"><small>Destination</small><input id="ptQ" type="search" placeholder="Où allez-vous ?" autocomplete="off"></label>
+      <span class="pt-sep"></span>
+      <label class="pt-f2"><small>Transport</small><select id="ptMode" aria-label="Transport"><option>Bus, gbaka, taxi…</option><option>Bus SOTRA</option><option>Gbaka</option><option>Taxi ou VTC</option><option>À pied</option></select></label>
+      <button type="submit" aria-label="Chercher l'itinéraire">${line(L.search)}<span>Chercher</span></button>
+    </form>
+  </div>
 
+  <main class="pt-main">
     <div class="pt-tab" data-tab="home">
-      <div class="pt-col">
-        <form class="pt-search" id="ptSearch" role="search"><span>${ic('search')}</span><input id="ptQ" type="search" placeholder="Où allez-vous ?" autocomplete="off" aria-label="Où allez-vous ?"><button type="submit" aria-label="Chercher l'itinéraire">${ic('chev')}</button></form>
-        <button class="pt-map" id="ptMap" aria-label="Ouvrir la carte">
-          <img src="img/apercu.jpg" alt="Carte d'Abidjan avec les lignes de bus" loading="eager">
-          ${PINS.map(([n, x, y]) => `<span class="pt-pin" style="left:${x}%;top:${y}%"><i>${ic('bus')}</i></span>`).join('')}
-          <span class="pt-me" style="left:52%;top:58%"></span>
-          <span class="pt-loc">${ic('locate')}</span>
-        </button>
-      </div>
-      <div class="pt-col">
-        <h2>Raccourcis</h2>
-        <div class="pt-quick">${QUICK.map((q, i) => `<button data-q="${i}"><i style="--c:${q.c}">${ic(q.k)}</i><span>${q.label}</span></button>`).join('')}</div>
-        <div class="pt-h2"><h2>Prochains départs</h2><button id="ptAll">Tout voir ${ic('chev')}</button></div>
-        <ul class="pt-deps" id="ptDeps"><li class="pt-empty">Chargement des lignes…</li></ul>
-        <p class="pt-note">Départs simulés d'après les vraies lignes : pas encore de position réelle des bus.</p>
-      </div>
+      <section><div class="pt-row-h"><h2>Que voulez-vous faire ?</h2></div>
+        <div class="pt-quick">${QUICK.map((q, i) => `<button data-q="${i}">${ill(q.k)}<b>${q.label}</b><small>${q.sub}</small></button>`).join('')}</div></section>
+
+      <section class="pt-coms-s"><div class="pt-row-h"><h2>Communes à découvrir</h2><span class="pt-arrows"><button data-scroll="-1" aria-label="Précédent">${line(L.back)}</button><button data-scroll="1" aria-label="Suivant">${line(L.chev)}</button></span></div>
+        <div class="pt-strip" id="ptComs"></div></section>
+
+      <section class="pt-duo">
+        <div><div class="pt-row-h"><h2>La carte</h2></div>
+          <button class="pt-map" id="ptMap" aria-label="Ouvrir la carte"><img src="img/apercu.jpg" alt="Carte d'Abidjan" loading="lazy">
+          ${PINS.map(([x, y]) => `<span class="pt-pin" style="left:${x}%;top:${y}%"><i>${ill('bus')}</i></span>`).join('')}<span class="pt-me" style="left:52%;top:58%"></span><span class="pt-loc">${line(L.locate)}</span></button></div>
+        <div><div class="pt-row-h"><h2>Prochains départs</h2><button class="pt-link" id="ptAll">Tout voir ${line(L.chev)}</button></div>
+          <ul class="pt-deps" id="ptDeps"><li class="pt-empty">Chargement des lignes…</li></ul>
+          <p class="pt-note">Départs simulés d'après les vraies lignes : pas encore de position réelle des bus.</p></div>
+      </section>
+
+      <section><div class="pt-row-h"><h2>Nos jeux</h2><button class="pt-link" data-go="jeux">Tout voir ${line(L.chev)}</button></div>
+        <div class="pt-strip pt-games-s">${GAMES.map(gcard).join('')}</div></section>
     </div>
 
-    <div class="pt-tab" data-tab="jeux" hidden>
-      <h2>Nos jeux</h2>
-      <ul class="pt-games">${GAMES.map(g => `<li><button data-m="${g.m}"><i style="--c:${g.c}">${ic(g.m === 'race' ? 'route' : g.m === 'explore' ? 'map' : g.m === 'mission' ? 'star' : g.m === 'sky' ? 'locate' : 'pin')}</i><span><b>${g.t}</b><small>${g.s}</small><em data-best="${g.m}"></em></span>${ic('chev')}</button></li>`).join('')}</ul>
-    </div>
+    <div class="pt-tab" data-tab="jeux" hidden><div class="pt-grid">${GAMES.map(gcard).join('')}</div></div>
+    <div class="pt-tab" data-tab="compte" hidden><div class="pt-acc" id="ptAcc"></div></div>
+  </main>
 
-    <div class="pt-tab" data-tab="compte" hidden>
-      <div class="pt-acc" id="ptAcc"></div>
-    </div>
-
-    <nav class="pt-nav" aria-label="Navigation">
-      <button data-nav="home" class="on">${ic('home')}<span>Accueil</span></button>
-      <button data-nav="jeux">${ic('game')}<span>Jeux</span></button>
-      <button data-nav="carte">${ic('map')}<span>Carte</span></button>
-      <button data-nav="lignes">${ic('bus')}<span>Lignes</span></button>
-      <button data-nav="compte">${ic('user')}<span>Compte</span></button>
-    </nav>
-  </div>`;
+  <nav class="pt-nav" aria-label="Navigation">${TABS.map(([t, l]) => `<button data-nav="${t}">${ill(t)}<span>${l}</span></button>`).join('')}</nav>`;
   document.body.appendChild(el);
+  if (typeof paintIcons === 'function') paintIcons(el);
   const $p = s => el.querySelector(s);
 
   /* ---------- ouvrir / fermer ---------- */
@@ -112,22 +126,35 @@
 
   function tab(t) {
     el.querySelectorAll('.pt-tab').forEach(x => { x.hidden = x.dataset.tab !== t; });
-    el.querySelectorAll('.pt-nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === t));
-    $p('#ptTitle').textContent = t === 'jeux' ? 'Jeux' : t === 'compte' ? 'Compte' : 'Accueil';
-    if (t === 'jeux') el.querySelectorAll('[data-best]').forEach(e => { const b = +st.get('aq-best-' + (typeof CITY !== 'undefined' ? CITY.best : '') + e.dataset.best) || 0; e.textContent = b ? `Record : ${b} pt` : ''; });
+    el.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === t));
+    $p('#ptTitle').textContent = t === 'jeux' ? 'Nos jeux' : t === 'compte' ? 'Mon compte' : 'Accueil';
+    el.classList.toggle('pt-sub', t !== 'home');
+    el.querySelectorAll('[data-best]').forEach(e => { const b = +st.get('aq-best-' + (typeof CITY !== 'undefined' ? CITY.best : '') + e.dataset.best) || 0; e.textContent = b ? `Record : ${b} pt` : ''; });
     if (t === 'compte') paintAcc();
     el.scrollTop = 0;
   }
-  el.querySelector('.pt-nav').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
-    const n = b.dataset.nav;
-    if (n === 'carte') hide(); else if (n === 'lignes') hide(() => AQ_SOTRA.open()); else tab(n); });
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || !el.contains(b)) return;
+    if (b.dataset.nav) { const n = b.dataset.nav; if (n === 'carte') hide(); else if (n === 'lignes') hide(() => AQ_SOTRA.open()); else tab(n); }
+    else if (b.dataset.go) tab(b.dataset.go);
+    else if (b.dataset.q != null) hide(QUICK[+b.dataset.q].go);
+    else if (b.dataset.m) hide(() => { const m = document.querySelector(`.mode[data-mode=${b.dataset.m}]`); if (m) m.click(); });
+    else if (b.dataset.com) hide(() => { const c = COMS.find(x => x.name === b.dataset.com); if (c && typeof zoomTo === 'function') zoomTo(c); });
+    else if (b.dataset.scroll) { const s = $p('#ptComs'); s.scrollBy({ left: +b.dataset.scroll * s.clientWidth * .8, behavior: 'smooth' }); }
+  });
   $p('#ptAv').onclick = () => tab('compte');
   $p('#ptMap').onclick = () => hide();
   $p('#ptAll').onclick = () => hide(() => AQ_SOTRA.open());
   $p('#ptSearch').onsubmit = e => { e.preventDefault(); const q = $p('#ptQ').value.trim(); hide(() => AQ_SOTRA.open(q)); };
-  el.querySelector('.pt-quick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) hide(QUICK[+b.dataset.q].go); });
-  el.querySelector('.pt-games').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
-    hide(() => { const m = document.querySelector(`.mode[data-mode=${b.dataset.m}]`); if (m) m.click(); }); });
+
+  /* ---------- communes à découvrir (photos aériennes prises sur la carte du site) ---------- */
+  function paintComs() {
+    const list = coms(), box = $p('#ptComs');
+    if (!list.length) { el.querySelector('.pt-coms-s').hidden = true; return; }
+    box.innerHTML = list.map(c => { let f = {}; try { f = factOf(c) || {}; } catch (e) { /* rien */ }
+      return `<button class="pt-ccard" data-com="${esc(c.name)}"><span class="pt-photo"><img src="img/communes/${slug(c.name)}.jpg" alt="Vue aérienne de ${esc(c.name)}" loading="lazy">${f.tag ? `<i>${esc(f.tag)}</i>` : ''}</span>
+        <b>${esc(c.name)}</b><small>${esc((f.text || '').split(/[.:;]/)[0])}</small></button>`; }).join('');
+  }
 
   /* ---------- prochains départs (simulés à partir des vraies lignes) ---------- */
   let lines = null;
@@ -135,28 +162,28 @@
     const box = $p('#ptDeps');
     if (!lines) { try { lines = await AQ_SOTRA.lines(); } catch (e) { box.innerHTML = '<li class="pt-empty">Lignes indisponibles pour le moment.</li>'; return; } }
     const now = Date.now() / 60000, slot = Math.floor(now / 10);
-    const pick = [0, 1, 2].map(k => (slot * 7 + k * 37) % lines.length);
     const wait = (i, per) => Math.max(1, Math.round(per - ((now + i * 3.7) % per)));
-    const rows = pick.map((li, k) => ({ li, ref: lines[li].ref || '?', to: (lines[li].name || '').split(/\s*(?:→|=>|->|-)\s*/).pop() || 'Abidjan', m: wait(li, 12 + k * 3), c: ['#f07b1d', '#1673e6', '#7a4fc9'][k] }));
-
-    const g = { gbaka: true, ref: 'Gbaka', to: 'Adjamé – Yopougon', m: wait(5, 9), c: '#1f9d55' };
-    rows.push(g); rows.sort((a, b) => a.m - b.m);
-    box.innerHTML = rows.map(r => `<li><button ${r.gbaka ? 'data-g="1"' : `data-l="${r.li}"`}><span class="pt-ty">${ic(r.gbaka ? 'minibus' : 'bus')}</span>
+    const rows = [0, 1, 2].map(k => { const li = (slot * 7 + k * 37) % lines.length; return { li, ref: lines[li].ref || '?', to: (lines[li].name || '').split(/\s*(?:→|=>|->|-)\s*/).pop() || 'Abidjan', m: wait(li, 12 + k * 3), c: ['#e5600b', '#1559d1', '#6546cf'][k] }; });
+    rows.push({ gbaka: true, ref: 'Gbaka', to: 'Adjamé – Yopougon', m: wait(5, 9), c: '#178443' });
+    rows.sort((a, b) => a.m - b.m);
+    box.innerHTML = rows.map(r => `<li><button ${r.gbaka ? 'data-g="1"' : `data-l="${r.li}"`}><span class="pt-ty">${ill(r.gbaka ? 'gbaka' : 'bus')}</span>
       <span class="pt-ref" style="--c:${r.c}">${esc(r.ref)}</span><span class="pt-to"><b>${r.gbaka ? 'Gbaka' : 'Bus'}</b><small>${esc(r.to)}</small></span>
-      <span class="pt-min">${r.m} min ${ic('live')}</span></button></li>`).join('');
+      <span class="pt-min">${r.m} min ${line(L.live)}</span></button></li>`).join('');
   }
-  $p('#ptDeps').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  $p('#ptDeps').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
     if (b.dataset.l != null) hide(() => AQ_SOTRA.line(+b.dataset.l)); else hide(() => AQ_VILLE('gare')); });
   setInterval(() => { if (!el.hidden) deps(); }, 30000);
 
   /* ---------- compte : Google / Facebook (Firebase) ou invité ---------- */
+  const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+  const FB = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/><path fill="#1877F2" d="M13.4 21v-6.9h2.3l.4-2.7h-2.7V9.7c0-.8.2-1.3 1.3-1.3h1.4V6c-.2 0-1.1-.1-2.1-.1-2.1 0-3.5 1.3-3.5 3.6v2h-2.3v2.7h2.3V21z"/></svg>';
   const FBC = typeof CONFIG !== 'undefined' && CONFIG.firebase && CONFIG.firebase.apiKey ? CONFIG.firebase : null;
   let user = null, auth = null, busy = false;
   const guest = () => st.get('aq-pseudo') || '';
   function hello() {
     const n = user ? (user.displayName || '').split(' ')[0] : guest();
     $p('#ptHello').textContent = n ? `Akwaba, ${n} !` : 'Akwaba !';
-    $p('#ptAv').innerHTML = user && user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer">` : n ? `<b>${esc(n[0].toUpperCase())}</b>` : ic('user');
+    $p('#ptAv').innerHTML = user && user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer">` : n ? `<b>${esc(n[0].toUpperCase())}</b>` : ill('compte');
   }
   function loadScript(src) { return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); }); }
   async function fbInit() {
@@ -184,14 +211,14 @@
     const box = $p('#ptAcc');
     if (user) {
       box.innerHTML = `<div class="pt-me-card">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer">` : `<b>${esc((user.displayName || '?')[0])}</b>`}
-        <div><h2>${esc(user.displayName || 'Mon compte')}</h2><p>Connecté avec ${esc((user.providerData[0] || {}).providerId === 'facebook.com' ? 'Facebook' : 'Google')}</p></div></div>
-        <button class="pt-btn pt-quiet" id="ptOut">${ic('out')}Se déconnecter</button>`;
+        <div><h2>${esc(user.displayName || 'Mon compte')}</h2><p>Connecté avec ${(user.providerData[0] || {}).providerId === 'facebook.com' ? 'Facebook' : 'Google'}</p></div></div>
+        <button class="pt-btn pt-quiet" id="ptOut">${line(L.out)}Se déconnecter</button>`;
       $p('#ptOut').onclick = () => auth && auth.signOut();
       return;
     }
     const g = guest();
     box.innerHTML = `<div class="pt-login">
-      <span class="pt-logo">${ic('pin')}</span>
+      ${ill('compte')}
       <h2>${g ? `Bonjour ${esc(g)}` : 'Bienvenue'}</h2>
       <p>Connectez-vous pour retrouver vos trajets et vos records sur tous vos appareils.</p>
       <button class="pt-btn pt-g" data-p="google">${GOOGLE}Continuer avec Google</button>
@@ -200,12 +227,12 @@
       <div class="pt-or"><span>ou</span></div>
       <form id="ptGuest" class="pt-guest"><input id="ptName" maxlength="24" placeholder="Votre prénom" value="${esc(g)}" aria-label="Votre prénom"><button class="pt-btn pt-quiet" type="submit">Continuer sans compte</button></form>
       <p class="pt-legal">Le site ne voit jamais votre mot de passe : la connexion se fait directement chez Google ou Facebook.</p></div>`;
-    box.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => signIn(b.dataset.p); });
+    box.querySelectorAll('[data-p]').forEach(b => { b.onclick = ev => { ev.stopPropagation(); signIn(b.dataset.p); }; });
     $p('#ptGuest').onsubmit = e => { e.preventDefault(); st.set('aq-pseudo', $p('#ptName').value.trim()); hello(); tab('home'); };
   }
   if (FBC) fbInit().catch(() => { /* hors ligne */ });
 
-  /* ---------- démarrage : la page d'accueil s'ouvre en premier (sauf lien direct #carte) ---------- */
-  hello();
+  /* ---------- démarrage ---------- */
+  hello(); paintComs();
   if (location.hash === '#carte') el.hidden = true; else show();
 })();
