@@ -17,5 +17,6 @@ const CONFIG = {
      fil-rouge.erwangeo.com, puis collez ici l'objet firebaseConfig affiché par Firebase, par exemple :
      firebase: { apiKey: '...', authDomain: '....firebaseapp.com', projectId: '...', appId: '...' }
      Ces valeurs sont publiques : ce ne sont pas des mots de passe. Laisser null = connexion désactivée. */
-  firebase: null
+  firebase: { apiKey: 'AIzaSyDo2FJ0ASMnlTykj_svMunkUX9g4nIi8Rc', authDomain: 'a-la-decouverte-d-abidjan.firebaseapp.com', projectId: 'a-la-decouverte-d-abidjan',
+    storageBucket: 'a-la-decouverte-d-abidjan.firebasestorage.app', messagingSenderId: '489665518229', appId: '1:489665518229:web:b485ac2e56d7aa0eef999c' }
 };
