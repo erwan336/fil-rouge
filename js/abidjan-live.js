@@ -161,7 +161,7 @@ function homeOn() {
   document.body.classList.add('home');
   addRings(); selectCommune(COMS[selIdx]); cycle();
   if (!userTouched) map.fitBounds(ALL_BBOX, { padding: innerWidth > 900 ? { top: 150, bottom: 140, left: 380, right: 90 } : { top: 120, bottom: 150, left: 10, right: 10 },
-    pitch: 50, bearing: -12, duration: 2200 });
+    pitch: 0, bearing: 0, duration: 2200 });
   if (mapReady) { vis(['com-label'], document.body.classList.contains('dense')); homeLook(); }
 }
 /* l'accueil respecte le fond choisi ; en satellite, l'image est un peu adoucie de nuit */

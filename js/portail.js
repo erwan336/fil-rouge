@@ -93,7 +93,7 @@
 
   <main class="pt-main">
     <div class="pt-tab" data-tab="home">
-      <section><div class="pt-row-h"><h2>Que voulez-vous faire ?</h2></div>
+      <section><div class="pt-row-h"><h2>Que souhaitez-vous faire ?</h2></div>
         <div class="pt-quick">${QUICK.map((q, i) => `<button data-q="${i}">${ill(q.k)}<b>${q.label}</b><small>${q.sub}</small></button>`).join('')}</div></section>
 
       <section class="pt-coms-s"><div class="pt-row-h"><h2>Communes à découvrir</h2><span class="pt-arrows"><button data-scroll="-1" aria-label="Précédent">${line(L.back)}</button><button data-scroll="1" aria-label="Suivant">${line(L.chev)}</button></span></div>

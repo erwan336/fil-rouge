@@ -367,7 +367,7 @@ const STYLE = {
     { id: 'com-label', type: 'symbol', source: 'labels', layout: {
       'text-field': ['upcase', ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-letter-spacing': .24,
       'text-size': ['interpolate', ['linear'], ['zoom'], 10, 11, 14, 18], 'text-allow-overlap': true },
-      paint: { 'text-color': '#e8fff6', 'text-halo-color': '#05090d', 'text-halo-width': 2, 'text-halo-blur': 1 } }
+      paint: { 'text-opacity': ['interpolate', ['linear'], ['zoom'], 9.6, 0, 10.3, 1], 'text-color': '#e8fff6', 'text-halo-color': '#05090d', 'text-halo-width': 2, 'text-halo-blur': 1 } }
   ]
 };
 
@@ -455,10 +455,10 @@ function applyTheme(t) {
 
 const map = new maplibregl.Map({
   container: 'map', style: STYLE, bounds: ALL_BBOX, fitBoundsOptions: { padding: 40 },
-  pitch: 45, bearing: -12, maxPitch: 75, antialias: true, attributionControl: { compact: true },
+  pitch: 0, bearing: 0, maxPitch: 75, antialias: true, attributionControl: { compact: true },
   pixelRatio: Math.min(devicePixelRatio || 1, 1.5), fadeDuration: 0                  // fluidité : moins de pixels à dessiner sur les écrans très fins
 });
-const overview = (duration = 1600) => map.fitBounds(ALL_BBOX, { padding: { top: 120, bottom: 20, left: 10, right: 10 }, pitch: 42, bearing: -12, duration });
+const overview = (duration = 1600) => map.fitBounds(ALL_BBOX, { padding: { top: 120, bottom: 20, left: 10, right: 10 }, pitch: 0, bearing: 0, duration });
 const flyCommune = (c, opt = {}) => map.fitBounds(c.bbox, { padding: { top: 140, bottom: 60, left: innerWidth > 760 ? 400 : 30, right: 40 },
   pitch: 58, bearing: (Math.random() - .5) * 60, maxZoom: 15.2, duration: 2200, ...opt });
 
@@ -592,7 +592,7 @@ function showMenu() {
   $('menu').hidden = false; showLegend(false);
   ['find', 'sky', 'mission'].forEach(m => { const b = +store.get('aq-best-' + CITY.best + m) || 0; $('best-' + m).textContent = b ? `Record : ${b} pt` : 'Pas encore de record'; });
   vis(['com-label', ...COM_LAYERS], true);
-  hud(); if (!userTouched) { overview(2000); G.spin = true; }
+  hud(); if (!userTouched) { overview(2000); }
   if (typeof homeOn === 'function') homeOn();           // page d'accueil « centre de contrôle » (js/abidjan-live.js)
 }
 function spin(t = 0) {
@@ -777,7 +777,7 @@ function end() {
   $('endScore').textContent = `${G.score} points · ${good}/${G.list.length} ${G.mode === 'mission' ? 'missions réussies' : `${CITY.zones} trouvé${Z.e}s`}${best && !record ? ` · record ${best}` : ''}`;
   $('endRecap').innerHTML = G.res.map(x => `<li class="${x.ok ? 'ok' : 'ko'}">${x.ok ? '✓' : '✗'} ${x.name}</li>`).join('');
   $('end').hidden = false; SFX.win();
-  vis(['com-label', ...COM_LAYERS], true); overview(2200); G.spin = true;
+  vis(['com-label', ...COM_LAYERS], true); overview(2200);
 }
 
 /* =====================================================================
