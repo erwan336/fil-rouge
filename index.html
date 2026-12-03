@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="css/portail.css">
 </head>
 <body class="home">
+<script>/* thème choisi appliqué tout de suite (sinon le mode sombre apparaît quelques secondes au chargement) */try { if (localStorage.getItem('aq-theme') === 'light') document.body.classList.add('light'); } catch (e) { /* rien */ }</script>
 
 <div id="map" aria-label="Carte 3D d'Abidjan"></div>
 <div class="vignette" aria-hidden="true"></div>

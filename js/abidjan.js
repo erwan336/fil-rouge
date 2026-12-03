@@ -457,6 +457,8 @@ function applyTheme(t) {
   try { map.setSky(SKY[t]); } catch (e) { /* ancien navigateur */ }
 }
 
+// thème clair : la carte naît directement claire (pas de passage par le sombre au chargement)
+if (theme === 'light') THEME_PAINT.forEach(([l, p, , li]) => { const L = STYLE.layers.find(x => x.id === l); if (L) (L.paint = L.paint || {})[p] = li; });
 const map = new maplibregl.Map({
   container: 'map', style: STYLE, bounds: ALL_BBOX, fitBoundsOptions: { padding: 40 },
   pitch: 0, bearing: 0, maxPitch: 75, antialias: true, attributionControl: { compact: true },

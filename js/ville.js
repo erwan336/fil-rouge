@@ -64,6 +64,7 @@
   document.getElementById('vpClose').onclick = () => { panel.hidden = true; };
   let com = '';                                        // commune choisie ('' = toutes)
   try { com = localStorage.getItem('aq-ville-com') || ''; } catch (e) { /* rien */ }
+  if (!COMS.some(c => c.name === com)) com = '';      // commune d'une autre ville : on repart de « tous »
   document.getElementById('vpCom').value = com;
   document.getElementById('vpCom').onchange = e => { com = e.target.value; applyFilter(); paintPanel();
     try { localStorage.setItem('aq-ville-com', com); } catch (x) { /* rien */ }
