@@ -247,3 +247,6 @@
   .pt-duo .pt-deps{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none}
   .pt-duo .pt-deps::-webkit-scrollbar{display:none}
 }
+
+/* mobile : rien ne dépasse à droite (carte, départs) */
+.pt-duo>div{min-width:0}

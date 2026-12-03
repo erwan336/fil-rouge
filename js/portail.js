@@ -193,7 +193,7 @@
     const PHOTOS = ['abobo', 'adjame', 'attecoube', 'cocody', 'koumassi', 'marcory', 'plateau', 'port-bouet', 'treichville', 'yopougon'];
     box.innerHTML = list.map((c, k) => { let f = {}; try { f = factOf(c) || {}; } catch (e) { /* rien */ }
       const s = slug(c.name), ph = PHOTOS.includes(s);
-      return `<button class="pt-ccard" data-com="${esc(c.name)}"><span class="pt-photo${ph ? ' has-ph' : ''}" style="--d:-${(k * 1.7).toFixed(1)}s"><img src="img/communes/${s}.jpg" alt="Vue aérienne de ${esc(c.name)}" loading="lazy">${ph ? `<img class="pt-ph" src="img/communes/photo/${s}.jpg" alt="Photo de ${esc(c.name)}" loading="lazy"><span class="pt-kind" aria-hidden="true"><b>Satellite</b><b>Photo</b></span>` : ''}${f.tag ? `<i>${esc(f.tag)}</i>` : ''}</span>
+      return `<button class="pt-ccard" data-com="${esc(c.name)}"><span class="pt-photo${ph ? ' has-ph' : ''}" style="--d:-${(k * 1.7).toFixed(1)}s"><img src="img/communes/${s}.jpg" alt="Vue aérienne de ${esc(c.name)}" decoding="async">${ph ? `<img class="pt-ph" src="img/communes/photo/${s}.jpg" alt="Photo de ${esc(c.name)}" decoding="async"><span class="pt-kind" aria-hidden="true"><b>Satellite</b><b>Photo</b></span>` : ''}${f.tag ? `<i>${esc(f.tag)}</i>` : ''}</span>
         <b>${esc(c.name)}</b><small>${esc((f.text || '').split(/[.:;]/)[0])}</small></button>`; }).join('');
   }
 
