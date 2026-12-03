@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+<script>/* une visite normale ouvre l'accueil d'Abidjan (photos, départs) ; seul un changement de ville depuis la carte garde l'autre ville */try { if (/^#(daloa|yamoussoukro|bouake)/i.test(location.hash) && sessionStorage.getItem('aq-city-switch') !== '1') history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* rien */ }</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1d26">
