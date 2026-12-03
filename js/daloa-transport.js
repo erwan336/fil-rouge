@@ -2,9 +2,9 @@
    À Daloa on circule surtout en taxi communal : 200 F dans la ville ; pour les quartiers éloignés,
    de 300 à 500 F selon la distance et l'état de la route. Gares routières : OpenStreetMap. */
 (() => {
-  if (typeof CITY === 'undefined' || CITY.id !== 'daloa') return;
+  if (typeof CITY === 'undefined' || CITY.id === 'abidjan') return;
   const tools = document.querySelector('.hud-tools'); if (!tools) return;
-  const GARES = [
+  const GARES = CITY.gares || [
     { n: 'Gare UTB', p: [-6.44738, 6.88605] },
     { n: 'Gare CTE', p: [-6.44392, 6.87033] },
     { n: 'Gare AVS', p: [-6.43927, 6.89156] },
@@ -15,15 +15,15 @@
   const PLACES = [...COMS.map(c => ({ n: c.name, p: c.label })).sort((a, b) => a.n.localeCompare(b.n, 'fr')), ...GARES];
 
   const btn = document.createElement('button'); btn.className = 'icon'; btn.id = 'dlBtn';
-  btn.title = 'Transports à Daloa : taxis, gares, trajets'; btn.setAttribute('aria-label', 'Transports à Daloa'); btn.setAttribute('aria-pressed', 'false');
+  btn.title = `Transports à ${CITY.name} : taxis, gares, trajets`; btn.setAttribute('aria-label', `Transports à ${CITY.name}`); btn.setAttribute('aria-pressed', 'false');
   btn.innerHTML = '<i data-ic="bus"></i>';
   tools.insertBefore(btn, document.getElementById('themeBtn') || null);
 
   const opt = PLACES.map((x, i) => `<option value="${i}">${esc(x.n)}</option>`).join('');
   const panel = document.createElement('aside'); panel.className = 'sotra-panel dl-panel'; panel.hidden = true;
-  panel.innerHTML = `<div class="sp-top"><b>Transports à Daloa</b><button class="x" id="dlClose" aria-label="Fermer le panneau"><i data-ic="close"></i></button></div>
+  panel.innerHTML = `<div class="sp-top"><b>Transports à ${esc(CITY.name)}</b><button class="x" id="dlClose" aria-label="Fermer le panneau"><i data-ic="close"></i></button></div>
     <p class="vp-h">Taxi communal</p>
-    <ul class="dl-tarifs"><li><b>200 F</b><span>dans la ville</span></li><li><b>300 à 500 F</b><span>quartiers éloignés, selon la distance et l'état de la route</span></li></ul>
+    <ul class="dl-tarifs">${(CITY.tarifs || [['200 F', 'dans la ville'], ['300 à 500 F', "quartiers éloignés, selon la distance et l'état de la route"]]).map(([p, t]) => `<li><b>${p}</b><span>${t}</span></li>`).join('')}</ul>
     <p class="vp-h">Trajet</p>
     <div class="iti-f"><span class="iti-k">A</span><select id="dlA"><option value="">Départ…</option><option value="map">Choisir sur la carte</option>${opt}</select></div>
     <div class="iti-f"><span class="iti-k">B</span><select id="dlB"><option value="">Arrivée…</option><option value="map">Choisir sur la carte</option>${opt}</select></div>

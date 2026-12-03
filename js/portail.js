@@ -300,5 +300,6 @@
     new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !el.hidden) { vid.preload = 'auto'; vid.play().catch(() => { /* lecture refusée : l'image reste */ }); } else vid.pause(); }), { threshold: .2 }).observe(vid);
 
   hello(); paintComs();
-  if (location.hash === '#carte') el.hidden = true; else show();
+  // l'accueil présente Abidjan : on le saute pour les autres villes (Daloa, Yamoussoukro, Bouaké) et avec #carte
+  if (location.hash === '#carte' || (typeof CITY !== 'undefined' && CITY.id !== 'abidjan')) el.hidden = true; else show();
 })();

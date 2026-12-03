@@ -81,8 +81,10 @@ const ABIDJAN = {
   kicker: "Atlas d'exploration · Lagune Ébrié", coords: '5°19′N · 4°01′O',
   titles: ['Touriste curieux', 'Passager du gbaka', 'Enfant de Babi', "Boss d'Abidjan"], best: ''
 };
-const CITY_ID = /daloa/i.test(location.hash) && typeof DALOA !== 'undefined' ? 'daloa' : 'abidjan';
-const CITY = CITY_ID === 'daloa' ? DALOA : ABIDJAN;
+const CITIES = { abidjan: ABIDJAN, daloa: typeof DALOA !== 'undefined' ? DALOA : null,
+  yamoussoukro: typeof YAMOUSSOUKRO !== 'undefined' ? YAMOUSSOUKRO : null, bouake: typeof BOUAKE !== 'undefined' ? BOUAKE : null };
+const CITY_ID = Object.keys(CITIES).find(k => k !== 'abidjan' && CITIES[k] && new RegExp(k, 'i').test(location.hash)) || 'abidjan';
+const CITY = CITIES[CITY_ID];
 /* petits mots qui changent selon la ville : « la commune » / « le quartier » */
 const Z = { la: CITY.fem ? 'la' : 'le', quel: CITY.fem ? 'quelle' : 'quel', une: CITY.fem ? 'une' : 'un', e: CITY.fem ? 'e' : '',
   cap: CITY.zone[0].toUpperCase() + CITY.zone.slice(1) };
@@ -268,7 +270,7 @@ const STYLE = {
       attribution: 'Imagerie © Esri, Maxar, Earthstar Geographics' },
     btypes: { type: 'geojson', data: CITY.btypes },
     communes: { type: 'geojson', data: CITY.geo },
-    outline: { type: 'geojson', data: typeof ABIDJAN_OUTLINE === 'undefined' ? EMPTY : CITY.id === 'daloa' ? DALOA_OUTLINE : ABIDJAN_OUTLINE },
+    outline: { type: 'geojson', data: CITY.outline || (typeof ABIDJAN_OUTLINE === 'undefined' ? EMPTY : CITY.id === 'daloa' ? DALOA_OUTLINE : ABIDJAN_OUTLINE) },
     labels: { type: 'geojson', data: { type: 'FeatureCollection', features: COMS.map(c => ({ type: 'Feature', id: c.id, properties: { name: c.name }, geometry: { type: 'Point', coordinates: c.label } })) } },
     ruler: { type: 'geojson', data: EMPTY },
     mission: { type: 'geojson', data: EMPTY },
