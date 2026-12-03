@@ -7,6 +7,17 @@
    coche les communes ; seules les lignes qui y passent restent affichées.
    Clic sur une ligne = sa fiche ; clic sur un arrêt = son nom et ses lignes.
    ===================================================================== */
+/* tracé sur les vraies rues et pistes (OpenStreetMap) : à pied ou en voiture, avec un 2e serveur si le 1er ne répond pas */
+const roadCache = new Map();
+function roadLine(pts, foot) {
+  const q = pts.map(p => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(';'), k = (foot ? 'f' : 'c') + q;
+  const urls = foot ? ['https://routing.openstreetmap.de/routed-foot/route/v1/foot/'] : ['https://router.project-osrm.org/route/v1/driving/', 'https://routing.openstreetmap.de/routed-car/route/v1/driving/'];
+  if (!roadCache.has(k)) roadCache.set(k, (async () => { for (const u of urls) { try { const ac = new AbortController(); setTimeout(() => ac.abort(), 7000);
+    const j = await (await fetch(u + q + '?overview=full&geometries=geojson', { signal: ac.signal })).json(); const r = j.routes && j.routes[0];
+    if (r) return { line: r.geometry.coordinates, d: r.distance / 1000, t: r.duration / 60 }; } catch (e) { /* serveur suivant */ } } return null; })());
+  return roadCache.get(k);
+}
+window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et Bouaké
 (() => {
   const btn = document.getElementById('sotraBtn');
   if (typeof CITY === 'undefined' || CITY.id !== 'abidjan') { if (btn) btn.remove(); return; }
@@ -259,12 +270,9 @@
     return { t: best, legs, nbBus };
   }
   async function planCar(A, B) {
-    try {
-      const ac = new AbortController(); setTimeout(() => ac.abort(), 6000);              // pas plus de 6 s d'attente
-      const r = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${A[0]},${A[1]};${B[0]},${B[1]}?overview=full&geometries=geojson`, { signal: ac.signal })).json();
-      if (r.code !== 'Ok') return null; const o = r.routes[0];
-      return { t: o.duration / 60 * 1.4 + 5, d: o.distance / 1000, line: o.geometry.coordinates };
-    } catch (e) { const d = kmD(A, B) * 1.35; return { t: d / 22 * 60 + 5, d, line: [A, B] }; }   // hors ligne : estimation à vol d'oiseau
+    const r = await roadLine([A, B], false);
+    if (r) return { t: r.t * 1.4 + 5, d: r.d, line: r.line };
+    const d = kmD(A, B) * 1.35; return { t: d / 22 * 60 + 5, d, line: [A, B] };   // hors ligne : estimation à vol d'oiseau
   }
   /* gares routières proches (pour dire « jusqu'à la gare de… ») */
   let gares = null;
@@ -357,22 +365,15 @@
     else if (!on && dimSaved) { dimSaved.forEach(([l, p, v]) => { if (map.getLayer(l)) map.setPaintProperty(l, p, v === undefined ? null : v); }); dimSaved = null;
       cv.style.display = ''; if (typeof carCanvas !== 'undefined') carCanvas.style.display = ''; document.body.classList.remove('iti-on'); }
   }
-  const footCache = new Map();
-  function footLine(a, b) {
-    const k = a.map(v => v.toFixed(5)) + ';' + b.map(v => v.toFixed(5));
-    if (!footCache.has(k)) footCache.set(k, fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson`)
-      .then(r => r.json()).then(j => j.routes && j.routes[0] ? j.routes[0].geometry.coordinates : null).catch(() => null));
-    return footCache.get(k);
-  }
   function drawIti() { dim(true);
     const res = document.getElementById('spItiRes');
     if (opts[cur] && opts[cur].k === 'none') { const k = opts.findIndex(o => o.k !== 'none'); if (k >= 0) cur = k; }
     if (!opts.length) { res.innerHTML = '<p class="iti-note">Aucun trajet trouvé.</p>'; return; }
     const o = opts[cur], feats = [];
     if (o.k === 'bus') o.legs.forEach(g => { if (g.k === 'walk') feats.push({ type: 'Feature', properties: { k: 'walk', c: '#13262f' }, geometry: { type: 'LineString', coordinates: [g.a, g.b] } });
-      else feats.push({ type: 'Feature', properties: { k: 'bus', c: g.l.color }, geometry: { type: 'LineString', coordinates: slice(g.l, sOn(g.l, g.x.p), sOn(g.l, g.y.p)) } }); });
+      else feats.push({ type: 'Feature', properties: { k: 'bus', c: g.l.color, r: g.l.ferry ? 0 : 2 }, geometry: { type: 'LineString', coordinates: slice(g.l, sOn(g.l, g.x.p), sOn(g.l, g.y.p)) } }); });
     else if (o.k === 'car') feats.push({ type: 'Feature', properties: { k: 'bus', c: o.vtc ? '#6a4fb3' : o.same ? '#2f9d58' : '#f77f00' }, geometry: { type: 'LineString', coordinates: o.car.line } });
-    else if (o.k === 'gbaka') { feats.push({ type: 'Feature', properties: { k: o.gA.acc.woro ? 'bus' : 'walk', c: o.gA.acc.woro ? '#2f9d58' : '#13262f' }, geometry: { type: 'LineString', coordinates: [pA, o.gA.p] } }, { type: 'Feature', properties: { k: 'bus', c: '#c99a10' }, geometry: { type: 'LineString', coordinates: [o.gA.p, o.gB.p] } }, { type: 'Feature', properties: { k: o.gB.acc.woro ? 'bus' : 'walk', c: o.gB.acc.woro ? '#2f9d58' : '#13262f' }, geometry: { type: 'LineString', coordinates: [o.gB.p, pB] } }); }
+    else if (o.k === 'gbaka') { feats.push({ type: 'Feature', properties: { k: o.gA.acc.woro ? 'bus' : 'walk', c: o.gA.acc.woro ? '#2f9d58' : '#13262f', r: 1 }, geometry: { type: 'LineString', coordinates: [pA, o.gA.p] } }, { type: 'Feature', properties: { k: 'bus', c: '#c99a10', r: 1 }, geometry: { type: 'LineString', coordinates: [o.gA.p, o.gB.p] } }, { type: 'Feature', properties: { k: o.gB.acc.woro ? 'bus' : 'walk', c: o.gB.acc.woro ? '#2f9d58' : '#13262f', r: 1 }, geometry: { type: 'LineString', coordinates: [o.gB.p, pB] } }); }
     else if (o.k === 'walk') feats.push({ type: 'Feature', properties: { k: 'walk', c: '#13262f' }, geometry: { type: 'LineString', coordinates: [pA, pB] } });
     if (!map.getSource('iti')) {
       map.addSource('iti', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -382,9 +383,14 @@
     }
     map.getSource('iti').setData({ type: 'FeatureCollection', features: feats });
     // tronçons à pied : on suit les vraies rues et pistes (itinéraire piéton OpenStreetMap) au lieu de la ligne droite
-    const walks = feats.filter(f => f.properties.k === 'walk'), mine = o;
-    if (walks.length) Promise.all(walks.map(async f => { const c = f.geometry.coordinates, a = c[0], b = c[c.length - 1];
-      if (kmD(a, b) < .03) return; const l = await footLine(a, b); if (l && l.length > 1) f.geometry.coordinates = [a, ...l, b]; }))
+    // tracés recalés sur les vraies rues : à pied (piéton), gbaka et woro-woro (voiture), bus (suit ses arrêts sur la route) ; le bateau reste sur l'eau
+    const todo = feats.filter(f => f.properties.k === 'walk' || f.properties.r), mine = o;
+    if (todo.length) Promise.all(todo.map(async f => { const c = f.geometry.coordinates, a = c[0], b = c[c.length - 1]; if (kmD(a, b) < .03) return;
+      const foot = f.properties.k === 'walk', step = Math.max(1, Math.ceil(c.length / 24));
+      const via = f.properties.r === 2 ? c.filter((p, i) => i % step === 0 || i === c.length - 1) : [a, b];
+      const r = await roadLine(via, foot); if (!r || r.line.length < 2) return;
+      if (f.properties.r === 2) { let L = 0; for (let i = 1; i < c.length; i++) L += kmD(c[i - 1], c[i]); if (r.d > L * 1.6 + .5) return; }   // détour trop grand : on garde le tracé de la ligne
+      f.geometry.coordinates = [a, ...r.line, b]; }))
       .then(() => { if (opts[cur] === mine && map.getSource('iti')) map.getSource('iti').setData({ type: 'FeatureCollection', features: feats }); });
     res.innerHTML = `<div class="iti-opts">${opts.map((x, i) => `<button data-o="${i}" class="${i === cur ? 'on' : ''}" ${x.k === 'none' ? 'disabled' : ''}><span>${esc(x.title)}</span><b>${x.k === 'none' ? '—' : mn(x.t) + ' min'}</b></button>`).join('')}</div>
       <ol class="iti-steps">${stepsOf(o).map(t => `<li>${t}</li>`).join('')}</ol>

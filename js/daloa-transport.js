@@ -78,10 +78,8 @@
     res.innerHTML = '<p class="iti-note">Calcul du trajet…</p>';
     const [a, b] = [pts.A.p, pts.B.p];
     let line = [a, b], km = 0, min = 0;
-    try {
-      const j = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson`)).json();
-      const r = j.routes && j.routes[0]; if (r) { line = r.geometry.coordinates; km = r.distance / 1000; min = r.duration / 60; }
-    } catch (e) { /* hors ligne : ligne droite */ }
+    const r = window.AQ_ROAD ? await AQ_ROAD([a, b], false) : null;            // vraies routes (2 serveurs) ; ligne droite seulement hors ligne
+    if (r) { line = r.line; km = r.d; min = r.t; }
     if (!km) { const R = 6371, dx = (b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), dy = b[1] - a[1]; km = Math.hypot(dx, dy) * Math.PI / 180 * R * 1.3; min = km / 25 * 60; }
     const t = Math.round(min * 1.3 + 4);                    // routes chargées ou dégradées + attente d'un taxi
     map.getSource('dl-route').setData({ type: 'FeatureCollection', features: [...ab, { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } }] });
