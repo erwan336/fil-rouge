@@ -4,7 +4,7 @@
 (() => {
   const tools = document.querySelector('.hud-tools'); if (!tools || typeof COMS === 'undefined') return;
   const box = document.createElement('label'); box.className = 'comf'; box.title = 'Filtrer par commune';
-  box.innerHTML = `<span class="sr">Commune</span><select id="comFilter" aria-label="Filtrer par commune"><option value="">Toutes les communes</option>${
+  box.innerHTML = `<span class="sr">Commune</span><select id="comFilter" aria-label="Filtrer par commune"><option value="">${CITY.id === 'daloa' ? 'Tous les quartiers' : 'Toutes les communes'}</option>${
     COMS.map(c => c.name).sort((a, b) => a.localeCompare(b, 'fr')).map(n => `<option>${n}</option>`).join('')}</select>`;
   tools.prepend(box);
   const sel = box.querySelector('select');
