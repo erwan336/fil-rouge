@@ -200,6 +200,7 @@ function cityTexts() {
 }
 $('cities').onclick = e => {
   const b = e.target.closest('[data-city]'); if (!b || b.dataset.city === CITY.id) return;
+  try { sessionStorage.setItem('aq-city-switch', '1'); } catch (x) { /* rien */ }   // changement de ville : on reste sur la carte
   location.hash = b.dataset.city === 'abidjan' ? '' : b.dataset.city;
   location.reload();
 };
