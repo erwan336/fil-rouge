@@ -8,7 +8,7 @@
    « Vie quotidienne », rubrique Transports.
    ===================================================================== */
 (() => {
-  const panel = document.querySelector('.ville-panel'); if (!panel || typeof map === 'undefined') return;
+  const panel = document.querySelector('.ville-panel'); if (!panel || typeof map === 'undefined' || (typeof CITY !== 'undefined' && CITY.id !== 'abidjan')) return;   // lignes data.gouv.ci : Abidjan seulement
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const COL = {
     "Gbaka d'Adjamé": '#7b3fa0', "Gbaka d'Abobo": '#1f7a7a', 'Gbaka de Yopougon': '#d861e0', 'Gbaka de Treichville': '#4f5866', 'Gbaka de Koumassi': '#5f9a78', 'Gbaka de Port-Bouët': '#ff7a00',

@@ -58,7 +58,7 @@ function renderSensors() {
     ['air', 'Air · PM2,5', air ? `${nf(air.pm2_5, 1)} µg/m³ · ${AIR(air.pm2_5)[0]}` : '…', air ? AIR(air.pm2_5)[1] : 'wait'],
     CITY.sea && ['wave', `Mer · ${CITY.sea.label}`, sea ? `vagues ${nf(sea.wave_height, 1)} m · eau ${nf(sea.sea_surface_temperature, 1)} °C` : '…', sea ? (sea.wave_height >= 2 ? 'warn' : 'ok') : 'wait'],
     ['route', 'Trafic', CONFIG.tomtomKey ? 'réel · TomTom' : `simulation · ${typeof cars !== 'undefined' ? cars.length : 0} véhicules`, CONFIG.tomtomKey ? 'ok' : 'mid'],
-    ['building', 'Bâtiments typés', c ? `${nf(bt)} dans ${Z.la} ${CITY.zone}` : `${nf(({ daloa: 659, abidjan: 14670 })[CITY.id] || 0)} · OpenStreetMap`, 'ok']
+    ['building', 'Bâtiments typés', c ? `${nf(bt)} dans ${Z.la} ${CITY.zone}` : `${nf(CITY.btTotal || ({ daloa: 659, abidjan: 14670 })[CITY.id] || 0)} · OpenStreetMap`, 'ok']
   ];
   $('sensors').innerHTML = rows.filter(Boolean).map(([i, k, v, st]) => `<li class="${st}"><i>${ICON(i)}</i><span>${k}</span><b>${v}</b><em></em></li>`).join('');
   $('liveAge').textContent = LIVE.at ? `mis à jour ${hhmm(LIVE.at)}` : 'connexion…';

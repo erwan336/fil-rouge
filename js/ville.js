@@ -8,7 +8,8 @@
    ===================================================================== */
 (() => {
   const btn = document.getElementById('villeBtn');
-  if (typeof CITY === 'undefined' || CITY.id !== 'abidjan') { if (btn) btn.remove(); return; }
+  if (typeof CITY === 'undefined' || !['abidjan', 'yamoussoukro', 'bouake'].includes(CITY.id)) { if (btn) btn.remove(); return; }   // villes qui ont leur liste de lieux
+  const ABJ = CITY.id === 'abidjan', SRC = ABJ ? 'data/ville.json' : `data/ville-${CITY.id}.json`;   // une liste de lieux par ville
   const CATS = [
     { k: 'sante', label: 'Santé (hôpitaux, cliniques)', color: '#d63c2e', g: '+' },
     { k: 'pharmacie', label: 'Pharmacies', color: '#2f9d58', g: '✚' },
@@ -51,11 +52,12 @@
   const panel = document.createElement('aside'); panel.className = 'sotra-panel ville-panel'; panel.hidden = true;
   panel.innerHTML = `<div class="sp-top"><b>Vie quotidienne</b><button class="x" id="vpClose" aria-label="Fermer le panneau"><i data-ic="close"></i></button></div>
     <p class="sp-note">Coche ce que tu veux voir sur la carte. Données OpenStreetMap : certains lieux peuvent manquer.</p>
-    <label class="vp-com">Commune <select id="vpCom"><option value="">Toutes les communes</option>${COMS.map(c => `<option>${esc(c.name)}</option>`).join('')}</select></label>
+    <label class="vp-com">${ABJ ? 'Commune' : 'Quartier'} <select id="vpCom"><option value="">${ABJ ? 'Toutes les communes' : 'Tous les quartiers'}</option>${COMS.map(c => `<option>${esc(c.name)}</option>`).join('')}</select></label>
     <ul class="sp-list" id="vpList"></ul>
     <p class="vp-h">Transports</p>
     <ul class="sp-list"><li><label><input type="checkbox" id="vpBus"><span><svg class="vp-ic" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="#13262f"/><g transform="translate(12 12)" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="5" width="11" height="12" rx="2.2"/><path d="M6.5 11h11M9 17v2M15 17v2"/></g></svg>Lignes de bus SOTRA</span><em>itinéraires</em></label></li></ul>`;
   document.body.appendChild(panel); paintIcons(panel);
+  if (!ABJ) { const u = panel.querySelector('#vpBus').closest('ul'); u.hidden = true; u.previousElementSibling.hidden = true; }   // pas de bus SOTRA hors d'Abidjan
   /* un panneau ouvert : on range le panneau des jeux et la boussole pour que rien ne se chevauche */
   const updOpen = () => document.body.classList.toggle('panel-open', [...document.querySelectorAll('.sotra-panel')].some(p => !p.hidden));
   setTimeout(() => document.querySelectorAll('.sotra-panel').forEach(p => new MutationObserver(updOpen).observe(p, { attributes: true, attributeFilter: ['hidden'] })), 0);
@@ -72,7 +74,7 @@
   busBox.onchange = () => { if (busBtn && (busBtn.getAttribute('aria-pressed') === 'true') !== busBox.checked) busBtn.click(); setTimeout(syncBus, 300); };
   function paintPanel() {
     const n = k => data ? data.pts.filter(p => p[2] === k && (!com || p[4] === com)).length : 0; if (typeof syncBus === 'function') syncBus();
-    document.getElementById('vpList').innerHTML = CATS.map(c => `<li><label><input type="checkbox" data-k="${c.k}" ${picked.has(c.k) ? 'checked' : ''}>
+    document.getElementById('vpList').innerHTML = CATS.filter(c => ABJ || c.k !== 'port').map(c => `<li><label><input type="checkbox" data-k="${c.k}" ${picked.has(c.k) ? 'checked' : ''}>
       <span><svg class="vp-ic" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="${c.color}"/><g transform="translate(12 12)" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${GLYPH[c.k]}</g></svg>${c.label}</span><em>${n(c.k)}${c.k === 'port' && data ? ' · ' + data.ferries.length + ' lignes' : ''}</em></label></li>`).join('');
   }
   panel.addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? picked.add(k) : picked.delete(k); applyFilter(); });
@@ -87,7 +89,7 @@
   /* ---------- données ---------- */
   async function load() {
     if (data) return data;
-    data = await (await fetch('data/ville.json')).json();
+    data = await (await fetch(SRC)).json();
     data.pts.forEach(p => { const c = communeAt([p[0], p[1]]); p[4] = c ? c.name : ''; });
     data.ferries.forEach(f => { f.name = f.name.replace(/^-?bus\s*\d*\s*:?\s*/i, '').trim(); });
     return data;
@@ -136,7 +138,7 @@
   async function buildStats() {
     await load();
     let stops = [];
-    try { const s = await (await fetch('data/sotra.json')).json(); const m = new Map(); s.lines.forEach(l => l.stops.forEach(p => m.set(p[0] + ',' + p[1], p))); stops = [...m.values()]; } catch (e) { /* sans les arrêts */ }
+    if (ABJ) try { const s = await (await fetch('data/sotra.json')).json(); const m = new Map(); s.lines.forEach(l => l.stops.forEach(p => m.set(p[0] + ',' + p[1], p))); stops = [...m.values()]; } catch (e) { /* sans les arrêts */ }
     const st = {}; COMS.forEach(c => { st[c.name] = { sante: 0, pharmacie: 0, ecole: 0, marche: 0, arrets: 0 }; });
     data.pts.forEach(p => { const c = communeAt([p[0], p[1]]); if (c && st[c.name][p[2]] != null) st[c.name][p[2]]++; });
     stops.forEach(p => { const c = communeAt([p[0], p[1]]); if (c) st[c.name].arrets++; });
@@ -150,7 +152,7 @@
     const s = stats && stats[c.name]; if (!s) return '';
     const lvl = s.rank <= 3 ? 'très bon' : s.rank <= 7 ? 'moyen' : 'faible';
     return `<dt>Santé · pharmacies</dt><dd>${s.sante} · ${s.pharmacie}</dd><dt>Écoles · marchés</dt><dd>${s.ecole} · ${s.marche}</dd>
-      <dt>Arrêts de bus</dt><dd>${s.arrets}</dd><dt>Accès aux services</dt><dd><b class="acc acc-${s.rank <= 3 ? 'ok' : s.rank <= 7 ? 'mid' : 'low'}">${lvl}</b> · ${s.rank}${s.rank === 1 ? 're' : 'e'} / ${COMS.length}</dd>`;
+      ${ABJ ? `<dt>Arrêts de bus</dt><dd>${s.arrets}</dd>` : ''}<dt>Accès aux services</dt><dd><b class="acc acc-${s.rank <= 3 ? 'ok' : s.rank <= 7 ? 'mid' : 'low'}">${lvl}</b> · ${s.rank}${s.rank === 1 ? 're' : 'e'} / ${COMS.length}</dd>`;
   };
   const start = () => { buildStats().catch(() => {}); /* rien n'est allumé au démarrage : l'utilisateur active lui-même la Vie quotidienne */ };
   if (typeof mapReady !== 'undefined' && mapReady) start(); else map.once('load', () => setTimeout(start, 80));
