@@ -8,7 +8,7 @@
    ===================================================================== */
 (() => {
   const btn = document.getElementById('villeBtn');
-  if (typeof CITY === 'undefined' || !['abidjan', 'yamoussoukro', 'bouake'].includes(CITY.id)) { if (btn) btn.remove(); return; }   // villes qui ont leur liste de lieux
+  if (typeof CITY === 'undefined' || !['abidjan', 'daloa', 'yamoussoukro', 'bouake'].includes(CITY.id)) { if (btn) btn.remove(); return; }   // villes qui ont leur liste de lieux
   const ABJ = CITY.id === 'abidjan', SRC = ABJ ? 'data/ville.json' : `data/ville-${CITY.id}.json`;   // une liste de lieux par ville
   const CATS = [
     { k: 'sante', label: 'Santé (hôpitaux, cliniques)', color: '#d63c2e', g: '+' },
