@@ -250,11 +250,54 @@
     } catch (e) { msg.textContent = /closed|cancel/.test(e.code || '') ? 'Connexion annulée.' : 'Connexion impossible pour le moment.'; }
     busy = false;
   }
+  /* compte par email : prénom, nom, téléphone (+225), email, mot de passe */
+  let mode = 'up';
+  const ERR = { 'auth/email-already-in-use': 'Cet email a déjà un compte : choisissez « Se connecter ».', 'auth/invalid-email': 'Email invalide.',
+    'auth/weak-password': 'Mot de passe trop court (6 caractères au moins).', 'auth/operation-not-allowed': "L'inscription par email n'est pas encore activée sur le site.",
+    'auth/invalid-credential': 'Email ou mot de passe incorrect.', 'auth/wrong-password': 'Email ou mot de passe incorrect.', 'auth/user-not-found': 'Aucun compte avec cet email.',
+    'auth/too-many-requests': 'Trop d\'essais : réessayez dans quelques minutes.', 'auth/network-request-failed': 'Pas de connexion internet.' };
+  async function emailGo(f) {
+    const msg = $p('#ptMsg'), email = (f.get('email') || '').trim(), pass = f.get('pass') || '';
+    if (!FBC) { msg.textContent = 'Connexion indisponible pour le moment.'; return; }
+    if (mode === 'up') {
+      const prenom = (f.get('prenom') || '').trim(), nom = (f.get('nom') || '').trim(), tel = (f.get('tel') || '').replace(/\D/g, '');
+      if (!prenom || !nom) { msg.textContent = 'Indiquez votre prénom et votre nom.'; return; }
+      if (tel.length !== 10) { msg.textContent = 'Le numéro doit avoir 10 chiffres (ex. 07 00 00 00 00).'; return; }
+      f.set('tel', '+225' + tel); f.set('prenom', prenom); f.set('nom', nom);
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg.textContent = 'Email invalide.'; return; }
+    if (pass.length < 6) { msg.textContent = 'Mot de passe trop court (6 caractères au moins).'; return; }
+    if (busy) return; busy = true; msg.textContent = mode === 'up' ? 'Création du compte…' : 'Connexion…';
+    try {
+      await fbInit();
+      if (mode === 'up') {
+        const r = await auth.createUserWithEmailAndPassword(email, pass);
+        await r.user.updateProfile({ displayName: f.get('prenom') + ' ' + f.get('nom') });
+        st.set('aq-tel', f.get('tel'));
+        saveProfile(r.user, { prenom: f.get('prenom'), nom: f.get('nom'), tel: f.get('tel'), email });
+        user = auth.currentUser; hello(); paintAcc();
+        if (pending) { const p = pending; pending = null; hide(p); }
+      } else await auth.signInWithEmailAndPassword(email, pass);
+      const m = $p('#ptMsg'); if (m) m.textContent = '';
+    } catch (e) { const m = $p('#ptMsg'); if (m) m.textContent = ERR[e.code] || 'Impossible pour le moment, réessayez.'; }
+    busy = false;
+  }
+  // fiche du compte (téléphone compris) dans la base Firestore, si elle est activée sur le projet ; sinon rien ne bloque
+  async function saveProfile(u, data) {
+    try { await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js');
+      await firebase.firestore().collection('users').doc(u.uid).set({ ...data, cree: new Date().toISOString() }, { merge: true }); } catch (e) { /* base non activée */ }
+  }
+  async function forgot(email) {
+    const msg = $p('#ptMsg');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg.textContent = 'Écrivez d\'abord votre email ci-dessus.'; return; }
+    try { await fbInit(); await auth.sendPasswordResetEmail(email); msg.textContent = 'Un email pour changer le mot de passe vient de vous être envoyé.'; }
+    catch (e) { msg.textContent = ERR[e.code] || 'Impossible pour le moment, réessayez.'; }
+  }
   function paintAcc() {
     const box = $p('#ptAcc');
     if (user) {
       box.innerHTML = `<div class="pt-me-card">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer">` : `<b>${esc((user.displayName || '?')[0])}</b>`}
-        <div><h2>${esc(user.displayName || 'Mon compte')}</h2><p>Connecté avec ${(user.providerData[0] || {}).providerId === 'facebook.com' ? 'Facebook' : 'Google'}</p></div></div>
+        <div><h2>${esc(user.displayName || 'Mon compte')}</h2><p>${(user.providerData[0] || {}).providerId === 'password' ? esc(user.email || '') : 'Connecté avec Google'}</p></div></div>
         <button class="pt-btn pt-quiet" id="ptOut">${line(L.out)}Se déconnecter</button>`;
       $p('#ptOut').onclick = () => auth && auth.signOut();
       return;
@@ -263,10 +306,23 @@
     box.innerHTML = `<div class="pt-login">
       ${ill('compte')}
       <h2>${g ? `Bonjour ${esc(g)}` : 'Bienvenue'}</h2>
-      <p>${why ? `Connectez-vous avec Google pour ${esc(why)}.` : 'Connectez-vous avec Google pour jouer et chercher un itinéraire.'}</p>
+      <p>${why ? `Connectez-vous pour ${esc(why)}.` : 'Connectez-vous pour jouer et chercher un itinéraire.'}</p>
       <button class="pt-btn pt-g" data-p="google">${GOOGLE}Continuer avec Google</button>
+      <div class="pt-or"><span>ou avec votre email</span></div>
+      <div class="pt-seg" role="tablist"><button type="button" data-m="up" class="${mode === 'up' ? 'on' : ''}">Créer un compte</button><button type="button" data-m="in" class="${mode === 'in' ? 'on' : ''}">Se connecter</button></div>
+      <form class="pt-form" id="ptForm" novalidate>${mode === 'up' ? `
+        <div class="pt-2"><label>Prénom<input name="prenom" autocomplete="given-name" required></label><label>Nom<input name="nom" autocomplete="family-name" required></label></div>
+        <label>Téléphone<span class="pt-tel"><b>+225</b><input name="tel" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="07 00 00 00 00" maxlength="14" required></span></label>` : ''}
+        <label>Email<input name="email" type="email" autocomplete="email" required></label>
+        <label>Mot de passe<input name="pass" type="password" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" minlength="6" required></label>
+        <button class="pt-btn pt-f" type="submit">${mode === 'up' ? 'Créer mon compte' : 'Se connecter'}</button>
+        ${mode === 'in' ? '<button type="button" class="pt-link" id="ptForgot">Mot de passe oublié ?</button>' : ''}
+      </form>
       <p class="pt-msg" id="ptMsg" role="status"></p>
-      <p class="pt-legal">Le site ne voit jamais votre mot de passe : la connexion se fait directement chez Google.</p></div>`;
+      <p class="pt-legal">Votre mot de passe est protégé par Google Firebase : le site ne le voit jamais.</p></div>`;
+    box.querySelectorAll('[data-m]').forEach(b => { b.onclick = ev => { ev.stopPropagation(); mode = b.dataset.m; paintAcc(); }; });
+    $p('#ptForm').onsubmit = ev => { ev.preventDefault(); emailGo(new FormData(ev.target)); };
+    const fg = $p('#ptForgot'); if (fg) fg.onclick = () => forgot($p('#ptForm').email.value.trim());
     box.querySelectorAll('[data-p]').forEach(b => { b.onclick = ev => { ev.stopPropagation(); signIn(b.dataset.p); }; });
   }
   /* accès réservé aux comptes Google : jeux et recherche d'itinéraire */
@@ -289,10 +345,12 @@
 
   /* ---------- démarrage ---------- */
   /* ---------- mode sombre (le même que celui de la carte, sombre par défaut) ---------- */
-  const isDark = () => !document.body.classList.contains('light');
+  // thème de l'accueil, indépendant de celui de la carte (clair par défaut)
+  const HK = 'aq-home-theme'; let homeDark = false; try { homeDark = localStorage.getItem(HK) === 'dark'; } catch (e) { /* rien */ }
+  const isDark = () => homeDark;
   const paintTheme = () => { const d = isDark(); el.classList.toggle('dark', d); const b = $p('#ptTheme'); b.innerHTML = line(d ? L.sun : L.moon); b.setAttribute('aria-label', d ? 'Passer en mode clair' : 'Passer en mode sombre'); };
-  $p('#ptTheme').onclick = () => { if (typeof applyTheme === 'function') applyTheme(isDark() ? 'light' : 'dark'); else document.body.classList.toggle('light'); paintTheme(); };
-  new MutationObserver(paintTheme).observe(document.body, { attributes: true, attributeFilter: ['class'] }); paintTheme();
+  $p('#ptTheme').onclick = () => { homeDark = !homeDark; try { localStorage.setItem(HK, homeDark ? 'dark' : 'light'); } catch (e) { /* rien */ } paintTheme(); };
+  paintTheme();
 
   /* ---------- vidéo de la carte : jouée seulement quand elle est visible ---------- */
   const vid = $p('#ptVid');
