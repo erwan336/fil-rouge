@@ -796,3 +796,6 @@ body.iti-on .cring{opacity:.3}
 
 .sw-satdoux{background:linear-gradient(160deg,#6d7458 0 40%,#e5600b 41% 45%,#5f7e86 46% 62%,#7a8463 63%)}
 .sw-nuit{background:radial-gradient(circle at 70% 30%,#e8b25c 0 8%,transparent 9%),linear-gradient(160deg,#07131c 0 40%,#f5a623 41% 45%,#0a2f45 46% 62%,#0b1a24 63%)}
+
+/* panneau de la ville : seulement le nom de la ville */
+.hq-title .kicker,.hq-title h1 span{display:none}
