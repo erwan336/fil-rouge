@@ -441,6 +441,8 @@ function applyBasemap(b, quiet) {
   vis(['sat'], sat); vis(PLAN_FILLS, !sat);
   map.setPaintProperty('bld', 'fill-extrusion-opacity', sat ? .55 : .88);
   map.setPaintProperty('com-fill', 'fill-opacity', ['case', STATE('bad'), .35, STATE('good'), .22, STATE('hover'), .14, sat ? 0 : .03]);
+  // en satellite, pas de bâtiments 3D : ils cachent l'image ; ils reviennent sur les autres fonds (si le bouton 3D est actif)
+  const on3d = $('tool3d').getAttribute('aria-pressed') === 'true'; vis(['bld-hi'], on3d && !sat); if (sat) vis(['bt'], false); else if (on3d && !plan) vis(['bt'], true); applyLegend(); if (sat) vis(['bld', 'bld-hi', 'bt'], false);
   if (sk) sk.paint.forEach(([l, p, v]) => { try { map.setPaintProperty(l, p, v); } catch (e) { /* couche absente */ } });
   if (!quiet) toast(sk ? sk.name : sat ? 'Vue satellite' : theme === 'light' ? 'Plan clair' : 'Plan sombre', '', 900);
 }
@@ -521,6 +523,7 @@ function applyLegend() {
   if (!map.getLayer('bt')) return;
   map.setFilter('bt', ['in', ['get', 'c'], ['literal', [...btOn]]]);
   vis(['bld'], otherOn && $('tool3d').getAttribute('aria-pressed') === 'true');
+  if (basemap === 'sat') vis(['bld', 'bld-hi', 'bt'], false);
 }
 function showLegend(on) { $('legend').hidden = !on; $('legendBtn').setAttribute('aria-pressed', on); }
 
