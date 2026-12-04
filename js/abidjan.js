@@ -410,7 +410,7 @@ const SKY = {
 };
 let theme = store.get('aq-theme') === 'light' ? 'light' : 'dark', mapReady = false;
 /* ---------- Fond de carte : plan ou satellite ---------- */
-let basemap = ['plan', 'faded'].includes(store.get('aq-base')) ? store.get('aq-base') : 'sat', traffic = true;
+let basemap = store.get('aq-base') === 'plan' ? store.get('aq-base') : 'sat', traffic = true;
 const PLAN_FILLS = ['landuse', 'green', 'park', 'water'];
 /* « Ville claire 3D » (inspirée du style Faded de Mapbox, refaite ici sans compte ni clé) */
 const FADED = [['bg', 'background-color', '#f5f4f1'], ['landuse', 'fill-color', '#efeee9'], ['green', 'fill-color', '#dcebd6'], ['park', 'fill-color', '#d3e8cc'],
