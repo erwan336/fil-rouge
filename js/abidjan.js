@@ -475,18 +475,21 @@ const map = new maplibregl.Map({
   pitch: 0, bearing: 0, maxPitch: 75, antialias: true, attributionControl: { compact: true },
   pixelRatio: Math.min(devicePixelRatio || 1, 1.5), fadeDuration: 0                  // fluidité : moins de pixels à dessiner sur les écrans très fins
 });
-/* marges réelles autour de la ville : sous la barre du haut et au-dessus du panneau du bas (replié ou non), pour ne jamais cacher les contours */
+/* marges réelles autour de la carte visible : barres du haut et du bas, panneaux ouverts (Vie quotidienne, transports, fiche…) ; la ville ou la commune n'est jamais cachée */
 function fitPad() {
-  const H = innerHeight, vis = e => e && !e.hidden && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
-  let top = 20, bottom = 20;
-  ['.hud', '.hq-top', '.prompt'].forEach(s => { const e = document.querySelector(s); if (vis(e)) { const r = e.getBoundingClientRect(); if (r.top < H / 2) top = Math.max(top, r.bottom + 12); } });
-  ['.hq-play', '.choices'].forEach(s => { const e = document.querySelector(s); if (vis(e)) { const r = e.getBoundingClientRect(); if (r.top > H / 3) bottom = Math.max(bottom, H - r.top + 12); } });
-  const side = innerWidth > 900 ? 40 : 12, room = H - top - bottom;
-  if (room < 160) { const k = (H - 160) / (top + bottom); top *= k; bottom *= k; }      // très petit écran : on garde au moins 160 px pour la carte
-  return { top, bottom, left: side, right: side };
+  const W = innerWidth, H = innerHeight, vis = e => e && !e.hidden && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
+  const side = W > 900 ? 40 : 12; let top = 20, bottom = 20, left = side, right = side;
+  ['.hud', '.hq-top', '.prompt', '.hq-play', '.choices', '#hqLeft', '.ville-panel', '.sotra-panel', '.dl-panel', '.card'].forEach(s => {
+    const e = document.querySelector(s); if (!vis(e)) return; const r = e.getBoundingClientRect();
+    if (r.width > W * .6) { if (r.top + r.height / 2 < H / 2) top = Math.max(top, r.bottom + 12); else bottom = Math.max(bottom, H - r.top + 12); }   // barre en travers
+    else if (r.left > W * .4) right = Math.max(right, W - r.left + 12); else left = Math.max(left, r.right + 12);                                  // panneau sur le côté
+  });
+  if (H - top - bottom < 160) { const k = (H - 160) / (top + bottom); top *= k; bottom *= k; }      // on garde au moins 160 px de carte
+  if (W - left - right < 200) { const k = (W - 200) / (left + right); left *= k; right *= k; }
+  return { top, bottom, left, right };
 }
 const overview = (duration = 1600) => map.fitBounds(ALL_BBOX, { padding: fitPad(), pitch: 0, bearing: 0, duration });
-const flyCommune = (c, opt = {}) => map.fitBounds(c.bbox, { padding: { top: 140, bottom: 60, left: innerWidth > 760 ? 400 : 30, right: 40 },
+const flyCommune = (c, opt = {}) => map.fitBounds(c.bbox, { padding: fitPad(),
   pitch: 58, bearing: (Math.random() - .5) * 60, maxZoom: 15.2, duration: 2200, ...opt });
 
 /* après chaque déplacement de la carte, on repère les routes visibles (avec un petit délai) */

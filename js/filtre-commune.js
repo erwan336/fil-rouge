@@ -46,7 +46,7 @@
       userTouched = true; G.spin = false;
       if (typeof holdUntil !== 'undefined') holdUntil = Infinity;            // la fiche reste sur cette commune
       if (typeof selectCommune === 'function') selectCommune(c);
-      map.fitBounds(c.bbox, { padding: innerWidth > 900 ? { top: 130, bottom: 50, left: 400, right: 60 } : { top: 120, bottom: 60, left: 20, right: 20 },
+      map.fitBounds(c.bbox, { padding: typeof fitPad === 'function' ? fitPad() : 40,
         pitch: 0, bearing: 0, maxZoom: 15, duration: 1400 });
     } else {
       if (typeof holdUntil !== 'undefined') holdUntil = 0;
