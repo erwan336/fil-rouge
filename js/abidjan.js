@@ -410,7 +410,7 @@ const SKY = {
 };
 let theme = store.get('aq-theme') === 'light' ? 'light' : 'dark', mapReady = false;
 /* ---------- Fond de carte : plan ou satellite ---------- */
-let basemap = ['plan', 'faded', 'nuit', 'satdoux'].includes(store.get('aq-base')) ? store.get('aq-base') : 'sat', traffic = true;
+let basemap = ['plan', 'faded', 'nuit'].includes(store.get('aq-base')) ? store.get('aq-base') : 'sat', traffic = true;
 const PLAN_FILLS = ['landuse', 'green', 'park', 'water'];
 /* « Atlas ivoirien » : carte papier crème aux couleurs du pays (orange, vert, lagune turquoise, encre bleu nuit) */
 const FADED = [['bg', 'background-color', '#f3ece1'], ['landuse', 'fill-color', '#efe6d6'], ['green', 'fill-color', '#c4dfb4'], ['park', 'fill-color', '#a9d39a'],
@@ -424,7 +424,7 @@ const NUIT = [['bg', 'background-color', '#07131c'], ['landuse', 'fill-color', '
   ['bld', 'fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#14303c', 30, '#2b5566', 80, '#e8b25c']], ['bld-hi', 'fill-extrusion-color', '#f7c76a']];
 /* « Satellite doux » : vraie image adoucie, grandes routes soulignées en orange */
 const SATDOUX = [['sat', 'raster-saturation', -.28], ['sat', 'raster-contrast', -.06], ['sat', 'raster-brightness-max', .9], ['road-main', 'line-color', '#e5600b']];
-const SKINS = { faded: { name: 'Atlas ivoirien', theme: 'light', paint: FADED }, nuit: { name: 'Lagune de nuit', theme: 'dark', paint: NUIT }, satdoux: { name: 'Satellite doux', sat: true, paint: SATDOUX } };
+const SKINS = { faded: { name: 'Atlas ivoirien', theme: 'light', paint: FADED }, nuit: { name: 'Lagune de nuit', theme: 'dark', paint: NUIT } };
 let wasSkin = null;
 function applyBasemap(b, quiet) {
   basemap = b; store.set('aq-base', b);
