@@ -250,3 +250,22 @@
 
 /* mobile : rien ne dépasse à droite (carte, départs) */
 .pt-duo>div{min-width:0}
+
+/* téléphone : version plus nette et plus légère (titres sobres, tuiles compactes, pas d'animation permanente) */
+@media (max-width:899px){
+  .pt .pt-h1{font-size:1.45rem;margin:2px 0 10px}
+  .pt-round{width:40px;height:40px;box-shadow:none}
+  .pt .pt-search{box-shadow:0 6px 18px #0e364114}
+  .pt .pt-quick{gap:8px}
+  .pt .pt-quick button{padding:12px 4px 10px;border-radius:14px;min-height:92px;justify-content:center;box-shadow:0 1px 2px #0e36410d}
+  .pt .pt-quick .ill{width:38px;height:38px;margin-bottom:2px}
+  .pt .pt-quick b{font-size:.78rem;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .pt h2{font-size:1.08rem;letter-spacing:-.01em}
+  .pt-main{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+  .pt-nav{background:#fffdf9f7;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 6px 20px #0e36411f}
+  .pt.dark .pt-nav{background:#11272ff7}
+  .pt-nav .ill{width:26px;height:26px}
+  .pt .pt-top{backdrop-filter:none;-webkit-backdrop-filter:none;background:#f3fbfcf5}
+  .pt.dark .pt-top{background:#0b1d26f5}
+  .pt:before,.pt:after{animation:none}
+}
