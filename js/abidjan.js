@@ -410,13 +410,13 @@ const SKY = {
 };
 let theme = store.get('aq-theme') === 'light' ? 'light' : 'dark', mapReady = false;
 /* ---------- Fond de carte : plan ou satellite ---------- */
-let basemap = store.get('aq-base') === 'plan' ? store.get('aq-base') : 'sat', traffic = true;
+let basemap = ['plan', 'faded'].includes(store.get('aq-base')) ? store.get('aq-base') : 'sat', traffic = true;
 const PLAN_FILLS = ['landuse', 'green', 'park', 'water'];
-/* « Ville claire 3D » (inspirée du style Faded de Mapbox, refaite ici sans compte ni clé) */
-const FADED = [['bg', 'background-color', '#f5f4f1'], ['landuse', 'fill-color', '#efeee9'], ['green', 'fill-color', '#dcebd6'], ['park', 'fill-color', '#d3e8cc'],
-  ['water', 'fill-color', '#bfe0f0'], ['water-glow', 'line-color', '#a6d2e8'], ['road-minor', 'line-color', '#ffffff'], ['road-glow', 'line-opacity', 0],
-  ['road-main', 'line-color', ['match', ['get', 'class'], 'motorway', '#ffe2b8', 'trunk', '#fff0d2', '#ffffff']], ['bld', 'fill-extrusion-color', '#f7f6f2'],
-  ['bld', 'fill-extrusion-height', ['coalesce', ['get', 'render_height'], 5]], ['bld', 'fill-extrusion-opacity', .96], ['bld-hi', 'fill-extrusion-color', '#efd9c2']];
+/* « Atlas ivoirien » : carte papier crème aux couleurs du pays (orange, vert, lagune turquoise, encre bleu nuit) */
+const FADED = [['bg', 'background-color', '#f3ece1'], ['landuse', 'fill-color', '#efe6d6'], ['green', 'fill-color', '#c4dfb4'], ['park', 'fill-color', '#a9d39a'],
+  ['water', 'fill-color', '#93d6d2'], ['water-glow', 'line-color', '#3ea3a0'], ['aeroway', 'line-color', '#d9ccb4'], ['road-minor', 'line-color', '#e0d2bb'], ['road-glow', 'line-opacity', 0],
+  ['road-main', 'line-color', ['match', ['get', 'class'], ['motorway', 'trunk'], '#e5600b', 'primary', '#ee8a3f', '#f2b47d']], ['bld', 'fill-extrusion-color', '#e6d7bd'],
+  ['bld', 'fill-extrusion-height', ['coalesce', ['get', 'render_height'], 5]], ['bld', 'fill-extrusion-opacity', .9], ['bld-hi', 'fill-extrusion-color', '#e3b98c']];
 let wasFaded = false;
 function applyBasemap(b, quiet) {
   basemap = b; store.set('aq-base', b);
@@ -424,10 +424,10 @@ function applyBasemap(b, quiet) {
   if (!mapReady) return;
   const faded = b === 'faded';
   if (wasFaded && !faded) { applyTheme(theme); map.setPaintProperty('bld', 'fill-extrusion-height', ['*', ['coalesce', ['get', 'render_height'], 5], 2.6]); }
-  vis(['street-name', 'poi-dot', 'poi-name'], faded); vis(['bt', 'grid', 'grid-label'], !faded);
+  vis(['street-name', 'poi-dot', 'poi-name'], false); vis(['bt', 'grid', 'grid-label'], !faded);
   wasFaded = faded;
   if (faded) { vis(['sat'], false); vis(PLAN_FILLS, true); FADED.forEach(([l, p, v]) => { try { map.setPaintProperty(l, p, v); } catch (e) { /* couche absente */ } });
-    if (!quiet) toast('Ville claire 3D', '', 900); return; }
+    if (!quiet) toast('Atlas ivoirien', '', 900); return; }
   const sat = b === 'sat';
   vis(['sat'], sat); vis(PLAN_FILLS, !sat);
   map.setPaintProperty('bld', 'fill-extrusion-opacity', sat ? .55 : .88);
@@ -442,7 +442,7 @@ function chooseBase(k) {
   else if (k === 'faded') { applyTheme('light'); applyBasemap('faded', true); }
   else { applyTheme(k === 'clair' ? 'light' : 'dark'); applyBasemap('plan', true); }
   if (typeof homeLook === 'function') homeLook();
-  paintBaseMenu(); toast(k === 'faded' ? 'Ville claire 3D' : k === 'sat' ? 'Vue satellite' : k === 'clair' ? 'Plan clair' : 'Plan sombre', '', 900);
+  paintBaseMenu(); toast(k === 'faded' ? 'Atlas ivoirien' : k === 'sat' ? 'Vue satellite' : k === 'clair' ? 'Plan clair' : 'Plan sombre', '', 900);
 }
 
 function applyTheme(t) {
