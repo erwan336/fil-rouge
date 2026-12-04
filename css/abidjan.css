@@ -792,3 +792,4 @@ body.iti-on .cring{opacity:.3}
   .hud-tools>*{flex:0 0 auto}
   .comf select{max-width:104px}
 }
+@media (max-width:760px){.hq-title{min-width:0}.hq-title h1{font-size:clamp(1.8rem,8.6vw,2.6rem);overflow-wrap:anywhere}}

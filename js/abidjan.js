@@ -464,7 +464,17 @@ const map = new maplibregl.Map({
   pitch: 0, bearing: 0, maxPitch: 75, antialias: true, attributionControl: { compact: true },
   pixelRatio: Math.min(devicePixelRatio || 1, 1.5), fadeDuration: 0                  // fluidité : moins de pixels à dessiner sur les écrans très fins
 });
-const overview = (duration = 1600) => map.fitBounds(ALL_BBOX, { padding: { top: 120, bottom: 20, left: 10, right: 10 }, pitch: 0, bearing: 0, duration });
+/* marges réelles autour de la ville : sous la barre du haut et au-dessus du panneau du bas (replié ou non), pour ne jamais cacher les contours */
+function fitPad() {
+  const H = innerHeight, vis = e => e && !e.hidden && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
+  let top = 20, bottom = 20;
+  ['.hud', '.hq-top', '.prompt'].forEach(s => { const e = document.querySelector(s); if (vis(e)) { const r = e.getBoundingClientRect(); if (r.top < H / 2) top = Math.max(top, r.bottom + 12); } });
+  ['.hq-play', '.choices'].forEach(s => { const e = document.querySelector(s); if (vis(e)) { const r = e.getBoundingClientRect(); if (r.top > H / 3) bottom = Math.max(bottom, H - r.top + 12); } });
+  const side = innerWidth > 900 ? 40 : 12, room = H - top - bottom;
+  if (room < 160) { const k = (H - 160) / (top + bottom); top *= k; bottom *= k; }      // très petit écran : on garde au moins 160 px pour la carte
+  return { top, bottom, left: side, right: side };
+}
+const overview = (duration = 1600) => map.fitBounds(ALL_BBOX, { padding: fitPad(), pitch: 0, bearing: 0, duration });
 const flyCommune = (c, opt = {}) => map.fitBounds(c.bbox, { padding: { top: 140, bottom: 60, left: innerWidth > 760 ? 400 : 30, right: 40 },
   pitch: 58, bearing: (Math.random() - .5) * 60, maxZoom: 15.2, duration: 2200, ...opt });
 

@@ -160,7 +160,7 @@ function removeRings() { rings.forEach(r => r.remove()); rings = []; }
 function homeOn() {
   document.body.classList.add('home');
   addRings(); selectCommune(COMS[selIdx]); cycle();
-  if (!userTouched) map.fitBounds(ALL_BBOX, { padding: innerWidth > 900 ? { top: 150, bottom: 140, left: 380, right: 90 } : { top: 120, bottom: 150, left: 10, right: 10 },
+  if (!userTouched) map.fitBounds(ALL_BBOX, { padding: innerWidth > 900 ? { top: 150, bottom: 140, left: 380, right: 90 } : fitPad(),
     pitch: 0, bearing: 0, duration: 2200 });
   if (mapReady) { vis(['com-label'], document.body.classList.contains('dense')); homeLook(); }
 }
@@ -217,7 +217,9 @@ function setFold(btn, box, folded, key) {
 [['playFold', '.hq-play', 'aq-fold-play'], ['leftFold', '#hqLeft', 'aq-fold-left']].forEach(([id, sel, key]) => {
   const btn = $(id), box = document.querySelector(sel);
   setFold(btn, box, store.get(key) === '1', key);
-  btn.onclick = () => { SFX.click(); setFold(btn, box, !box.classList.contains('folded'), key); };
+  btn.onclick = () => { SFX.click(); setFold(btn, box, !box.classList.contains('folded'), key);
+    // replier / déplier : la ville est recadrée pour rester entière, sauf si la personne a déjà bougé la carte elle-même
+    if (!userTouched && innerWidth <= 900) requestAnimationFrame(() => requestAnimationFrame(() => map.fitBounds(ALL_BBOX, { padding: fitPad(), pitch: 0, bearing: 0, duration: 700 }))); };
 });
 
 /* ---------- démarrage ---------- */
