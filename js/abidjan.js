@@ -410,39 +410,50 @@ const SKY = {
 };
 let theme = store.get('aq-theme') === 'light' ? 'light' : 'dark', mapReady = false;
 /* ---------- Fond de carte : plan ou satellite ---------- */
-let basemap = ['plan', 'faded'].includes(store.get('aq-base')) ? store.get('aq-base') : 'sat', traffic = true;
+let basemap = ['plan', 'faded', 'nuit', 'satdoux'].includes(store.get('aq-base')) ? store.get('aq-base') : 'sat', traffic = true;
 const PLAN_FILLS = ['landuse', 'green', 'park', 'water'];
 /* « Atlas ivoirien » : carte papier crème aux couleurs du pays (orange, vert, lagune turquoise, encre bleu nuit) */
 const FADED = [['bg', 'background-color', '#f3ece1'], ['landuse', 'fill-color', '#efe6d6'], ['green', 'fill-color', '#c4dfb4'], ['park', 'fill-color', '#a9d39a'],
   ['water', 'fill-color', '#93d6d2'], ['water-glow', 'line-color', '#3ea3a0'], ['aeroway', 'line-color', '#d9ccb4'], ['road-minor', 'line-color', '#e0d2bb'], ['road-glow', 'line-opacity', 0],
   ['road-main', 'line-color', ['match', ['get', 'class'], ['motorway', 'trunk'], '#e5600b', 'primary', '#ee8a3f', '#f2b47d']], ['bld', 'fill-extrusion-color', '#e6d7bd'],
   ['bld', 'fill-extrusion-height', ['coalesce', ['get', 'render_height'], 5]], ['bld', 'fill-extrusion-opacity', .9], ['bld-hi', 'fill-extrusion-color', '#e3b98c']];
-let wasFaded = false;
+/* « Lagune de nuit » : bleu nuit profond, routes dorées qui brillent, immeubles éclairés */
+const NUIT = [['bg', 'background-color', '#07131c'], ['landuse', 'fill-color', '#0b1a24'], ['green', 'fill-color', '#0e2a22'], ['park', 'fill-color', '#103026'],
+  ['water', 'fill-color', '#0a2f45'], ['water-glow', 'line-color', '#2bb3c9'], ['road-minor', 'line-color', '#1b3240'], ['road-glow', 'line-opacity', .35], ['road-glow', 'line-color', '#f5a623'],
+  ['road-main', 'line-color', ['match', ['get', 'class'], ['motorway', 'trunk'], '#ffbf57', '#f5a623']],
+  ['bld', 'fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#14303c', 30, '#2b5566', 80, '#e8b25c']], ['bld-hi', 'fill-extrusion-color', '#f7c76a']];
+/* « Satellite doux » : vraie image adoucie, grandes routes soulignées en orange */
+const SATDOUX = [['sat', 'raster-saturation', -.28], ['sat', 'raster-contrast', -.06], ['sat', 'raster-brightness-max', .9], ['road-main', 'line-color', '#e5600b']];
+const SKINS = { faded: { name: 'Atlas ivoirien', theme: 'light', paint: FADED }, nuit: { name: 'Lagune de nuit', theme: 'dark', paint: NUIT }, satdoux: { name: 'Satellite doux', sat: true, paint: SATDOUX } };
+let wasSkin = null;
 function applyBasemap(b, quiet) {
   basemap = b; store.set('aq-base', b);
   paintBaseMenu();
   if (!mapReady) return;
-  const faded = b === 'faded';
-  if (wasFaded && !faded) { applyTheme(theme); map.setPaintProperty('bld', 'fill-extrusion-height', ['*', ['coalesce', ['get', 'render_height'], 5], 2.6]); }
-  vis(['street-name', 'poi-dot', 'poi-name'], false); vis(['bt', 'grid', 'grid-label'], !faded);
-  wasFaded = faded;
-  if (faded) { vis(['sat'], false); vis(PLAN_FILLS, true); FADED.forEach(([l, p, v]) => { try { map.setPaintProperty(l, p, v); } catch (e) { /* couche absente */ } });
-    if (!quiet) toast('Atlas ivoirien', '', 900); return; }
-  const sat = b === 'sat';
+  const sk = SKINS[b];
+  if (wasSkin && wasSkin !== b) {                                   // on quitte un fond spécial : on remet les couleurs normales
+    applyTheme(theme); map.setPaintProperty('bld', 'fill-extrusion-height', ['*', ['coalesce', ['get', 'render_height'], 5], 2.6]);
+    [['raster-saturation', -.1], ['raster-contrast', .08], ['raster-brightness-max', 1]].forEach(([p, v]) => map.setPaintProperty('sat', p, v));
+  }
+  wasSkin = sk ? b : null;
+  const sat = b === 'sat' || !!(sk && sk.sat), plan = !!(sk && !sk.sat);
+  vis(['street-name', 'poi-dot', 'poi-name'], false); vis(['bt', 'grid', 'grid-label'], !plan);
   vis(['sat'], sat); vis(PLAN_FILLS, !sat);
   map.setPaintProperty('bld', 'fill-extrusion-opacity', sat ? .55 : .88);
   map.setPaintProperty('com-fill', 'fill-opacity', ['case', STATE('bad'), .35, STATE('good'), .22, STATE('hover'), .14, sat ? 0 : .03]);
-  if (!quiet) toast(sat ? 'Vue satellite' : theme === 'light' ? 'Plan clair' : 'Plan sombre', '', 900);
+  if (sk) sk.paint.forEach(([l, p, v]) => { try { map.setPaintProperty(l, p, v); } catch (e) { /* couche absente */ } });
+  if (!quiet) toast(sk ? sk.name : sat ? 'Vue satellite' : theme === 'light' ? 'Plan clair' : 'Plan sombre', '', 900);
 }
-/* le menu « fond de carte » : satellite, plan clair (blanc), plan sombre */
-const baseKey = () => basemap === 'faded' ? 'faded' : basemap === 'sat' ? 'sat' : theme === 'light' ? 'clair' : 'sombre';
+/* le menu « fond de carte » : satellite, satellite doux, plan clair, atlas ivoirien, plan sombre, lagune de nuit */
+const baseKey = () => SKINS[basemap] ? basemap : basemap === 'sat' ? 'sat' : theme === 'light' ? 'clair' : 'sombre';
 function paintBaseMenu() { document.querySelectorAll('#baseMenu [data-base]').forEach(b => b.setAttribute('aria-checked', b.dataset.base === baseKey())); }
 function chooseBase(k) {
-  if (k === 'sat') applyBasemap('sat', true);
-  else if (k === 'faded') { applyTheme('light'); applyBasemap('faded', true); }
+  const sk = SKINS[k];
+  if (sk) { if (sk.theme) applyTheme(sk.theme); applyBasemap(k, true); }
+  else if (k === 'sat') applyBasemap('sat', true);
   else { applyTheme(k === 'clair' ? 'light' : 'dark'); applyBasemap('plan', true); }
   if (typeof homeLook === 'function') homeLook();
-  paintBaseMenu(); toast(k === 'faded' ? 'Atlas ivoirien' : k === 'sat' ? 'Vue satellite' : k === 'clair' ? 'Plan clair' : 'Plan sombre', '', 900);
+  paintBaseMenu(); toast(sk ? sk.name : k === 'sat' ? 'Vue satellite' : k === 'clair' ? 'Plan clair' : 'Plan sombre', '', 900);
 }
 
 function applyTheme(t) {
@@ -889,7 +900,9 @@ $('satBtn').onclick = e => { e.stopPropagation(); SFX.click(); const open = $('b
 $('baseMenu').onclick = e => { const b = e.target.closest('[data-base]'); if (!b) return; SFX.click(); chooseBase(b.dataset.base); $('baseMenu').hidden = true; $('satBtn').setAttribute('aria-expanded', false); };
 document.addEventListener('click', e => { if (!$('baseMenu').hidden && !e.target.closest('#baseMenu, #satBtn')) { $('baseMenu').hidden = true; $('satBtn').setAttribute('aria-expanded', false); } });
 $('trafficBtn').onclick = () => { SFX.click(); traffic = !traffic; $('trafficBtn').setAttribute('aria-pressed', traffic); collectRoads(); drawCars(); };
-$('themeBtn').onclick = () => { SFX.click(); applyTheme(theme === 'light' ? 'dark' : 'light'); };
+$('themeBtn').onclick = () => { SFX.click(); const t = theme === 'light' ? 'dark' : 'light', sk = SKINS[basemap];
+  if (sk && sk.theme) chooseBase(t === 'light' ? 'clair' : 'sombre');                // atlas ou lagune de nuit : on revient au plan du thème choisi
+  else { applyTheme(t); if (sk) applyBasemap(basemap, true); } };
 $('legendBtn').onclick = () => showLegend($('legend').hidden);
 $('legendList').onclick = e => {
   const b = e.target.closest('button[data-i]'); if (!b) return; SFX.click();
