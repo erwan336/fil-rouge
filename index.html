@@ -39,6 +39,9 @@
 <link rel="stylesheet" href="css/portail.css">
 </head>
 <body class="home">
+<!-- ouverture : le logo tourne puis s'en va (une fois par visite) -->
+<div id="aqSplash" aria-hidden="true"><span class="lg"><svg viewBox="0 0 48 48"><rect x="2" y="2" width="44" height="44" rx="11" fill="#0b1d26"/><path d="M24 8 10 39l14-8z" fill="#f77f00"/><path d="M24 8l14 31-14-8z" fill="#efe8d9"/><path d="M8 27q4-5 8 0t8 0 8 0 8 0" fill="none" stroke="#009e60" stroke-width="3.4" stroke-linecap="round"/></svg></span><p>À la découverte d'Abidjan</p></div>
+<script>(function () { var s = document.getElementById('aqSplash'); try { if (sessionStorage.getItem('aq-splash') === '1' || /^#carte/.test(location.hash)) { s.remove(); return; } sessionStorage.setItem('aq-splash', '1'); if (localStorage.getItem('aq-home-theme') === 'dark') s.className = 'dark'; } catch (e) {} setTimeout(function () { s.remove(); }, 2200); })();</script>
 <script>/* thème choisi appliqué tout de suite (sinon le mode sombre apparaît quelques secondes au chargement) */try { if (localStorage.getItem('aq-theme') === 'light') document.body.classList.add('light'); } catch (e) { /* rien */ }</script>
 
 <div id="map" aria-label="Carte 3D d'Abidjan"></div>

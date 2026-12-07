@@ -79,7 +79,7 @@
   <header class="pt-top">
     <div class="pt-brand"><span class="pt-logo-s" data-logo></span><span><em>À la découverte d'</em><b>Abidjan</b></span></div>
     <nav class="pt-cats" aria-label="Rubriques">${TABS.slice(0, 4).map(([t, l]) => `<button data-nav="${t}">${ill(t === 'home' ? 'home' : t)}<span>${l}</span></button>`).join('')}</nav>
-    <div class="pt-right"><span class="pt-hello" id="ptHello">Akwaba !</span><button class="pt-round pt-theme" id="ptTheme" aria-label="Mode sombre"></button><button class="pt-round" id="ptAv" aria-label="Mon compte"></button></div>
+    <div class="pt-right"><span class="pt-hello" id="ptHello">Akwaba !</span><button class="pt-round pt-theme pt-lamp" id="ptTheme" aria-label="Mode sombre"></button><button class="pt-round" id="ptAv" aria-label="Mon compte"></button></div>
   </header>
   <div class="pt-hero">
     <h1 class="pt-h1" id="ptTitle">Accueil</h1>
@@ -128,7 +128,11 @@
   const brand = document.getElementById('homeBtn'); if (brand) brand.addEventListener('click', () => setTimeout(show, 50));
 
   function tab(t) {
-    el.querySelectorAll('.pt-tab').forEach(x => { x.hidden = x.dataset.tab !== t; });
+    el.querySelectorAll('.pt-tab').forEach(x => {
+      const on = x.dataset.tab === t, was = !x.hidden; x.hidden = !on;
+      // changement de rubrique : la nouvelle glisse doucement en place
+      if (on && !was && x.animate && !RM()) x.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+    });
     el.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === t));
     $p('#ptTitle').textContent = t === 'jeux' ? 'Nos jeux' : t === 'compte' ? 'Mon compte' : 'Accueil';
     el.classList.toggle('pt-sub', t !== 'home');
@@ -348,8 +352,23 @@
   // thème de l'accueil, indépendant de celui de la carte (clair par défaut)
   const HK = 'aq-home-theme'; let homeDark = false; try { homeDark = localStorage.getItem(HK) === 'dark'; } catch (e) { /* rien */ }
   const isDark = () => homeDark;
-  const paintTheme = () => { const d = isDark(); el.classList.toggle('dark', d); const b = $p('#ptTheme'); b.innerHTML = line(d ? L.sun : L.moon); b.setAttribute('aria-label', d ? 'Passer en mode clair' : 'Passer en mode sombre'); };
-  $p('#ptTheme').onclick = () => { homeDark = !homeDark; try { localStorage.setItem(HK, homeDark ? 'dark' : 'light'); } catch (e) { /* rien */ } paintTheme(); };
+  // la lampe : allumée = mode clair, éteinte = mode sombre ; on tire le fil pour basculer
+  const LAMP = '<span class="pt-cord" aria-hidden="true"></span><svg class="pt-bulb" viewBox="0 0 32 44" aria-hidden="true"><circle class="pt-glow" cx="16" cy="27" r="15"/><path d="M11 2h10v7H11z" fill="#3a4148"/><path d="M8 11q0-3 3-3h10q3 0 3 3v4H8z" fill="#2b3137"/><path class="pt-glass" d="M9.5 15h13c3 3 4.5 6 4.5 10a11 11 0 0 1-22 0c0-4 1.5-7 4.5-10z"/><path d="M13 24q3 3 6 0" fill="none" stroke="#7a5a1a" stroke-width="1.3" stroke-linecap="round"/></svg>';
+  const RM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const paintTheme = () => { const d = isDark(); el.classList.toggle('dark', d); const b = $p('#ptTheme'); if (!b.querySelector('.pt-bulb')) b.innerHTML = LAMP; b.setAttribute('aria-label', d ? 'Allumer la lampe : mode clair' : 'Éteindre la lampe : mode sombre'); };
+  $p('#ptTheme').onclick = () => {
+    const b = $p('#ptTheme'), flip = () => { homeDark = !homeDark; try { localStorage.setItem(HK, homeDark ? 'dark' : 'light'); } catch (e) { /* rien */ } paintTheme(); };
+    if (RM() || !b.animate) { flip(); return; }
+    // on tire le fil : la lampe descend, remonte et se balance
+    b.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(14px)', offset: .35 }, { transform: 'translateY(-3px)', offset: .7 }, { transform: 'translateY(0)' }], { duration: 520, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+    b.querySelector('.pt-bulb').animate([{ transform: 'rotate(0)' }, { transform: 'rotate(9deg)' }, { transform: 'rotate(-6deg)' }, { transform: 'rotate(3deg)' }, { transform: 'rotate(0)' }], { duration: 1100, delay: 180, easing: 'ease-in-out' });
+    setTimeout(() => {
+      if (!document.startViewTransition) { flip(); return; }
+      // la lumière (ou l'obscurité) s'étend depuis l'ampoule
+      const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.bottom - 10, R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      document.startViewTransition(flip).ready.then(() => document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, { duration: 650, easing: 'cubic-bezier(0.77, 0, 0.175, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => { /* rien */ });
+    }, 200);
+  };
   paintTheme();
 
   /* ---------- vidéo de la carte : jouée seulement quand elle est visible ---------- */

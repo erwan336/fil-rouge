@@ -289,3 +289,34 @@
 .pt.dark .pt-seg{background:#ffffff0d}
 .pt.dark .pt-form input,.pt.dark .pt-tel{background:#122d37;border-color:#2a4955;color:var(--ink)}
 .pt.dark .pt-tel b{background:#ffffff0d;color:var(--ink)}
+
+/* ---------- lampe suspendue : on tire le fil pour passer du clair au sombre ---------- */
+.pt-round.pt-lamp{width:40px;height:52px;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible;position:relative;align-self:start;margin-top:-6px;cursor:pointer;touch-action:manipulation}
+.pt-lamp .pt-cord{position:absolute;left:50%;bottom:44px;width:2px;height:240px;margin-left:-1px;background:linear-gradient(#0000,#5b636b 30%,#5b636b)}
+.pt-lamp .pt-bulb{position:absolute;left:4px;bottom:0;width:32px;height:44px;overflow:visible;transform-origin:16px -40px}
+.pt-lamp .pt-glass{fill:#ffd257;transition:fill .3s}
+.pt-lamp .pt-glow{fill:#ffcf4a;opacity:.45;filter:blur(7px);transition:opacity .3s}
+.pt.dark .pt-lamp .pt-glass{fill:#56606a}
+.pt.dark .pt-lamp .pt-glow{opacity:0}
+.pt.dark .pt-lamp .pt-cord{background:linear-gradient(#0000,#8a96a0 30%,#8a96a0)}
+@media (hover:hover) and (pointer:fine){.pt-lamp:hover .pt-bulb{transform:translateY(3px)}}
+.pt-lamp .pt-bulb{transition:transform .2s cubic-bezier(0.23,1,0.32,1)}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+
+/* ---------- ouverture de l'appli : le logo tourne, puis s'en va ---------- */
+#aqSplash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#fdf7ef;animation:aq-splash-out .45s cubic-bezier(0.23,1,0.32,1) 1.45s forwards}
+#aqSplash.dark{background:#0b1d26}
+#aqSplash .lg{width:96px;height:96px;animation:aq-spin-in .7s cubic-bezier(0.23,1,0.32,1) both,aq-roll-out .55s cubic-bezier(0.77,0,0.175,1) .95s forwards}
+#aqSplash .lg svg{width:100%;height:100%;display:block}
+#aqSplash p{position:absolute;bottom:calc(16% + env(safe-area-inset-bottom));margin:0;font:italic 1.35rem/1.2 "Instrument Serif",Georgia,serif;color:#c8834a;animation:aq-fade .5s ease-out .25s both,aq-fade-out .3s ease-out 1.05s forwards}
+@keyframes aq-spin-in{from{transform:scale(.6) rotate(-300deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes aq-roll-out{to{transform:translateX(70vw) rotate(540deg);opacity:0;filter:blur(3px)}}
+@keyframes aq-splash-out{to{opacity:0;visibility:hidden}}
+@keyframes aq-fade{from{opacity:0;transform:translateY(8px)}}
+@keyframes aq-fade-out{to{opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  #aqSplash .lg{animation:aq-fade .3s ease-out both}
+  #aqSplash p{animation:aq-fade .3s ease-out both}
+  #aqSplash{animation-delay:.9s}
+}
+.pt.dark .pt-round.pt-lamp{background:none;border:0;box-shadow:none}
