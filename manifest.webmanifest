@@ -11,6 +11,12 @@
   "background_color": "#0b1d26",
   "theme_color": "#0b1d26",
   "categories": ["travel", "navigation", "education"],
+  "screenshots": [
+    { "src": "/img/captures/phone-accueil.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "Carte d'Abidjan et ses 10 communes" },
+    { "src": "/img/captures/phone-daloa.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "Daloa en vue satellite" },
+    { "src": "/img/captures/wide-accueil.png", "sizes": "1920x1080", "type": "image/png", "form_factor": "wide", "label": "Abidjan en direct : météo, air, océan" },
+    { "src": "/img/captures/wide-daloa.png", "sizes": "1920x1080", "type": "image/png", "form_factor": "wide", "label": "Les quartiers de Daloa" }
+  ],
   "icons": [
     { "src": "/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
