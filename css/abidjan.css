@@ -799,3 +799,12 @@ body.iti-on .cring{opacity:.3}
 
 /* panneau de la ville : seulement le nom de la ville */
 .hq-title .kicker,.hq-title h1 span{display:none}
+
+/* Téléphone : les cartes de jeux restent dans le cadre (texte qui passe à la ligne, badge Nouveau sous le titre) */
+@media (max-width:900px){
+  .modes{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .mode{min-width:0}
+  .mode b{min-width:0;font-size:1rem;overflow-wrap:anywhere}
+  .mode-race b::after{display:table;margin:4px 0 0}
+  .cities{min-width:0}
+}
