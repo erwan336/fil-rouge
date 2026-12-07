@@ -320,3 +320,6 @@
   #aqSplash{animation-delay:.9s}
 }
 .pt.dark .pt-round.pt-lamp{background:none;border:0;box-shadow:none}
+.pt-form .pt-ok{display:flex;font-weight:400;align-items:flex-start;gap:10px;font-size:.88rem;line-height:1.4;color:var(--mut);cursor:pointer}
+.pt-form .pt-ok input{width:18px;height:18px;padding:0;margin:1px 0 0;flex:none;accent-color:var(--o)}
+.pt-ok a,.pt-legal a,.pt-note a{color:var(--o)}

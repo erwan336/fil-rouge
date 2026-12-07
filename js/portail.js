@@ -104,7 +104,7 @@
           <button class="pt-map" id="ptMap" aria-label="Ouvrir la carte"><img src="img/apercu-sombre.jpg" alt="Carte d'Abidjan en mode sombre" loading="lazy">${PINS.map(([x, y]) => `<span class="pt-pin" style="left:${x}%;top:${y}%"><i>${ill('bus')}</i></span>`).join('')}<span class="pt-loc">${line(L.locate)}</span></button></div>
         <div><div class="pt-row-h"><h2>Prochains départs</h2><button class="pt-link" id="ptAll">Tout voir ${line(L.chev)}</button></div>
           <ul class="pt-deps" id="ptDeps"><li class="pt-empty">Chargement des lignes…</li></ul>
-          <p class="pt-note">Départs simulés d'après les vraies lignes : pas encore de position réelle des bus.</p></div>
+          <p class="pt-note">Départs simulés d'après les vraies lignes : pas encore de position réelle des bus. <a href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p></div>
       </section>
 
       <section><div class="pt-row-h"><h2>Nos jeux</h2><button class="pt-link" data-go="jeux">Tout voir ${line(L.chev)}</button></div>
@@ -267,6 +267,7 @@
       const prenom = (f.get('prenom') || '').trim(), nom = (f.get('nom') || '').trim(), tel = (f.get('tel') || '').replace(/\D/g, '');
       if (!prenom || !nom) { msg.textContent = 'Indiquez votre prénom et votre nom.'; return; }
       if (tel.length !== 10) { msg.textContent = 'Le numéro doit avoir 10 chiffres (ex. 07 00 00 00 00).'; return; }
+      if (!f.get('ok')) { msg.textContent = 'Cochez la case pour accepter la politique de confidentialité.'; return; }
       f.set('tel', '+225' + tel); f.set('prenom', prenom); f.set('nom', nom);
     }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg.textContent = 'Email invalide.'; return; }
@@ -302,7 +303,7 @@
     if (user) {
       box.innerHTML = `<div class="pt-me-card">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer">` : `<b>${esc((user.displayName || '?')[0])}</b>`}
         <div><h2>${esc(user.displayName || 'Mon compte')}</h2><p>${(user.providerData[0] || {}).providerId === 'password' ? esc(user.email || '') : 'Connecté avec Google'}</p></div></div>
-        <button class="pt-btn pt-quiet" id="ptOut">${line(L.out)}Se déconnecter</button>`;
+        <button class="pt-btn pt-quiet" id="ptOut">${line(L.out)}Se déconnecter</button><p class="pt-legal"><a href="/confidentialite.html" target="_blank" rel="noopener">Politique de confidentialité</a></p>`;
       $p('#ptOut').onclick = () => auth && auth.signOut();
       return;
     }
@@ -319,11 +320,12 @@
         <label>Téléphone<span class="pt-tel"><b>+225</b><input name="tel" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="07 00 00 00 00" maxlength="14" required></span></label>` : ''}
         <label>Email<input name="email" type="email" autocomplete="email" required></label>
         <label>Mot de passe<input name="pass" type="password" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" minlength="6" required></label>
+        ${mode === 'up' ? `<label class="pt-ok"><input type="checkbox" name="ok"><span>J'accepte la <a href="/confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a></span></label>` : ''}
         <button class="pt-btn pt-f" type="submit">${mode === 'up' ? 'Créer mon compte' : 'Se connecter'}</button>
         ${mode === 'in' ? '<button type="button" class="pt-link" id="ptForgot">Mot de passe oublié ?</button>' : ''}
       </form>
       <p class="pt-msg" id="ptMsg" role="status"></p>
-      <p class="pt-legal">Votre mot de passe est protégé par Google Firebase : le site ne le voit jamais.</p></div>`;
+      <p class="pt-legal">Votre mot de passe est protégé par Google Firebase : le site ne le voit jamais. En continuant avec Google, vous acceptez la <a href="/confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a>.</p></div>`;
     box.querySelectorAll('[data-m]').forEach(b => { b.onclick = ev => { ev.stopPropagation(); mode = b.dataset.m; paintAcc(); }; });
     $p('#ptForm').onsubmit = ev => { ev.preventDefault(); emailGo(new FormData(ev.target)); };
     const fg = $p('#ptForgot'); if (fg) fg.onclick = () => forgot($p('#ptForm').email.value.trim());
