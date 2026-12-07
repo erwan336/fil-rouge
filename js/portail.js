@@ -104,7 +104,7 @@
           <button class="pt-map" id="ptMap" aria-label="Ouvrir la carte"><img src="img/apercu-sombre.jpg" alt="Carte d'Abidjan en mode sombre" loading="lazy">${PINS.map(([x, y]) => `<span class="pt-pin" style="left:${x}%;top:${y}%"><i>${ill('bus')}</i></span>`).join('')}<span class="pt-loc">${line(L.locate)}</span></button></div>
         <div><div class="pt-row-h"><h2>Prochains départs</h2><button class="pt-link" id="ptAll">Tout voir ${line(L.chev)}</button></div>
           <ul class="pt-deps" id="ptDeps"><li class="pt-empty">Chargement des lignes…</li></ul>
-          <p class="pt-note">Départs simulés d'après les vraies lignes : pas encore de position réelle des bus. Icônes : <a href="https://icons8.com" target="_blank" rel="noopener">Icons8</a>.</p></div>
+          <p class="pt-note">Départs simulés d'après les vraies lignes : pas encore de position réelle des bus.</p></div>
       </section>
 
       <section><div class="pt-row-h"><h2>Nos jeux</h2><button class="pt-link" data-go="jeux">Tout voir ${line(L.chev)}</button></div>
@@ -380,4 +380,5 @@
   // l'accueil s'ouvre à chaque visite (sauf lien direct #carte… ou changement de ville déjà demandé depuis la carte)
   let skip = false; try { skip = sessionStorage.getItem('aq-city-switch') === '1'; sessionStorage.removeItem('aq-city-switch'); } catch (e) { /* rien */ }
   if (/^#carte/.test(location.hash) || skip) el.hidden = true; else show();
+  document.documentElement.classList.remove('pt-boot');
 })();
