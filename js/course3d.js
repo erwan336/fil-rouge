@@ -137,9 +137,21 @@ const Race3D = (() => {
     scene.add(mesh(bar, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })));
 
     // immeubles : emprises réelles, murs avec fenêtres, toits plats
-    const winTex = canvasTex(64, 64, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(0, 0, 64, 3);
-      for (let x = 0; x < 2; x++) { g.fillStyle = '#56738c'; g.fillRect(8 + x * 32, 14, 16, 30); g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(8 + x * 32, 14, 16, 7); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(6 + x * 32, 44, 20, 3); } });
+    const winTex = canvasTex(256, 64, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 64);
+      g.fillStyle = 'rgba(0,0,0,.09)'; g.fillRect(0, 0, 256, 4);                              // dalle de béton entre deux étages
+      g.fillStyle = 'rgba(0,0,0,.035)'; for (let k = 0; k < 40; k++) g.fillRect((k * 53) % 256, (k * 29) % 60, 2 + k % 5, 1); // salissures
+      for (let x = 0; x < 4; x++) { const X = 12 + x * 64, Y = 15, W = 40, H = 31, kind = [0, 1, 0, 2][x];
+        g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(X - 3, Y - 3, W + 6, H + 6);              // embrasure
+        if (kind === 1) { g.fillStyle = '#8a5a3a'; g.fillRect(X, Y, W, H); g.fillStyle = 'rgba(0,0,0,.25)'; for (let l = Y + 3; l < Y + H; l += 4) g.fillRect(X, l, W, 1); }   // volets bois
+        else { const gl = g.createLinearGradient(X, Y, X + W, Y + H); gl.addColorStop(0, '#b9d6e8'); gl.addColorStop(.45, '#6f93ad'); gl.addColorStop(1, '#2f4658'); g.fillStyle = gl; g.fillRect(X, Y, W, H);
+          g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.moveTo(X, Y + 10); g.lineTo(X + 14, Y); g.lineTo(X + 22, Y); g.lineTo(X, Y + 17); g.fill();   // reflet
+          if (kind === 2) { g.fillStyle = '#e8d9b0'; g.fillRect(X, Y, 12, H); g.fillRect(X + W - 12, Y, 12, H); }                                                // rideaux
+          g.fillStyle = '#f2efe8'; g.fillRect(X + W / 2 - 1, Y, 2, H); g.fillRect(X, Y + 12, W, 2); }                                                            // montants
+        g.fillStyle = '#f4f1ea'; g.fillRect(X - 4, Y + H, W + 8, 3); g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(X - 4, Y + H + 3, W + 8, 2); } });            // appui
     winTex.wrapS = winTex.wrapT = T.RepeatWrapping;
+    const edges = [], tanks = [];
+    const edge = (a, q, h, cx, cy) => { const dx = q[0] - a[0], dy = q[1] - a[1], L = Math.hypot(dx, dy); if (L < 3 || h < 5) return;
+      let nx = dy / L, ny = -dx / L; if (nx * ((a[0] + q[0]) / 2 - cx) + ny * ((a[1] + q[1]) / 2 - cy) < 0) { nx = -nx; ny = -ny; } edges.push([a, q, h, nx, ny]); };
     const walls = Buf(), roofs = Buf(), PAL = [0xf1e3c4, 0xe7cfa6, 0xd7e3e6, 0xf0c4a8, 0xc9dcc2, 0xfaf1dc, 0xd9c9b6, 0xe9b98f, 0xbcd3e0, 0xe2d5c3];
     const SAFE = HALF + 6, near = (x, y) => onTrack(x, y, SAFE);
     const zone = new Set();                           // on ne garde que les immeubles à moins de ~400 m du circuit
@@ -149,8 +161,10 @@ const Race3D = (() => {
     buildings.forEach((b, k) => {
       const r = b.ring; if (r.length < 3 || !zone.has(Math.floor(r[0][0] / 100) + ',' + Math.floor(r[0][1] / 100)) || blocked(r)) return;
       const h = Math.max(5, b.h), c = col(PAL[k % PAL.length]), roof = c.clone().multiplyScalar(.8); let u = 0;
+      let cx = 0, cy = 0; r.forEach(q => { cx += q[0]; cy += q[1]; }); cx /= r.length; cy /= r.length;
+      r.forEach((q, i) => edge(q, r[(i + 1) % r.length], h, cx, cy)); if (rnd() < .55) tanks.push([cx + (rnd() - .5) * 2, cy + (rnd() - .5) * 2, h, 0, 1]);
       for (let i = 0; i < r.length; i++) { const a = r[i], q = r[(i + 1) % r.length], len = Math.hypot(q[0] - a[0], q[1] - a[1]); if (len < .3) continue;
-        const u2 = u + len / 5, v2 = h / 3.4;
+        const u2 = u + len / 10, v2 = h / 3.4;
         quad(walls, V(a[0], a[1], 0), V(q[0], q[1], 0), V(q[0], q[1], h), V(a[0], a[1], h), c, [[u, 0], [u2, 0], [u2, v2], [u, v2]]); u = u2; }
       try { const tri = T.ShapeUtils.triangulateShape(r.map(q => new T.Vector2(q[0], q[1])), []); const n = roofs.p.length / 3;
         r.forEach(q => { roofs.p.push(q[0], h, -q[1]); roofs.c.push(roof.r, roof.g, roof.b); roofs.u.push(0, 0); }); tri.forEach(t => roofs.i.push(n + t[0], n + t[1], n + t[2])); } catch (e) { /* emprise dégénérée */ }
@@ -168,7 +182,8 @@ const Race3D = (() => {
       const a = [c0[0] - t[0] * len / 2, c0[1] - t[1] * len / 2], b = [c0[0] + t[0] * len / 2, c0[1] + t[1] * len / 2];
       const r4 = [a, b, [b[0] + u[0] * dep, b[1] + u[1] * dep], [a[0] + u[0] * dep, a[1] + u[1] * dep]];
       const cc = col(FAC[Math.floor(rnd() * FAC.length)]), roof = cc.clone().multiplyScalar(.8); let uu = 0;
-      for (let k = 0; k < 4; k++) { const p1 = r4[k], p2 = r4[(k + 1) % 4], u2 = uu + Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 5;
+      const fcx = (r4[0][0] + r4[2][0]) / 2, fcy = (r4[0][1] + r4[2][1]) / 2; r4.forEach((q, k) => edge(q, r4[(k + 1) % 4], h, fcx, fcy)); if (rnd() < .6) tanks.push([fcx, fcy, h, 0, 1]);
+      for (let k = 0; k < 4; k++) { const p1 = r4[k], p2 = r4[(k + 1) % 4], u2 = uu + Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 10;
         quad(walls, V(p1[0], p1[1], 0), V(p2[0], p2[1], 0), V(p2[0], p2[1], h), V(p1[0], p1[1], h), cc, [[uu, 0], [u2, 0], [u2, h / 3.4], [uu, h / 3.4]]); uu = u2; }
       quad(roofs, V(r4[0][0], r4[0][1], h), V(r4[1][0], r4[1][1], h), V(r4[2][0], r4[2][1], h), V(r4[3][0], r4[3][1], h), roof);
       const ac = col(AWN[Math.floor(rnd() * AWN.length)]), e = .7;                          // auvent de boutique côté rue
@@ -176,6 +191,21 @@ const Race3D = (() => {
     });
     scene.add(mesh(walls, new T.MeshLambertMaterial({ vertexColors: true, map: winTex, side: T.DoubleSide })));
     scene.add(mesh(roofs, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })));
+    { const ac = [], bal = [], cap = (l, n) => { while (l.length > n) l.splice(Math.floor(rnd() * l.length), 1); return l; };
+      edges.forEach(([a, q, h, nx, ny]) => { const dx = q[0] - a[0], dy = q[1] - a[1], L = Math.hypot(dx, dy), fl = Math.floor(h / 3.4);
+        for (let d = 2.5; d < L - 1.5; d += 5) for (let f = 0; f < fl; f++) { const r = rnd(), x = a[0] + dx * d / L, y = a[1] + dy * d / L;
+          if (f >= 1 && r < .14) bal.push([x, y, f * 3.4, nx, ny]);
+          else if (r < .36) ac.push([x + dx / L * 1.25, y + dy / L * 1.25, f * 3.4 + .55, nx, ny]); } });
+      const put = (list, geo, mat) => { if (!list.length) return; const im = new T.InstancedMesh(geo, mat, list.length);
+        list.forEach((e, i) => { E.set(0, Math.atan2(e[3], -e[4]), 0); Q.setFromEuler(E); P3.set(e[0], e[2], -e[1]); M.compose(P3, Q, S1); im.setMatrixAt(i, M); });
+        scene.add(im); };
+      cap(ac, 2600); cap(bal, 1400); cap(tanks, 700);
+      put(ac, new T.BoxGeometry(.95, .62, .5).translate(0, 0, .27), new T.MeshLambertMaterial({ color: 0xe6e5df }));
+      put(ac, new T.BoxGeometry(.55, .45, .02).translate(-.12, 0, .53), new T.MeshLambertMaterial({ color: 0x3b4146 }));       // grille du ventilateur
+      put(bal, new T.BoxGeometry(2.6, .16, 1.15).translate(0, 0, .57), new T.MeshLambertMaterial({ color: 0xd8d0c0 }));
+      put(bal, new T.BoxGeometry(2.6, .95, .07).translate(0, .55, 1.12), new T.MeshLambertMaterial({ color: 0x2e383e }));
+      put(tanks, new T.CylinderGeometry(.75, .75, 1.6, 12).translate(0, .8, 0), new T.MeshLambertMaterial({ color: 0x1b1f22 }));
+      put(tanks, new T.CylinderGeometry(.18, .18, .25, 8).translate(0, 1.72, 0), new T.MeshLambertMaterial({ color: 0x1b1f22 })); }
 
     // palmiers et arbres sur les trottoirs
     const spots = []; for (let i = 0; i < N; i += 9) [-1, 1].forEach((s, si) => { if (rnd() < .8) { const p = xy(i, s * (HALF + 3.3 + rnd() * 2.2)); if (walkW[si][i] >= 6 && !onTrack(p[0], p[1], HALF + 2.6) && dry(p[0], p[1])) spots.push([p[0], p[1], rnd()]); } });
