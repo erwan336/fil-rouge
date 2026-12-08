@@ -364,12 +364,14 @@
     // on tire le fil : la lampe descend, remonte et se balance
     b.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(14px)', offset: .35 }, { transform: 'translateY(-3px)', offset: .7 }, { transform: 'translateY(0)' }], { duration: 520, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
     b.querySelector('.pt-bulb').animate([{ transform: 'rotate(0)' }, { transform: 'rotate(9deg)' }, { transform: 'rotate(-6deg)' }, { transform: 'rotate(3deg)' }, { transform: 'rotate(0)' }], { duration: 1100, delay: 180, easing: 'ease-in-out' });
+    // un voile de la nouvelle couleur s'étend en cercle depuis l'ampoule, le thème change dessous, puis le voile s'efface
     setTimeout(() => {
-      if (!document.startViewTransition) { flip(); return; }
-      // la lumière (ou l'obscurité) s'étend depuis l'ampoule
-      const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.bottom - 10, R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-      document.startViewTransition(flip).ready.then(() => document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, { duration: 650, easing: 'cubic-bezier(0.77, 0, 0.175, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => { /* rien */ });
-    }, 200);
+      const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.bottom - 10, R = Math.ceil(Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)));
+      const v = document.createElement('div'); v.className = 'pt-veil'; v.style.background = homeDark ? '#fdf7ef' : '#0b1d26';
+      document.body.appendChild(v);
+      const grow = v.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, { duration: 520, easing: 'cubic-bezier(0.77, 0, 0.175, 1)', fill: 'forwards' });
+      grow.onfinish = () => { flip(); v.animate({ opacity: [1, 0] }, { duration: 260, easing: 'ease-out', fill: 'forwards' }).onfinish = () => v.remove(); };
+    }, 160);
   };
   paintTheme();
 

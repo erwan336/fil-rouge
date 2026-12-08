@@ -854,6 +854,13 @@ map.on('load', () => {
   /* ville aux nombreuses zones (Daloa) : étiquettes plus petites, sans chevauchement */
   if (COMS.length > 12) { document.body.classList.add('dense'); map.setLayoutProperty('com-label', 'text-allow-overlap', false); map.setLayoutProperty('com-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 11, 9, 15, 15]); map.setLayoutProperty('com-label', 'text-letter-spacing', .12); }
   mapReady = true; applyTheme(theme); renderLegend(); applyBasemap(basemap, true);
+  /* noms des communes / quartiers : cachés sur la vue d'ensemble (trop serrés), ils apparaissent dès qu'on zoome */
+  const labelZoom = () => {
+    const cam = map.cameraForBounds(ALL_BBOX, { padding: fitPad() }); if (!cam || !isFinite(cam.zoom)) return;
+    const z = cam.zoom + (COMS.length > 12 ? .55 : .35);
+    map.setPaintProperty('com-label', 'text-opacity', ['interpolate', ['linear'], ['zoom'], z, 0, z + .5, 1]);
+  };
+  labelZoom(); let lzT; addEventListener('resize', () => { clearTimeout(lzT); lzT = setTimeout(labelZoom, 300); });
   let hov = null;
   map.on('mousemove', 'com-fill', e => {
     if (G.mode === 'sky' || G.mode === 'mission' || ruler) return;

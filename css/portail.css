@@ -301,7 +301,7 @@
 .pt.dark .pt-lamp .pt-cord{background:linear-gradient(#0000,#8a96a0 30%,#8a96a0)}
 @media (hover:hover) and (pointer:fine){.pt-lamp:hover .pt-bulb{transform:translateY(3px)}}
 .pt-lamp .pt-bulb{transition:transform .2s cubic-bezier(0.23,1,0.32,1)}
-::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+.pt-veil{position:fixed;inset:0;z-index:9990;pointer-events:none;clip-path:circle(0 at 50% 0)}
 
 /* ---------- ouverture de l'appli : le logo tourne, puis s'en va ---------- */
 #aqSplash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#fdf7ef;animation:aq-splash-out .45s cubic-bezier(0.23,1,0.32,1) 1.45s forwards}
