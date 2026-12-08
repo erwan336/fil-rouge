@@ -18,6 +18,19 @@ const Race3D = (() => {
   const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P3 = new T.Vector3(), S1 = new T.Vector3(1, 1, 1);
   const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(20261201);
 
+  /* ---------- effets de conduite : fumée des pneus, traces de gomme sur la route ---------- */
+  let fx = null; const V3 = new T.Vector3();
+  function makeFx() {
+    if (fx) { fx.puffs.forEach(p => scene.remove(p.s)); scene.remove(fx.marks); fx.marks.geometry.dispose(); }
+    const smokeT = canvasTex(64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      r.addColorStop(0, 'rgba(238,236,230,.95)'); r.addColorStop(.5, 'rgba(222,220,214,.45)'); r.addColorStop(1, 'rgba(210,208,202,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+    const puffs = []; for (let i = 0; i < 48; i++) { const sp = new T.Sprite(new T.SpriteMaterial({ map: smokeT, transparent: true, depthWrite: false, opacity: 0 })); sp.visible = false; scene.add(sp); puffs.push({ s: sp, life: 0, vx: 0, vz: 0 }); }
+    const MAXM = 800, marks = new T.InstancedMesh(new T.PlaneGeometry(.3, .75).rotateX(-Math.PI / 2),
+      new T.MeshBasicMaterial({ color: 0x141414, transparent: true, opacity: .4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), MAXM);
+    marks.count = 0; marks.frustumCulled = false; scene.add(marks);
+    fx = { puffs, pi: 0, marks, mi: 0, MAXM, last: null, lastV: 0, pitch: 0 };
+  }
+
   /* ---------- petites aides ---------- */
   function Buf() { return { p: [], c: [], u: [], i: [] }; }
   function quad(b, a, bb, c, d, col, uv) {           // 4 coins [x,y,z] dans l'ordre, une couleur
@@ -330,6 +343,7 @@ const Race3D = (() => {
       flame = new T.Mesh(new T.ConeGeometry(.35, 1.6, 8), new T.MeshBasicMaterial({ color: 0xffa62b, transparent: true, opacity: .9 })); flame.rotation.x = Math.PI / 2; flame.position.set(0, .5, 1.9); flame.visible = false; me.add(flame);
       const mat = new T.MeshLambertMaterial({ color: 0xffc93c, emissive: 0xb86a00, emissiveIntensity: .55, flatShading: true });
       boxes = boxPos.map(p => { const b = new T.Mesh(new T.BoxGeometry(1.5, 1.5, 1.5), mat); b.position.set(p[0], 1.4, -p[1]); scene.add(b); return b; });
+      makeFx();
       this.resize(); canvas.hidden = false; t0 = performance.now(); lastT = 0; avg = 16; tuneT = t0;
     },
     hide() { if (canvas) canvas.hidden = true; },
@@ -344,13 +358,32 @@ const Race3D = (() => {
       me.rotation.y = -st.me.h - (st.me.drift ? st.me.drift * .35 : st.me.steer * .08);
       flame.visible = st.me.boost > 0; flame.scale.setScalar(.8 + Math.random() * .5);
       st.ai.forEach((a, i) => put(karts[i + 1], a, 0, i + 1));
+      if (fx) {
+        const dt = Math.min(.05, lastT ? (performance.now() - lastT) / 1000 : .016);
+        const slide = st.me.v > 4 && (st.me.drift || (Math.abs(st.me.steer) > .6 && st.me.v > st.vmax * .55));
+        me.updateMatrixWorld();
+        if (slide) {
+          const rl = me.localToWorld(V3.set(-.93, 0, .85)).clone(), rr = me.localToWorld(V3.set(.93, 0, .85)).clone();
+          if (!fx.last || fx.last.distanceTo(rl) > .55) {                       // une trace de gomme tous les 55 cm
+            E.set(0, me.rotation.y, 0); Q.setFromEuler(E);
+            [rl, rr].forEach(p => { P3.set(p.x, .07, p.z); M.compose(P3, Q, S1); fx.marks.setMatrixAt(fx.mi, M); fx.mi = (fx.mi + 1) % fx.MAXM; fx.marks.count = Math.min(fx.MAXM, fx.marks.count + 1); });
+            fx.marks.instanceMatrix.needsUpdate = true; fx.last = rl; }
+          if (Math.random() < .75) { const p = fx.puffs[fx.pi]; fx.pi = (fx.pi + 1) % fx.puffs.length; const w = Math.random() < .5 ? rl : rr;
+            p.s.position.set(w.x, .35, w.z); p.life = 1; p.s.visible = true; p.vx = (Math.random() - .5) * 1.4; p.vz = (Math.random() - .5) * 1.4; }
+        } else fx.last = null;
+        fx.puffs.forEach(p => { if (p.life <= 0) return; p.life -= dt * 1.2; if (p.life <= 0) { p.s.visible = false; return; }
+          const a = 1 - p.life; p.s.scale.setScalar(.7 + a * 3.4); p.s.position.x += p.vx * dt; p.s.position.z += p.vz * dt; p.s.position.y += dt * 1.1; p.s.material.opacity = .6 * p.life; });
+        // le kart se cabre en accélérant et plonge du nez au freinage
+        const acc = (st.me.v - fx.lastV) / Math.max(dt, .001); fx.lastV = st.me.v;
+        fx.pitch += (Math.max(-1, Math.min(1, acc / 25)) * .055 - fx.pitch) * .15; me.rotation.x = fx.pitch;
+      }
       boxes.forEach((b, i) => { b.visible = st.boxes[i]; b.rotation.y = t * 1.6; b.rotation.x = t * .9; b.position.y = 1.4 + Math.sin(t * 3 + i) * .18; });
       // le public agite ses drapeaux
       if (wave && wave.list.length) { wave.list.forEach((f, i) => { E.set(0, f[3], Math.sin(t * 6 + f[4]) * .5, 'YXZ'); Q.setFromEuler(E); P3.set(f[0], f[2], -f[1]); M.compose(P3, Q, S1); wave.stick.setMatrixAt(i, M); wave.flag.setMatrixAt(i, M); });
         wave.stick.instanceMatrix.needsUpdate = true; wave.flag.instanceMatrix.needsUpdate = true; }
       // caméra au ras de la route, derrière le kart
       const sx = Math.sin(st.cam), cx = Math.cos(st.cam), k = Math.min(1, st.me.v / st.vmax), pt = cam.aspect < 1, back = (pt ? 10.5 : 9.5) + k * 1.5, up = (pt ? 4.6 : 4.2) + k * .2;
-      const shake = st.me.boost > 0 ? (Math.random() - .5) * .08 : 0;
+      const shake = (Math.random() - .5) * ((st.me.boost > 0 ? .08 : 0) + k * k * .045);
       cam.position.set(st.me.x - sx * back + shake, up + shake, -(st.me.y - cx * back));
       cam.lookAt(st.me.x + sx * 12, 0, -(st.me.y + cx * 12));
       const base = pt ? Math.min(100, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / cam.aspect) * 180 / Math.PI) : 64, fov = Math.min(112, base + k * 8 + (st.me.boost > 0 ? 8 : 0));   // portrait : on garde au moins 62° de large if (Math.abs(cam.fov - fov) > .2) { cam.fov += (fov - cam.fov) * .12; cam.updateProjectionMatrix(); }
