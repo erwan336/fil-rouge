@@ -395,7 +395,7 @@ function step(dt) {
     const a = S.ai[i], b = S.ai[j]; if (Math.abs(a.dist - b.dist) < 4.5 && Math.abs(a.lat - b.lat) < 2.3) { const s = Math.sign(a.lat - b.lat) || 1; a.lat = Math.max(-5, Math.min(5, a.lat + s * 3 * dt)); b.lat = Math.max(-5, Math.min(5, b.lat - s * 3 * dt)); } }
   // la caméra suit le kart avec un léger retard (sensation de dérapage)
   S.cam += norm(me.h - S.cam) * Math.min(1, dt * (me.drift ? 3.2 : 6));
-  if (engine) engine.o.frequency.value = 55 + Math.abs(me.v) * 4.2 + (me.boost > 0 ? 40 : 0);
+  if (engine) engineTick(me, S.D.vmax);
   render();
 }
 function loop(t) {
@@ -405,16 +405,46 @@ function loop(t) {
   step(dt);
 }
 
-/* ---------- son du moteur ---------- */
+/* ---------- sons de la course (fabriqués en direct, aucun fichier à charger) ----------
+   moteur : 3 oscillateurs filtrés + pulsation des cylindres, boîte à 4 vitesses (le régime chute à chaque passage) ;
+   pneus : bruit aigu au dérapage ; vent : souffle qui monte avec la vitesse ; foule : rumeur, et clameur au départ et à l'arrivée */
+let NB = null;
+function noiseBuf() { if (NB) return NB; const b = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = b.getChannelData(0); let l = 0;
+  for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; l = (l + .02 * w) / 1.02; d[i] = w * .5 + l * 3; } return (NB = b); }
+const noiseSrc = () => { const n = AC.createBufferSource(); n.buffer = noiseBuf(); n.loop = true; n.start(0, Math.random() * 1.5); return n; };
 function engineOn() {
   if (muted || engine) return;
-  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)();
-    const o = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain();
-    o.type = 'sawtooth'; o.frequency.value = 55; f.type = 'lowpass'; f.frequency.value = 520; g.gain.value = .022;
-    o.connect(f).connect(g).connect(AC.destination); o.start(); engine = { o, g };
-  } catch (e) { /* pas de son */ }
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume();
+    const t = AC.currentTime, out = AC.createGain(); out.gain.value = 0; out.gain.setTargetAtTime(1, t, .3); out.connect(AC.destination);
+    const o = [0, 1, 2].map(() => AC.createOscillator()), sub = AC.createGain(), lp = AC.createBiquadFilter(), am = AC.createGain(), eg = AC.createGain(), lfo = AC.createOscillator(), lfoG = AC.createGain();
+    o[0].type = 'sawtooth'; o[1].type = 'sawtooth'; o[1].detune.value = 1208; o[2].type = 'square'; o[2].detune.value = -1200; sub.gain.value = .5;
+    o[0].connect(lp); o[1].connect(lp); o[2].connect(sub).connect(lp);
+    lp.type = 'lowpass'; lp.Q.value = 3; lp.frequency.value = 500; am.gain.value = .75; eg.gain.value = .035;
+    lfo.frequency.value = 25; lfoG.gain.value = .3; lfo.connect(lfoG).connect(am.gain);
+    lp.connect(am).connect(eg).connect(out);
+    const mk = (type, f, q, g0) => { const n = noiseSrc(), fl = AC.createBiquadFilter(), g = AC.createGain(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = g0; n.connect(fl).connect(g).connect(out); return { n, fl, g }; };
+    const tyre = mk('bandpass', 2100, 6, 0), wind = mk('lowpass', 500, .7, 0), crowd = mk('bandpass', 900, .8, .022);
+    [...o, lfo].forEach(x => x.start());
+    engine = { out, o, lfo, lp, eg, tyre, wind, crowd };
+  } catch (e) { engine = null; }
 }
-function engineOff() { if (engine) { try { engine.o.stop(); } catch (e) { /* déjà arrêté */ } engine = null; } }
+function engineTick(me, vmax) {
+  const e = engine, t = AC.currentTime, v = Math.abs(me.v), r = Math.min(1, v / vmax), gear = Math.min(3, Math.floor(r * 4)), rpm = .25 + .75 * (r * 4 - gear);
+  const f = 42 + rpm * 95 + gear * 12 + (me.boost > 0 ? 25 : 0);
+  e.o.forEach(x => x.frequency.setTargetAtTime(f, t, .05)); e.lfo.frequency.setTargetAtTime(f / 2, t, .05);
+  e.lp.frequency.setTargetAtTime(300 + rpm * 1400 + (keys.up ? 600 : 0), t, .08);
+  e.eg.gain.setTargetAtTime(keys.up ? .055 : .032, t, .1);
+  e.tyre.g.gain.setTargetAtTime((me.drift ? .1 : me.slip ? .05 : 0) * Math.min(1, v / 15), t, .06); e.tyre.fl.frequency.setTargetAtTime(1900 + Math.random() * 500, t, .03);
+  e.wind.g.gain.setTargetAtTime(r * r * .06, t, .2); e.wind.fl.frequency.setTargetAtTime(400 + r * 900, t, .2);
+}
+function cheer(dur) {                                   // clameur de la foule (départ, arrivée)
+  if (muted) return;
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t = AC.currentTime, n = noiseSrc(), b = AC.createBiquadFilter(), g = AC.createGain();
+    b.type = 'bandpass'; b.frequency.value = 1000; b.Q.value = .7; g.gain.value = 0; g.gain.setTargetAtTime(.13, t, .12); g.gain.setTargetAtTime(0, t + dur, .7);
+    n.connect(b).connect(g).connect(AC.destination); n.stop(t + dur + 4); } catch (e) { /* pas de son */ }
+}
+function engineOff() { if (!engine) return; const e = engine; engine = null;
+  try { e.out.gain.setTargetAtTime(0, AC.currentTime, .08); setTimeout(() => { [...e.o, e.lfo, e.tyre.n, e.wind.n, e.crowd.n].forEach(x => { try { x.stop(); } catch (_) { /* déjà arrêté */ } }); e.out.disconnect(); }, 500); } catch (x) { /* rien */ } }
 
 /* ---------- écrans ---------- */
 function show(id) { ['rSetup', 'rPilot', 'rPaused', 'rEnd'].forEach(x => { q(x).hidden = x !== id; }); }
@@ -502,7 +532,7 @@ function begin() {
   const lights = q('rLights'); let n = 0; lights.className = 'h-lights show';
   const tick = () => { if (!S) return;
     if (n < 3) { n++; lights.className = 'h-lights show l' + n; beep([440], .15, 'square', .05); S.cd = setTimeout(tick, 850); }
-    else { lights.className = 'h-lights show go'; beep([880, 1320], .14, 'square', .05); S.started = true; S.t0 = S.now = performance.now(); S.me.lapStart = S.t0; msg('Partez !', 900);
+    else { lights.className = 'h-lights show go'; beep([880, 1320], .14, 'square', .05); S.started = true; S.t0 = S.now = performance.now(); S.me.lapStart = S.t0; msg('Partez !', 900); cheer(2.2);
       S.cd = setTimeout(() => { lights.className = 'h-lights'; }, 1200); } };
   S.cd = setTimeout(tick, 700);
 }
@@ -515,7 +545,7 @@ function pause(on) {
   S.paused = false; show(null); engineOn();
 }
 function finish() {
-  S.over = true; engineOff();
+  S.over = true; engineOff(); cheer(3.5);
   const me = S.me, total = me.fin - S.t0;
   // temps des adversaires (estimé pour ceux qui n'ont pas encore passé la ligne)
   const rows = S.ai.map(a => ({ n: PILOTS[a.p].n, t: a.fin ? a.fin - S.t0 : total + (R.laps * L - a.dist) / Math.max(8, a.v * .95) * 1000, me: false }));
