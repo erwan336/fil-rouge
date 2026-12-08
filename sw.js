@@ -1,11 +1,11 @@
 // Service worker : l'appli se charge depuis le réseau (version à jour) ;
 // hors connexion, on affiche la dernière version enregistrée : pages, scripts, données des lignes
 // et morceaux de carte déjà vus (fond de carte gardé sur l'appareil, 1500 morceaux au plus).
-const CACHE = 'aq-v3', MAP = 'aq-carte-v1', MAX = 1500;
+const CACHE = 'aq-v4', MAP = 'aq-carte-v1', MAX = 1500;
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/img/icon-192.png', '/img/icon-512.png',
   '/css/abidjan.css', '/css/portail.css', '/js/icons.js', '/js/abidjan-communes.js', '/js/contours.js', '/js/daloa-quartiers.js', '/js/daloa.js',
   '/js/villes-zones.js', '/js/villes-centre.js', '/js/config.js', '/js/abidjan.js', '/js/abidjan-live.js', '/js/visites.js', '/js/iti-glow.js', '/js/sotra.js', '/js/ville.js',
-  '/js/reseaux.js', '/js/filtre-commune.js', '/js/daloa-transport.js', '/js/portail.js', '/js/course3d.js', '/js/course.js',
+  '/js/reseaux.js', '/js/filtre-commune.js', '/js/daloa-transport.js', '/js/portail.js', '/js/course3d.js', '/js/course.js', '/vendor/maplibre-gl.js', '/vendor/maplibre-gl.css', '/vendor/three.min.js',
   '/data/sotra.json', '/data/ville.json', '/data/reseaux.json', '/data/reseaux-trajets.json'];
 const MAP_HOSTS = ['tiles.openfreemap.org', 'server.arcgisonline.com', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'api.fontshare.com', 'cdn.fontshare.com'];
 

@@ -12,7 +12,11 @@
 const raceBtn = document.querySelector('.mode[data-mode=race]');
 if (typeof CITY === 'undefined' || CITY.id !== 'abidjan') { if (raceBtn) raceBtn.remove(); return; }
 const q = id => document.getElementById(id);
-const R3 = typeof Race3D !== 'undefined' ? Race3D : null;
+let R3 = null;
+/* décor 3D (Three.js, ~600 Ko) chargé seulement quand on lance une course : l'accueil s'ouvre plus vite */
+let r3Load = null;
+const addJs = src => new Promise(ok => { const s = document.createElement('script'); s.src = src; s.onload = s.onerror = () => ok(); document.head.appendChild(s); });
+const load3d = () => r3Load || (r3Load = addJs('vendor/three.min.js').then(() => addJs('js/course3d.js')).then(() => { R3 = typeof Race3D !== 'undefined' ? Race3D : null; }));
 
 /* ---------- réglages gardés sur l'appareil ---------- */
 const R = { laps: 2, diff: 'normal', pilot: 0, track: 0 };
@@ -475,7 +479,7 @@ function goHome() { leave(); userTouched = false; showMenu(); }
 function launch() {
   if (busy) return; busy = true; stopAll(); saveSet(); show(null); q('rHud').hidden = true;
   const c = q('rCount'); c.textContent = 'Préparation du circuit…'; c.className = 'r-count load';
-  whenReady(() => setTimeout(() => { c.className = 'r-count'; busy = false; if (!ui.hidden) begin(); }, 60));
+  whenReady(() => load3d().then(() => setTimeout(() => { c.className = 'r-count'; busy = false; if (!ui.hidden) begin(); }, 60)));
 }
 function begin() {
   use3d = false;
