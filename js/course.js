@@ -277,7 +277,7 @@ function newRace() {
 /* ---------- affichage ---------- */
 function draw3d() {
   const me = S.me;
-  R3.frame({ me: { x: me.x, y: me.y, h: me.h, v: Math.abs(me.v), steer: me.steer, drift: me.drift ? me.dDir : 0, boost: me.boost }, cam: S.cam, vmax: S.D.vmax,
+  R3.frame({ me: { x: me.x, y: me.y, h: me.h, v: Math.abs(me.v), steer: me.steer, drift: me.drift ? me.dDir : 0, boost: me.boost, charge: me.drift ? me.charge : 0 }, cam: S.cam, vmax: S.D.vmax,
     ai: S.ai.map(aiXY), boxes: BOXES.map(b => b.back <= 0) });
 }
 /* secours sans 3D : la carte suit le kart, les karts sont des images posées dessus */
@@ -337,14 +337,18 @@ function respawn(txt) {                                 // remise en piste : au 
 }
 function step(dt) {
   const me = S.me, D = S.D;
+  if (!S.started && (keys.up || ptr.on)) S.early = true;                                    // accélérer avant le feu vert : pas de départ canon
   if (!S.started || S.over) { render(); return; }
   if (!me.fin) {
     const steer = ptr.on ? ptr.ax : (keys.right ? 1 : 0) - (keys.left ? 1 : 0), gas = keys.up || ptr.on;
-    me.steer = steer; if (gas && !me.moved) { me.moved = true; q('rHelp').classList.add('hide'); }
+    me.steer = steer; if (gas && !me.moved) { me.moved = true; q('rHelp').classList.add('hide');
+      if (!S.early && S.now - S.t0 < 450) { me.boost = 1; msg('Départ canon !', 900); beep([880, 1320, 1760], .07); } }    // gaz pile au feu vert
     if (keys.reset) { keys.reset = 0; respawn(); }
     // aspiration : juste derrière un autre kart, on va un peu plus vite
-    me.slip = me.v > 18 && S.ai.some(a => { const d = a.dist - me.dist; return d > 3 && d < 16 && Math.abs(a.lat - me.lat) < 1.8; });
-    const vmax = D.vmax * (me.boost > 0 ? 1.28 : me.slip ? 1.08 : 1);
+    me.slip = me.v > 18 && S.ai.some(a => { const d = a.dist - me.dist; return d > 3 && d < 20 && Math.abs(a.lat - me.lat) < 2.2; });
+    if (me.slip) { me.slipT = (me.slipT || 0) + dt; if (me.slipT > .8 && !me.slipMsg) { me.slipMsg = 1; msg('Aspiration…', 700); } }
+    else { if (me.slipT > .8) { me.boost = Math.max(me.boost, .55); msg('Effet fronde !', 700); beep([660, 990], .06); } me.slipT = 0; me.slipMsg = 0; }
+    const vmax = D.vmax * (me.boost > 0 ? 1.28 : me.slip ? 1.12 : 1);
     if (keys.down) me.v -= (me.v > 0 ? 24 : 7) * dt;
     else if (gas) me.v += (me.boost > 0 ? 34 : me.slip ? 22 : 20) * dt * Math.max(0, 1 - me.v / vmax);
     else me.v -= Math.sign(me.v) * Math.min(Math.abs(me.v), 5 * dt);
@@ -357,12 +361,13 @@ function step(dt) {
     const turn = me.drift ? (me.dDir * 1.1 + steer * .9) * 1.25 : steer * 1.75;
     me.h += turn * grip * Math.sign(me.v || 1) * dt;
     me.x += Math.sin(me.h) * me.v * dt; me.y += Math.cos(me.h) * me.v * dt;
-    me.boost = Math.max(0, me.boost - dt);
+    me.boost = Math.max(0, me.boost - dt); me.wallT = (me.wallT || 0) - dt;
     nearest(me);
     // barrières : on ne sort pas de la piste, on frotte et on est remis dans l'axe
     const lim = HALF - 1.1, tg = TAN[me.idx], dh = norm(headOf(tg) - me.h);
     if (Math.abs(me.lat) > lim) { const sg = Math.sign(me.lat), ex = Math.abs(me.lat) - lim;
       me.x -= tg[1] * sg * ex; me.y += tg[0] * sg * ex; me.lat = sg * lim; me.v *= 1 - Math.min(.9, 1.8 * dt);
+      if (!(me.wallT > 0) && Math.abs(me.v) > 10) { me.wallT = .6; thump(Math.min(1, Math.abs(me.v) / 35)); me.v *= .9; }
       if (Math.abs(dh) < 1.6) me.h += dh * Math.min(1, 2.5 * dt); }
     me.wrong = Math.abs(dh) > 1.9 && Math.abs(me.v) > 2 ? me.wrong + dt : 0;                 // contresens
     // bonus
@@ -388,11 +393,18 @@ function step(dt) {
     if (Math.random() < dt * .3) a.tlat = (Math.random() * 2 - 1) * 4.5;
     a.lat += (a.tlat - a.lat) * Math.min(1, dt * 1.2);
     const o = aiXY(a), dx = me.x - o.x, dy = me.y - o.y, d = Math.hypot(dx, dy);              // bousculade avec le joueur
-    if (d < 2.1 && d > 0) { const push = (2.1 - d) * .6; me.x += dx / d * push; me.y += dy / d * push; me.v *= .97; a.v *= .985; }
+    a.hitT = (a.hitT || 0) - dt;
+    if (d < 2.2 && d > 0) { const push = (2.2 - d) * .6, side = Math.sign(me.lat - a.lat) || 1, rear = me.dist < a.dist;
+      me.x += dx / d * push; me.y += dy / d * push; a.lat = Math.max(-5.5, Math.min(5.5, a.lat - side * push * 1.4));
+      if (rear && me.v > a.v) { a.v *= .94; me.v *= .95; } else { me.v *= .97; a.v *= .985; }                  // on le tamponne par derrière : il ralentit
+      if (a.hitT <= 0) { a.hitT = .5; thump(Math.min(1, .35 + Math.abs(me.v - a.v) / 12)); } }
     if (a.dist >= R.laps * L) a.fin = S.now;
   });
   for (let i = 0; i < S.ai.length; i++) for (let j = i + 1; j < S.ai.length; j++) {                // les adversaires ne se traversent pas
     const a = S.ai[i], b = S.ai[j]; if (Math.abs(a.dist - b.dist) < 4.5 && Math.abs(a.lat - b.lat) < 2.3) { const s = Math.sign(a.lat - b.lat) || 1; a.lat = Math.max(-5, Math.min(5, a.lat + s * 3 * dt)); b.lat = Math.max(-5, Math.min(5, b.lat - s * 3 * dt)); } }
+  const ahead = S.ai.filter(a => a.dist > me.dist).length;
+  if (S.ahead != null && !me.fin && S.started && S.now - S.t0 > 2500) { if (ahead < S.ahead) { msg('Dépassement !', 600); beep([740, 988], .05); } else if (ahead > S.ahead) msg('Dépassé…', 500); }
+  S.ahead = ahead;
   // la caméra suit le kart avec un léger retard (sensation de dérapage)
   S.cam += norm(me.h - S.cam) * Math.min(1, dt * (me.drift ? 3.2 : 6));
   if (engine) engineTick(me, S.D.vmax);
@@ -442,6 +454,14 @@ function cheer(dur) {                                   // clameur de la foule (
   try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t = AC.currentTime, n = noiseSrc(), b = AC.createBiquadFilter(), g = AC.createGain();
     b.type = 'bandpass'; b.frequency.value = 1000; b.Q.value = .7; g.gain.value = 0; g.gain.setTargetAtTime(.13, t, .12); g.gain.setTargetAtTime(0, t + dur, .7);
     n.connect(b).connect(g).connect(AC.destination); n.stop(t + dur + 4); } catch (e) { /* pas de son */ }
+}
+function thump(v) {                                     // choc : coup sourd + raclement
+  if (muted) return;
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + .18); g.gain.setValueAtTime(.3 * v, t); g.gain.exponentialRampToValueAtTime(.001, t + .28);
+    o.connect(g).connect(AC.destination); o.start(t); o.stop(t + .3);
+    const n = noiseSrc(), f = AC.createBiquadFilter(), ng = AC.createGain(); f.type = 'bandpass'; f.frequency.value = 1500; ng.gain.setValueAtTime(.14 * v, t); ng.gain.exponentialRampToValueAtTime(.001, t + .16);
+    n.connect(f).connect(ng).connect(AC.destination); n.stop(t + .2); } catch (e) { /* pas de son */ }
 }
 function engineOff() { if (!engine) return; const e = engine; engine = null;
   try { e.out.gain.setTargetAtTime(0, AC.currentTime, .08); setTimeout(() => { [...e.o, e.lfo, e.tyre.n, e.wind.n, e.crowd.n].forEach(x => { try { x.stop(); } catch (_) { /* déjà arrêté */ } }); e.out.disconnect(); }, 500); } catch (x) { /* rien */ } }

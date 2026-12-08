@@ -369,7 +369,7 @@ const Race3D = (() => {
             [rl, rr].forEach(p => { P3.set(p.x, .07, p.z); M.compose(P3, Q, S1); fx.marks.setMatrixAt(fx.mi, M); fx.mi = (fx.mi + 1) % fx.MAXM; fx.marks.count = Math.min(fx.MAXM, fx.marks.count + 1); });
             fx.marks.instanceMatrix.needsUpdate = true; fx.last = rl; }
           if (Math.random() < .75) { const p = fx.puffs[fx.pi]; fx.pi = (fx.pi + 1) % fx.puffs.length; const w = Math.random() < .5 ? rl : rr;
-            p.s.position.set(w.x, .35, w.z); p.life = 1; p.s.visible = true; p.vx = (Math.random() - .5) * 1.4; p.vz = (Math.random() - .5) * 1.4; }
+            p.s.position.set(w.x, .35, w.z); p.life = 1; p.s.visible = true; p.s.material.color.setHex(st.me.charge > 1.6 ? 0xff9a2e : st.me.charge > .7 ? 0x62bfff : 0xffffff); /* bleu : mini-turbo prêt, orange : super turbo */ p.vx = (Math.random() - .5) * 1.4; p.vz = (Math.random() - .5) * 1.4; }
         } else fx.last = null;
         fx.puffs.forEach(p => { if (p.life <= 0) return; p.life -= dt * 1.2; if (p.life <= 0) { p.s.visible = false; return; }
           const a = 1 - p.life; p.s.scale.setScalar(.7 + a * 3.4); p.s.position.x += p.vx * dt; p.s.position.z += p.vz * dt; p.s.position.y += dt * 1.1; p.s.material.opacity = .6 * p.life; });
