@@ -817,3 +817,6 @@ body.iti-on .cring{opacity:.3}
 .iti-fc{display:inline-flex}
 .iti-fc button:first-child{border-radius:999px 0 0 999px;border-color:var(--accent);color:var(--accent);font-weight:600}
 .iti-fc .iti-fx{border-radius:0 999px 999px 0;border-left:0;padding:4px 8px;color:var(--muted)}
+/* vue d'ensemble : noms des communes cachés sur les anneaux, ils apparaissent dès qu'on zoome */
+.cring b,.cring small{transition:opacity .3s ease}
+.far .cring b,.far .cring small{opacity:0}

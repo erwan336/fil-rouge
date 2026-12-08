@@ -859,7 +859,9 @@ map.on('load', () => {
     const cam = map.cameraForBounds(ALL_BBOX, { padding: fitPad() }); if (!cam || !isFinite(cam.zoom)) return;
     const z = cam.zoom + (COMS.length > 12 ? .55 : .35);
     map.setPaintProperty('com-label', 'text-opacity', ['interpolate', ['linear'], ['zoom'], z, 0, z + .5, 1]);
+    LZ = z + .25; farCheck();
   };
+  let LZ = 99; const farCheck = () => document.body.classList.toggle('far', map.getZoom() < LZ); map.on('zoom', farCheck);
   labelZoom(); let lzT; addEventListener('resize', () => { clearTimeout(lzT); lzT = setTimeout(labelZoom, 300); });
   let hov = null;
   map.on('mousemove', 'com-fill', e => {
