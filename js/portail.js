@@ -54,11 +54,11 @@
     { k: 'bus', label: 'Transports', sub: 'Bus, gbaka, bateaux', go: () => AQ_SOTRA.open() },
     { k: 'route', label: 'Itinéraire', sub: 'bus, gbaka, taxi', go: () => AQ_SOTRA.open('') },
     { k: 'gbaka', label: 'Gbaka', sub: 'gares routières', go: () => AQ_VILLE('gare') },
-    { k: 'vie', label: 'Vie quotidienne', sub: 'tous les services', go: () => AQ_VILLE() },
-    { k: 'pharma', label: 'Pharmacies', sub: 'près de chez vous', go: () => AQ_VILLE('pharmacie') },
-    { k: 'sante', label: 'Santé', sub: 'hôpitaux, cliniques', go: () => AQ_VILLE('sante') },
-    { k: 'marche', label: 'Marchés', sub: 'grands marchés', go: () => AQ_VILLE('marche') },
-    { k: 'ecole', label: 'Écoles', sub: 'écoles, universités', go: () => AQ_VILLE('ecole') },
+    { k: 'vie', label: 'Vie quotidienne', sub: 'tous les services', near: ['pharmacie', 'sante', 'marche'], go: () => AQ_VILLE() },
+    { k: 'pharma', label: 'Pharmacies', sub: 'près de chez vous', near: ['pharmacie'], go: () => AQ_VILLE('pharmacie') },
+    { k: 'sante', label: 'Santé', sub: 'hôpitaux, cliniques', near: ['sante'], go: () => AQ_VILLE('sante') },
+    { k: 'marche', label: 'Marchés', sub: 'grands marchés', near: ['marche'], go: () => AQ_VILLE('marche') },
+    { k: 'ecole', label: 'Écoles', sub: 'écoles, universités', near: ['ecole', 'univ'], go: () => AQ_VILLE('ecole') },
     { k: 'bateau', label: 'Bateaux-bus', sub: 'sur la lagune', go: () => AQ_VILLE('port') }
   ];
   const GAMES = [
@@ -146,7 +146,7 @@
     const b = e.target.closest('button'); if (!b || !el.contains(b)) return;
     if (b.dataset.nav) { const n = b.dataset.nav; if (n === 'carte') hide(); else if (n === 'lignes') hide(() => AQ_SOTRA.open()); else tab(n); }
     else if (b.dataset.go) tab(b.dataset.go);
-    else if (b.dataset.q != null) hide(QUICK[+b.dataset.q].go);
+    else if (b.dataset.q != null) { const qk = QUICK[+b.dataset.q]; if (qk.near) nearGo(qk, b); else hide(qk.go); }
     else if (b.dataset.m) hide(() => { const m = document.querySelector(`.mode[data-mode=${b.dataset.m}]`); if (m) m.click(); });
     else if (b.dataset.com) hide(() => { const c = COMS.find(x => x.name === b.dataset.com); if (c && typeof zoomTo === 'function') zoomTo(c); });
     else if (b.dataset.scroll) { const s = $p('#ptComs'); s.scrollBy({ left: +b.dataset.scroll * s.clientWidth * .8, behavior: 'smooth' }); }
@@ -190,6 +190,26 @@
     if (a && b) hide(() => AQ_SOTRA.route(a, b));
     else hide(() => AQ_SOTRA.open(b ? b.label : $p('#ptQ').value.trim()));   // départ inconnu : on ouvre l'itinéraire avec la destination
   };
+
+  /* ---------- pharmacie, santé, marché… le plus proche : itinéraire direct ----------
+     Départ : l'adresse tapée dans « Départ », sinon la position du téléphone. Sans départ : la carte des lieux comme avant. */
+  let placesP = null;
+  async function nearGo(qk, tile) {
+    const sm = tile.querySelector('small'), old = sm.textContent; sm.textContent = 'Recherche…';
+    try {
+      let a = pts.ptFrom; const typed = $p('#ptFrom').value.trim();
+      if (!a && typed && typed !== HERE) { try { a = (await AQ_SOTRA.suggest(typed))[0] || null; } catch (e) { a = null; } }
+      if (!a) { const p = await myPos(); a = p ? { p, label: HERE } : null; }
+      if (!a) { sm.textContent = old; return hide(qk.go); }
+      placesP = placesP || fetch('data/ville.json').then(r => r.json()).catch(() => ({ pts: [] }));
+      const all = (await placesP).pts || [], k = Math.cos(a.p[1] * Math.PI / 180);
+      let best = null, bd = Infinity;
+      all.forEach(x => { if (!qk.near.includes(x[2]) || !x[3]) return; const dx = (x[0] - a.p[0]) * k, dy = x[1] - a.p[1], d = dx * dx + dy * dy; if (d < bd) { bd = d; best = x; } });
+      sm.textContent = old;
+      if (!best || Math.sqrt(bd) * 111 > 40) return hide(qk.go);      // loin d'Abidjan : on montre simplement les lieux sur la carte
+      hide(() => AQ_SOTRA.route(a, { p: [best[0], best[1]], label: best[3] }));
+    } catch (e) { sm.textContent = old; hide(qk.go); }
+  }
 
   /* ---------- communes à découvrir (photos aériennes prises sur la carte du site) ---------- */
   function paintComs() {

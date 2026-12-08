@@ -855,7 +855,7 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
 @keyframes aq-rot{0%,18%{transform:rotate(0)}50%,82%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
 @media (prefers-reduced-motion:reduce){.rot-phone{animation:none;transform:rotate(-90deg)}}
 /* petits téléphones : rien de coupé (menu quartier, heure, onglets de villes) ; la barre « en direct » s'efface au bord pour montrer qu'elle défile */
-@media (max-width:760px){.comf{flex:none}.comf select{padding:0 22px 0 8px;width:108px;min-width:108px;max-width:108px}
+@media (max-width:760px){.comf{flex:none}.comf select{padding:0 22px 0 8px;width:120px;min-width:120px;max-width:120px}
   .hq-top{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}}
 @media (max-width:560px){.live{font-size:0;gap:0;padding:0 10px 0 6px}.hq-stat{padding:7px 10px}
   .cities span{display:none}.cities{gap:3px}.cities button{padding:4px 7px;font-size:.84rem}}
