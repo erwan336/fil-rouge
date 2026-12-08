@@ -831,3 +831,12 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
 .cities button{box-shadow:inset 0 -3px 0 var(--c)}
 .cities button:hover{border-color:var(--c)}
 .cities button[aria-pressed="true"]{background:var(--c);border-color:var(--c);box-shadow:none}
+/* multijoueur en ligne */
+.mp-open{color:var(--accent);font-weight:600}
+.mp-join{display:flex;gap:8px;margin-top:10px}
+.mp-join input{flex:1;min-width:0;font:600 1.3rem var(--mono);letter-spacing:.3em;text-transform:uppercase;text-align:center;padding:10px;border:1px solid var(--rule-strong);border-radius:3px;background:transparent;color:var(--ink)}
+.mp-join .r-go{width:auto;margin:0}
+.mp-code{font:700 2.4rem var(--mono);letter-spacing:.3em;margin:0 0 8px;color:var(--accent)}
+.mp-wa{display:block;text-align:center;text-decoration:none;background:#1f9d55!important;border-color:#1f9d55!important}
+.mp-list{margin:8px 0;padding-left:22px;line-height:1.8}
+.mp-msg{color:var(--alert);min-height:1em}

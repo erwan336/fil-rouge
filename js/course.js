@@ -138,7 +138,27 @@ ui.innerHTML = `
     <div class="r-seg" id="rWx" role="group" aria-label="Ambiance"><button data-v="jour">Jour</button><button data-v="nuit">Nuit</button><button data-v="pluie">Pluie</button></div>
     <p class="r-best" id="rBest"></p>
     <button class="r-go" id="rNext">Choisir mon pilote</button>
+    <button class="r-link mp-open" id="rMultiBtn">Défier des amis en ligne</button>
     <button class="r-link" id="rQuit">Retour à l'accueil</button>
+  </section>
+  <section class="r-card" id="rMulti" hidden>
+    <p class="kicker">Grand Prix d'Abidjan · en ligne</p>
+    <h2 class="r-big">Défier des amis</h2>
+    <div id="mpStart">
+      <p class="r-sub">Crée une partie et envoie le code à tes amis, ou entre le code que tu as reçu.</p>
+      <button class="r-go" id="mpCreate">Créer une partie</button>
+      <div class="mp-join"><input id="mpCode" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" aria-label="Code de la partie"><button class="r-go" id="mpJoin">Rejoindre</button></div>
+    </div>
+    <div id="mpLobby" hidden>
+      <p class="r-sub">Code de la partie</p><p class="mp-code" id="mpShow"></p>
+      <a class="r-go mp-wa" id="mpShare" target="_blank" rel="noopener">Inviter sur WhatsApp</a>
+      <p class="r-spec" id="mpInfo"></p>
+      <ol class="mp-list" id="mpList"></ol>
+      <button class="r-go" id="mpGo" hidden>Lancer la course</button>
+      <p class="r-sub" id="mpWait" hidden>En attente du lancement par l'hôte…</p>
+    </div>
+    <p class="r-sub mp-msg" id="mpMsg"></p>
+    <button class="r-link" id="mpBack">Retour</button>
   </section>
 
   <section class="r-modal" id="rPilot" hidden>
@@ -260,6 +280,7 @@ function whenReady(fn) {
 /* ---------- état de la course ---------- */
 const keys = { up: 0, down: 0, left: 0, right: 0, drift: 0, item: 0, reset: 0 };
 const ptr = { on: false, ax: 0 };                       // souris ou doigt : maintenir et viser
+let MP = null;                                          // partie en ligne (voir plus bas)
 let S = null, raf = 0, engine = null, use3d = false, busy = false, boxEls = [];
 const aiXY = a => { const c = at(a.dist), t = tanAt(a.dist); return { x: c[0] + t[1] * a.lat, y: c[1] - t[0] * a.lat, h: headOf(t), v: a.v }; };
 const boxXY = b => { const c = at(b.s), t = tanAt(b.s); return [c[0] + t[1] * b.o, c[1] - t[0] * b.o]; };
@@ -268,13 +289,20 @@ function newRace() {
   const D = { vmax: DIFF[R.diff].vmax * TRK.speed, k: DIFF[R.diff].k };
   const others = PILOTS.map((_, i) => i).filter(i => i !== R.pilot).sort(() => Math.random() - .5).slice(0, AI_N);
   const grid = i => ({ dist: -8 - Math.floor(i / 2) * 9, lat: i % 2 ? 3.2 : -3.2 });       // grille : deux files, le joueur en dernier
-  const ai = others.map((p, i) => { const g = grid(i); return { p, dist: g.dist, lat: g.lat, tlat: g.lat, v: 0, skill: .93 + Math.random() * .07, fin: 0 }; });
-  const g = grid(AI_N), c = at(g.dist), t = tanAt(g.dist);
-  S = { D, ai, t0: 0, now: 0, started: false, paused: false, over: false, rank: AI_N + 1, shown: 0,
+  let ai = others.map((p, i) => { const g = grid(i); return { p, dist: g.dist, lat: g.lat, tlat: g.lat, v: 0, skill: .93 + Math.random() * .07, fin: 0 }; }), g = grid(AI_N);
+  if (MP && MP.started) {                                   // course en ligne : chaque joueur a sa place sur la grille (ordre d'arrivée dans la partie)
+    const order = mpOrder();
+    ai = order.map(([k, p], slot) => [k, p, slot]).filter(([k]) => k !== MP.uid).map(([k, p, slot]) => { const gg = grid(slot);
+      return { p: PILOTS[p.p] ? p.p : 0, name: p.n, uid: k, net: true, dist: gg.dist, lat: gg.lat, tlat: gg.lat, v: 0, skill: 1, fin: 0 }; });
+    g = grid(Math.max(0, order.findIndex(([k]) => k === MP.uid)));
+  }
+  const c = at(g.dist), t = tanAt(g.dist);
+  S = { D, ai, t0: 0, now: 0, started: false, paused: false, over: false, rank: ai.length + 1, shown: 0,
     me: { x: c[0] + t[1] * g.lat, y: c[1] - t[0] * g.lat, h: headOf(t), v: 0, dist: g.dist, idx: wrap(Math.round(g.dist / STEP)), lat: g.lat, steer: 0,
       drift: 0, dDir: 0, charge: 0, boost: 0, slip: false, wrong: 0, item: null, lapT: [], lapStart: 0, fin: 0, moved: false },
     cam: headOf(t) };
   BOXES.forEach(b => { b.back = 0; });
+  const sur = q('rPosS') && q('rPosS').nextElementSibling; if (sur) sur.textContent = 'sur ' + (ai.length + 1);
 }
 
 /* ---------- affichage ---------- */
@@ -388,6 +416,12 @@ function step(dt) {
   BOXES.forEach(b => { b.back = Math.max(0, b.back - dt); });
   /* --- adversaires --- */
   S.ai.forEach(a => {
+    if (a.net) { const r = MP && MP.remote[a.uid];
+      if (r) { const tgt = r.d + r.v * Math.min(.6, (Date.now() - r.rx) / 1000), k = Math.min(1, dt * 7);
+        a.dist += (tgt - a.dist) * k; a.lat += (r.l - a.lat) * k; a.v = r.v; if (r.f && !a.fin) a.fin = S.t0 + r.ft; }
+      const o = aiXY(a), dx = me.x - o.x, dy = me.y - o.y, d = Math.hypot(dx, dy);
+      if (d < 2.2 && d > 0) { const push = (2.2 - d) * .6; me.x += dx / d * push; me.y += dy / d * push; me.v *= .97; }
+      return; }
     if (a.fin) { a.v *= 1 - .8 * dt; a.dist += a.v * dt; return; }
     let vt = D.vmax * D.k * a.skill * (1 - Math.min(.5, CURVE[wrap(Math.round(a.dist / STEP))] / (Math.PI / 2) * .6));
     const gap = a.dist - me.dist; if (gap > 140) vt *= .92; if (gap < -160) vt *= 1.07;       // le peloton reste groupé
@@ -404,13 +438,14 @@ function step(dt) {
     if (a.dist >= R.laps * L) a.fin = S.now;
   });
   for (let i = 0; i < S.ai.length; i++) for (let j = i + 1; j < S.ai.length; j++) {                // les adversaires ne se traversent pas
-    const a = S.ai[i], b = S.ai[j]; if (Math.abs(a.dist - b.dist) < 4.5 && Math.abs(a.lat - b.lat) < 2.3) { const s = Math.sign(a.lat - b.lat) || 1; a.lat = Math.max(-5, Math.min(5, a.lat + s * 3 * dt)); b.lat = Math.max(-5, Math.min(5, b.lat - s * 3 * dt)); } }
+    const a = S.ai[i], b = S.ai[j]; if (!a.net && !b.net && Math.abs(a.dist - b.dist) < 4.5 && Math.abs(a.lat - b.lat) < 2.3) { const s = Math.sign(a.lat - b.lat) || 1; a.lat = Math.max(-5, Math.min(5, a.lat + s * 3 * dt)); b.lat = Math.max(-5, Math.min(5, b.lat - s * 3 * dt)); } }
   const ahead = S.ai.filter(a => a.dist > me.dist).length;
   if (S.ahead != null && !me.fin && S.started && S.now - S.t0 > 2500) { if (ahead < S.ahead) { msg('Dépassement !', 600); beep([740, 988], .05); } else if (ahead > S.ahead) msg('Dépassé…', 500); }
   S.ahead = ahead;
   // la caméra suit le kart avec un léger retard (sensation de dérapage)
   S.cam += norm(me.h - S.cam) * Math.min(1, dt * (me.drift ? 3.2 : 6));
   if (engine) engineTick(me, S.D.vmax);
+  if (MP && MP.started && S.started && !me.fin && S.now - MP.sent > 100) { MP.sent = S.now; mpSend(me); }   // ma position, 10 fois par seconde
   render();
 }
 function loop(t) {
@@ -471,7 +506,7 @@ function engineOff() { if (!engine) return; const e = engine; engine = null;
   try { e.out.gain.setTargetAtTime(0, AC.currentTime, .08); setTimeout(() => { [...e.o, e.lfo, e.tyre.n, e.wind.n, e.crowd.n].forEach(x => { try { x.stop(); } catch (_) { /* déjà arrêté */ } }); e.out.disconnect(); }, 500); } catch (x) { /* rien */ } }
 
 /* ---------- écrans ---------- */
-function show(id) { ['rSetup', 'rPilot', 'rPaused', 'rEnd'].forEach(x => { q(x).hidden = x !== id; }); }
+function show(id) { ['rSetup', 'rPilot', 'rPaused', 'rEnd', 'rMulti'].forEach(x => { q(x).hidden = x !== id; }); }
 function paintSetup() {
   q('rName').textContent = TRK.name; q('rTitle').textContent = TRK.title;
   q('rSpec').textContent = `${TRK.km.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km · ${R.laps} tour${R.laps > 1 ? 's' : ''} · ${Math.round(DIFF[R.diff].vmax * TRK.speed * 3.6)} km/h · ${TRK.note}`;
@@ -526,12 +561,14 @@ function enter() {
   toSetup();
 }
 function leave() {
+  mpLeave();
   orbit(false); stopAll(); hide3d(); S = null; busy = false; ui.hidden = true; document.body.classList.remove('racing', 'driving');
   removeTrack(); realHeights(false); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); freeMap(true);
   traffic = saved.traffic !== false; vis(['grid', 'grid-label', 'city-glow', 'city-line'], true);
 }
 function goHome() { leave(); userTouched = false; showMenu(); }
 function launch() {
+  if (MP && MP.done) mpLeave();
   if (busy) return; busy = true; stopAll(); saveSet(); show(null); q('rHud').hidden = true;
   const c = q('rCount'); c.textContent = 'Préparation du circuit…'; c.className = 'r-count load';
   whenReady(() => load3d().then(() => setTimeout(() => { c.className = 'r-count'; busy = false; if (!ui.hidden) begin(); }, 60)));
@@ -573,7 +610,8 @@ function finish() {
   S.over = true; engineOff(); cheer(3.5);
   const me = S.me, total = me.fin - S.t0;
   // temps des adversaires (estimé pour ceux qui n'ont pas encore passé la ligne)
-  const rows = S.ai.map(a => ({ n: PILOTS[a.p].n, t: a.fin ? a.fin - S.t0 : total + (R.laps * L - a.dist) / Math.max(8, a.v * .95) * 1000, me: false }));
+  if (MP && MP.started) { mpSend(me); MP.done = true; }
+  const rows = S.ai.map(a => ({ n: a.name || PILOTS[a.p].n, t: a.fin ? a.fin - S.t0 : total + (R.laps * L - a.dist) / Math.max(8, a.v * .95) * 1000, me: false }));
   rows.push({ n: PILOTS[R.pilot].n, t: total, me: true }); rows.sort((a, b) => a.t - b.t);
   const rank = rows.findIndex(r => r.me) + 1, best = bestOf(), record = !best || total < best;
   if (record) { try { localStorage.setItem(bestKey(), Math.round(total)); } catch (e) { /* rien */ } }
@@ -662,6 +700,76 @@ if (raceBtn) raceBtn.onclick = enter;                                  // le bou
 $('homeBtn').addEventListener('click', () => { if (!ui.hidden) leave(); }, true);
 const homeBest = () => { const e = q('best-race'); if (e) e.textContent = `${TRACKS.length} circuits · ${TRACKS.map(t => t.name).join(', ')}`; };
 homeBest();
+/* ---------- multijoueur en ligne (Firebase Realtime Database) ----------
+   rooms/CODE : réglages de l'hôte, players/{uid} : nom + pilote, pos/{uid} : position sur la piste (10 fois par seconde) */
+const MPC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', mpEsc = t => String(t).replace(/[<>&"]/g, '');
+const mpMsg = t => { q('mpMsg').textContent = t || ''; };
+const mpOrder = () => Object.entries(MP.players || {}).sort((a, b) => (a[1].j || 0) - (b[1].j || 0) || (a[0] < b[0] ? -1 : 1));
+const mpSend = me => MP.ref.child('pos/' + MP.uid).set({ d: +me.dist.toFixed(2), l: +me.lat.toFixed(2), v: +me.v.toFixed(2), f: me.fin ? 1 : 0, ft: me.fin ? Math.round(me.fin - S.t0) : 0 }).catch(() => { /* réseau */ });
+async function mpDb() {
+  for (let i = 0; i < 100 && !(window.firebase && firebase.apps && firebase.apps.length); i++) await new Promise(r => setTimeout(r, 100));
+  if (!window.firebase || !firebase.apps.length) throw new Error('Connexion indisponible');
+  if (!firebase.database) await new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js'; sc.onload = ok; sc.onerror = () => ko(new Error('Connexion indisponible')); document.head.appendChild(sc); });
+  const u = firebase.auth && firebase.auth().currentUser; if (!u) throw new Error('Connectez-vous pour jouer en ligne');
+  return { db: firebase.database(), u };
+}
+async function mpEnter(code, create) {
+  if (mpEnter.busy) return; mpEnter.busy = true; mpMsg('Connexion…');
+  try {
+    const { db, u } = await mpDb();
+    if (create) { code = Array.from({ length: 5 }, () => MPC[Math.floor(Math.random() * MPC.length)]).join('');
+      await db.ref('rooms/' + code).set({ host: u.uid, track: R.track, laps: R.laps, wx: R.wx, diff: R.diff, state: 'lobby' }); }
+    code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 5) throw new Error('Le code fait 5 caractères');
+    const ref = db.ref('rooms/' + code), snap = await ref.once('value');
+    if (!snap.exists()) throw new Error('Partie introuvable : vérifiez le code');
+    const room = snap.val(); if (room.state !== 'lobby') throw new Error('Cette course a déjà commencé');
+    if (Object.keys(room.players || {}).length >= 8 && !(room.players || {})[u.uid]) throw new Error('Partie complète (8 joueurs)');
+    mpLeave();
+    if (TRACKS[room.track]) selectTrack(room.track);
+    Object.assign(R, { laps: room.laps || 2, wx: room.wx || 'jour', diff: room.diff || 'normal' });
+    MP = { code, ref, uid: u.uid, host: room.host === u.uid, room, players: room.players || {}, remote: {}, sent: 0 };
+    const mine = ref.child('players/' + u.uid);
+    await mine.set({ n: (u.displayName || (u.email || 'Joueur').split('@')[0]).split(' ')[0].slice(0, 14), p: R.pilot, j: firebase.database.ServerValue.TIMESTAMP });
+    mine.onDisconnect().remove(); ref.child('pos/' + u.uid).onDisconnect().remove(); if (MP.host) ref.onDisconnect().remove();
+    ref.child('players').on('value', x => { if (!MP) return; MP.players = x.val() || {}; mpPaint(); });
+    ref.child('state').on('value', x => { if (!MP) return; const st = x.val();
+      if (st === null) { if (!S || !S.started) { mpLeave(); mpMsg("L'hôte a fermé la partie."); } return; }
+      if (st === 'go' && !MP.started) { MP.started = true; launch(); } });
+    const pos = x => { if (MP && x.key !== MP.uid) MP.remote[x.key] = { ...x.val(), rx: Date.now() }; };
+    ref.child('pos').on('child_added', pos); ref.child('pos').on('child_changed', pos);
+    q('mpStart').hidden = true; q('mpLobby').hidden = false; mpMsg('');
+    q('mpShow').textContent = code;
+    q('mpShare').href = 'https://wa.me/?text=' + encodeURIComponent(`Viens me défier au Grand Prix d'Abidjan ! Code : ${code}\n${location.origin}/#carte&course=${code}`);
+    q('mpInfo').textContent = `${TRK.title} · ${R.laps} tour${R.laps > 1 ? 's' : ''} · ${{ jour: 'Jour', nuit: 'Nuit', pluie: 'Pluie' }[R.wx] || 'Jour'}`;
+    mpPaint();
+  } catch (e) { mpMsg(e && e.code === 'PERMISSION_DENIED' ? 'Accès refusé par la base : les règles Firebase ne sont pas encore en place.' : (e && e.message) || 'Connexion impossible'); }
+  mpEnter.busy = false;
+}
+function mpPaint() {
+  if (!MP) return; const list = mpOrder();
+  q('mpList').innerHTML = list.map(([k, p]) => `<li>${mpEsc(p.n)}${k === MP.room.host ? ' · hôte' : ''}${k === MP.uid ? ' (toi)' : ''}</li>`).join('');
+  q('mpGo').hidden = !MP.host; q('mpGo').disabled = list.length < 2; q('mpGo').textContent = list.length < 2 ? 'En attente des joueurs…' : `Lancer la course (${list.length} joueurs)`;
+  q('mpWait').hidden = MP.host;
+}
+function mpLeave() {
+  if (!MP) return; const m = MP; MP = null;
+  try { m.ref.child('players').off(); m.ref.child('state').off(); m.ref.child('pos').off();
+    if (m.host && !m.started) m.ref.remove(); else { m.ref.child('players/' + m.uid).remove(); m.ref.child('pos/' + m.uid).remove(); } } catch (e) { /* réseau */ }
+  q('mpStart').hidden = false; q('mpLobby').hidden = true;
+}
+q('rMultiBtn').onclick = () => { SFX.click(); mpMsg(''); show('rMulti'); };
+q('mpCreate').onclick = () => { SFX.click(); mpEnter(null, true); };
+q('mpJoin').onclick = () => { SFX.click(); mpEnter(q('mpCode').value, false); };
+q('mpCode').onkeydown = e => { if (e.key === 'Enter') q('mpJoin').click(); };
+q('mpGo').onclick = () => { if (!MP || !MP.host || mpOrder().length < 2) return; SFX.click(); MP.ref.child('state').set('go'); };
+q('mpBack').onclick = () => { SFX.click(); mpLeave(); mpMsg(''); paintSetup(); show('rSetup'); };
+// lien d'invitation : #carte&course=CODE
+{ const code = (location.hash.match(/course=([A-Za-z0-9]{5})/) || [])[1];
+  if (code) { history.replaceState(null, '', location.pathname + location.search + '#carte');
+    const go = () => { enter(); setTimeout(() => { show('rMulti'); q('mpCode').value = code.toUpperCase(); mpEnter(code, false); }, 900); };
+    const auth = () => (window.AQ_LOGIN && !AQ_LOGIN.ok() ? AQ_LOGIN.need('jouer en ligne', go) : go());
+    if (typeof mapReady !== 'undefined' && mapReady) setTimeout(auth, 600); else map.once('load', () => setTimeout(auth, 900)); } }
 addEventListener('race3d-lost', () => { if (S && S.started && !S.over) pause(true); });   // la carte graphique a décroché : on met en pause
 window.AQRace = { state: () => S, tracks: TRACKS, select: selectTrack, info: () => ({ track: TRK.id, km: +(L / 1000).toFixed(2), buildings: (cache[TRK.id] || { b: [] }).b.length, water: (cache[TRK.id] || { w: [] }).w.length, use3d, fx: fx.parts.length + fx.rockets.length }), get L() { return L; }, get P() { return P; }, get TAN() { return TAN; }, headOf };
 })();
