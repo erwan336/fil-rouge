@@ -58,6 +58,7 @@
   };
   // textes qui contiennent des nombres ou des noms
   const P = [
+    [/^(\d+)(?:e|re|er) \/ (\d+)$/, '#$1 / $2'],
     [/^(\d+) lignes?$/, '$1 lines'], [/^(\d+) min$/, '$1 min'], [/^(\d+) ligne affichée sur (\d+)$/, '$1 line shown out of $2'], [/^(\d+) lignes affichées sur (\d+)$/, '$1 lines shown out of $2'],
     [/^Heure d(?:e |')(.+) · GMT$/, 'Time in $1 · GMT'], [/^Heure d(?:e |')(.+)$/, 'Time in $1'], [/^Météo · (.+)$/, 'Weather · $1'], [/^Mer · (.+)$/, 'Sea · $1'], [/^Océan · (.+)$/, 'Ocean · $1'],
     [/^mis à jour (.+)$/, 'updated $1'], [/^simulation · (.+) véhicules$/, 'simulation · $1 vehicles'], [/^(.+) dans la commune$/, '$1 in the district'], [/^(.+) lignes SOTRA · bus simulés$/, '$1 SOTRA lines · simulated buses'],
