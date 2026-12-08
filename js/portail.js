@@ -203,12 +203,26 @@
       if (!a) { sm.textContent = old; return hide(qk.go); }
       placesP = placesP || fetch('data/ville.json').then(r => r.json()).catch(() => ({ pts: [] }));
       const all = (await placesP).pts || [], k = Math.cos(a.p[1] * Math.PI / 180);
-      let best = null, bd = Infinity;
-      all.forEach(x => { if (!qk.near.includes(x[2]) || !x[3]) return; const dx = (x[0] - a.p[0]) * k, dy = x[1] - a.p[1], d = dx * dx + dy * dy; if (d < bd) { bd = d; best = x; } });
+      const top = all.filter(x => qk.near.includes(x[2]) && x[3])
+        .map(x => ({ x, km: Math.hypot((x[0] - a.p[0]) * k, x[1] - a.p[1]) * 111 })).sort((u, v) => u.km - v.km).slice(0, 5);
       sm.textContent = old;
-      if (!best || Math.sqrt(bd) * 111 > 40) return hide(qk.go);      // loin d'Abidjan : on montre simplement les lieux sur la carte
-      hide(() => AQ_SOTRA.route(a, { p: [best[0], best[1]], label: best[3] }));
+      if (!top.length || top[0].km > 40) return hide(qk.go);          // loin d'Abidjan : on montre simplement les lieux sur la carte
+      nearList(qk, a, top);
     } catch (e) { sm.textContent = old; hide(qk.go); }
+  }
+
+  // les 5 lieux les plus proches : on choisit, l'itinéraire se calcule
+  const KIND = { pharmacie: 'Pharmacie', sante: 'Santé', marche: 'Marché', ecole: 'École', univ: 'Université' };
+  function nearList(qk, a, top) {
+    const box = document.createElement('div'); box.className = 'pt-near'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Les plus proches · ' + qk.label);
+    const km = d => d < 1 ? Math.round(d * 1000 / 10) * 10 + ' m' : d.toFixed(1).replace('.', ',') + ' km';
+    box.innerHTML = `<div class="pt-near-in"><div class="pt-near-h"><b>Les plus proches · ${esc(qk.label)}</b><button class="pt-near-x" aria-label="Fermer">×</button></div>
+      <small>Depuis : ${esc(a.label)}</small><ul>${top.map((t, i) => `<li><button data-i="${i}"><span><b>${esc(t.x[3])}</b><em>${KIND[t.x[2]] || ''}</em></span><i>${km(t.km)}</i></button></li>`).join('')}</ul></div>`;
+    const close = () => box.remove();
+    box.onclick = e => { if (e.target === box || e.target.closest('.pt-near-x')) return close();
+      const b = e.target.closest('[data-i]'); if (!b) return; const t = top[+b.dataset.i].x; close(); hide(() => AQ_SOTRA.route(a, { p: [t[0], t[1]], label: t[3] })); };
+    document.addEventListener('keydown', function esc1(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc1); } });
+    el.appendChild(box); box.querySelector('[data-i]').focus();
   }
 
   /* ---------- communes à découvrir (photos aériennes prises sur la carte du site) ---------- */

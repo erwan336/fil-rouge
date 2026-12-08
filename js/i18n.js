@@ -54,10 +54,11 @@
     'Remise en piste': 'Back on track', 'Remise en piste (R)': 'Back on track (R)', 'remise en piste': 'back on track', 'conduire': 'drive', 'ou flèches : conduire': 'or arrows: drive', ': boire le gnamakoudji (turbo)': ': drink gnamakoudji (turbo)', 'Reste juste derrière un kart : aspiration': 'Stay right behind a kart: slipstream',
     'Souris ou doigt : maintiens appuyé et vise': 'Mouse or finger: hold and aim', 'Échap': 'Esc', 'Espace': 'Space', 'dans un virage : drift, puis mini-turbo': 'in a corner: drift, then mini-turbo', ': remise en piste ·': ': back on track ·', 'sur 8': 'of 8', 'très bon': 'very good', 'Très bon': 'Very good',
     'Le grand carrefour du commerce et des transports : son immense marché et ses gares routières relient Abidjan au reste du pays.': 'The great crossroads of trade and transport: its huge market and bus stations link Abidjan to the rest of the country.',
-    'Nouveau': 'New', 'NOUVEAU': 'NEW', 'Partager sur WhatsApp': 'Share on WhatsApp', 'Partager': 'Share', 'à pied': 'on foot', 'Marche': 'Walk', 'Taxi': 'Taxi', 'Prix estimé': 'Estimated fare', 'Durée': 'Duration', 'Distance': 'Distance', 'Aucun trajet trouvé': 'No route found', 'Itinéraires': 'Routes',
+    'Nouveau': 'New', 'Ma position actuelle': 'My current location', 'Marché': 'Market', 'Pharmacie': 'Pharmacy', 'Université': 'University', 'NOUVEAU': 'NEW', 'Partager sur WhatsApp': 'Share on WhatsApp', 'Partager': 'Share', 'à pied': 'on foot', 'Marche': 'Walk', 'Taxi': 'Taxi', 'Prix estimé': 'Estimated fare', 'Durée': 'Duration', 'Distance': 'Distance', 'Aucun trajet trouvé': 'No route found', 'Itinéraires': 'Routes',
   };
   // textes qui contiennent des nombres ou des noms
   const P = [
+    [/^Les plus proches · (.+)$/, (m, x) => "Nearest · " + (D[x] || x)], [/^Depuis : (.+)$/, (m, x) => "From: " + (D[x] || x)],
     [/^(\d+)(?:e|re|er) \/ (\d+)$/, '#$1 / $2'],
     [/^(\d+) lignes?$/, '$1 lines'], [/^(\d+) min$/, '$1 min'], [/^(\d+) ligne affichée sur (\d+)$/, '$1 line shown out of $2'], [/^(\d+) lignes affichées sur (\d+)$/, '$1 lines shown out of $2'],
     [/^Heure d(?:e |')(.+) · GMT$/, 'Time in $1 · GMT'], [/^Heure d(?:e |')(.+)$/, 'Time in $1'], [/^Météo · (.+)$/, 'Weather · $1'], [/^Mer · (.+)$/, 'Sea · $1'], [/^Océan · (.+)$/, 'Ocean · $1'],
