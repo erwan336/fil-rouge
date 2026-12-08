@@ -420,6 +420,7 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
       map.addLayer({ id: 'iti-bus-halo', type: 'line', source: 'iti', filter: ['==', ['get', 'k'], 'bus'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 11 } });
       map.addLayer({ id: 'iti-bus', type: 'line', source: 'iti', filter: ['==', ['get', 'k'], 'bus'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 6.5 } });
       map.addLayer({ id: 'iti-walk', type: 'line', source: 'iti', filter: ['==', ['get', 'k'], 'walk'], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#13262f', 'line-width': 3, 'line-dasharray': [.5, 1.6] } });
+      AQ_GLOW(map, 'iti', ['==', ['get', 'k'], 'bus'], 'iti-bus-halo');
     }
     map.getSource('iti').setData({ type: 'FeatureCollection', features: feats });
     // tronçons à pied : on suit les vraies rues et pistes (itinéraire piéton OpenStreetMap) au lieu de la ligne droite

@@ -40,8 +40,9 @@
     map.addSource('dl-gares', { type: 'geojson', data: { type: 'FeatureCollection', features: GARES.map(g => ({ type: 'Feature', properties: { n: g.n }, geometry: { type: 'Point', coordinates: g.p } })) } });
     map.addSource('dl-route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({ id: 'dl-route-halo', type: 'line', source: 'dl-route', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 10 } });
-    map.addLayer({ id: 'dl-route', type: 'line', source: 'dl-route', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#e5600b', 'line-width': 6 } });
-    map.addLayer({ id: 'dl-ab', type: 'circle', source: 'dl-route', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 8, 'circle-color': '#e5600b', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
+    map.addLayer({ id: 'dl-route', type: 'line', source: 'dl-route', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': AQ_ITI_COLOR, 'line-width': 6 } });
+    map.addLayer({ id: 'dl-ab', type: 'circle', source: 'dl-route', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 8, 'circle-color': AQ_ITI_COLOR, 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
+    AQ_GLOW(map, 'dl-route', ['==', ['geometry-type'], 'LineString'], 'dl-route-halo', 'dl-ab');
     map.addLayer({ id: 'dl-gare', type: 'circle', source: 'dl-gares', paint: { 'circle-radius': 7, 'circle-color': '#b5446e', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
     map.addLayer({ id: 'dl-gare-n', type: 'symbol', source: 'dl-gares', layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-offset': [0, 1.2], 'text-anchor': 'top' },
       paint: { 'text-color': '#b5446e', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
