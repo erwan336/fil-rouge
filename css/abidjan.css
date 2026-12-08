@@ -859,3 +859,5 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
   .hq-top{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}}
 @media (max-width:560px){.live{font-size:0;gap:0;padding:0 10px 0 6px}.hq-stat{padding:7px 10px}
   .cities span{display:none}.cities{gap:3px}.cities button{padding:4px 7px;font-size:.84rem}}
+/* bouton FR / EN */
+.aq-lang{font-family:var(--label,inherit);font-weight:700;font-size:.78rem;letter-spacing:.06em}
