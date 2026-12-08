@@ -383,7 +383,7 @@ const Race3D = (() => {
         wave.stick.instanceMatrix.needsUpdate = true; wave.flag.instanceMatrix.needsUpdate = true; }
       // caméra au ras de la route, derrière le kart
       const sx = Math.sin(st.cam), cx = Math.cos(st.cam), k = Math.min(1, st.me.v / st.vmax), pt = cam.aspect < 1, back = (pt ? 10.5 : 9.5) + k * 1.5, up = (pt ? 4.6 : 4.2) + k * .2;
-      const shake = (Math.random() - .5) * ((st.me.boost > 0 ? .08 : 0) + k * k * .045);
+      const shake = st.me.boost > 0 ? Math.sin(t * 31) * .05 : 0;   // vibration douce en turbo seulement (un tremblement aléatoire rendait les karts flous)
       cam.position.set(st.me.x - sx * back + shake, up + shake, -(st.me.y - cx * back));
       cam.lookAt(st.me.x + sx * 12, 0, -(st.me.y + cx * 12));
       const base = pt ? Math.min(100, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / cam.aspect) * 180 / Math.PI) : 64, fov = Math.min(112, base + k * 8 + (st.me.boost > 0 ? 8 : 0));   // portrait : on garde au moins 62° de large if (Math.abs(cam.fov - fov) > .2) { cam.fov += (fov - cam.fov) * .12; cam.updateProjectionMatrix(); }

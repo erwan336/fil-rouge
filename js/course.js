@@ -114,7 +114,7 @@ function kartSVG(p, cls = '') {
   </svg>`;
 }
 
-const DIFF = { facile: { vmax: 36, k: .8 }, normal: { vmax: 41.7, k: .92 } };
+const DIFF = { facile: { vmax: 40, k: .8 }, normal: { vmax: 47, k: .92 } };
 const AI_N = 7;
 const fmtT = ms => { const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60, c = Math.floor(ms % 1000); return `${m}:${String(s).padStart(2, '0')}.${String(c).padStart(3, '0')}`; };
 const bestKey = () => `aq-race-${TRK.id}-${R.laps}-${R.diff}`;
@@ -346,7 +346,7 @@ function step(dt) {
     me.slip = me.v > 18 && S.ai.some(a => { const d = a.dist - me.dist; return d > 3 && d < 16 && Math.abs(a.lat - me.lat) < 1.8; });
     const vmax = D.vmax * (me.boost > 0 ? 1.28 : me.slip ? 1.08 : 1);
     if (keys.down) me.v -= (me.v > 0 ? 24 : 7) * dt;
-    else if (gas) me.v += (me.boost > 0 ? 26 : me.slip ? 15 : 13) * dt * Math.max(0, 1 - me.v / vmax);
+    else if (gas) me.v += (me.boost > 0 ? 34 : me.slip ? 22 : 20) * dt * Math.max(0, 1 - me.v / vmax);
     else me.v -= Math.sign(me.v) * Math.min(Math.abs(me.v), 5 * dt);
     if (me.v > vmax) me.v -= Math.min(me.v - vmax, 20 * dt);
     if (me.v < -7) me.v = -7;
