@@ -457,6 +457,7 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
     return places;
   }
   async function search(which) {
+    if (window.AQ_EV) AQ_EV('recherche_trajet');
     const inp = document.getElementById(which === 'A' ? 'itA' : 'itB'), box = document.getElementById(which === 'A' ? 'itAL' : 'itBL'), q = inp.value.trim();
     if (q.length < 2) { box.innerHTML = ''; return; }
     const nq = norm(q), loc = (await knownPlaces()).filter(x => x.n.includes(nq)).sort((a, b) => (a.n.startsWith(nq) ? 0 : 1) - (b.n.startsWith(nq) ? 0 : 1) || a.label.length - b.label.length).slice(0, 6);

@@ -584,6 +584,7 @@ function landscape() {                                    // Android : plein éc
 function unlandscape() { try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* rien */ }
   try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => { /* rien */ }); } catch (e) { /* rien */ } }
 function launch() {
+  if (window.AQ_EV) AQ_EV('course', { circuit: TRK.id, ambiance: R.wx, en_ligne: MP ? 1 : 0 });
   landscape();
   if (MP && MP.done) mpLeave();
   if (busy) return; busy = true; stopAll(); saveSet(); show(null); q('rHud').hidden = true;

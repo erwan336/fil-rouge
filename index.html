@@ -38,6 +38,13 @@
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="css/abidjan.css">
 <link rel="stylesheet" href="css/portail.css">
+<!-- statistiques de visite (Google Analytics, uniquement sur le vrai site) -->
+<script>
+  window.dataLayer = window.dataLayer || []; function gtag() { dataLayer.push(arguments); }
+  window.AQ_EV = (n, p) => { try { gtag('event', n, p || {}); } catch (e) { /* rien */ } };
+  if (/erwangeo\.com$/.test(location.hostname)) { const g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=G-0SR27C60F3'; document.head.appendChild(g);
+    gtag('js', new Date()); gtag('config', 'G-0SR27C60F3'); }
+</script>
 </head>
 <body class="home">
 <!-- ouverture : le logo tourne puis s'en va (une fois par visite) -->
