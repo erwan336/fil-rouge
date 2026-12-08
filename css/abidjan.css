@@ -820,3 +820,14 @@ body.iti-on .cring{opacity:.3}
 /* vue d'ensemble : noms des communes cachés sur les anneaux, ils apparaissent dès qu'on zoome */
 .cring b,.cring small{transition:opacity .3s ease}
 .far .cring b,.far .cring small{opacity:0}
+/* une couleur par ville : boutons, titres de panneaux, éléments actifs (Abidjan garde le cuivre) */
+html[data-city=daloa] body{--accent:#3fb36b}        html[data-city=daloa] body.light{--accent:#1e7d45}
+html[data-city=yamoussoukro] body{--accent:#5b97e6} html[data-city=yamoussoukro] body.light{--accent:#1f5fae}
+html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.light{--accent:#6b3fa0}
+.cities button[data-city=abidjan]{--c:var(--copper)}
+.cities button[data-city=daloa]{--c:#2f9a5a}
+.cities button[data-city=yamoussoukro]{--c:#2f74c8}
+.cities button[data-city=bouake]{--c:#8352bf}
+.cities button{box-shadow:inset 0 -3px 0 var(--c)}
+.cities button:hover{border-color:var(--c)}
+.cities button[aria-pressed="true"]{background:var(--c);border-color:var(--c);box-shadow:none}

@@ -84,7 +84,7 @@ const ABIDJAN = {
 const CITIES = { abidjan: ABIDJAN, daloa: typeof DALOA !== 'undefined' ? DALOA : null,
   yamoussoukro: typeof YAMOUSSOUKRO !== 'undefined' ? YAMOUSSOUKRO : null, bouake: typeof BOUAKE !== 'undefined' ? BOUAKE : null };
 const CITY_ID = Object.keys(CITIES).find(k => k !== 'abidjan' && CITIES[k] && new RegExp(k, 'i').test(location.hash)) || 'abidjan';
-const CITY = CITIES[CITY_ID];
+const CITY = CITIES[CITY_ID]; document.documentElement.dataset.city = CITY_ID;   // couleur de la ville (css)
 /* petits mots qui changent selon la ville : « la commune » / « le quartier » */
 const Z = { la: CITY.fem ? 'la' : 'le', quel: CITY.fem ? 'quelle' : 'quel', une: CITY.fem ? 'une' : 'un', e: CITY.fem ? 'e' : '',
   cap: CITY.zone[0].toUpperCase() + CITY.zone.slice(1) };
