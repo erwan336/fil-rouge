@@ -623,7 +623,7 @@ function showMenu() {
   stopTimer(); stopFlight(true); G.mode = null; G.locked = true; clearStates(); setRuler(false); clearMission();
   ['prompt', 'choices', 'card', 'tools', 'end'].forEach(id => $(id).hidden = true);
   $('menu').hidden = false; showLegend(false);
-  ['find', 'sky', 'mission'].forEach(m => { const b = +store.get('aq-best-' + CITY.best + m) || 0; $('best-' + m).textContent = b ? `Record : ${b} pt` : 'Pas encore de record'; });
+  ['find', 'mission'].forEach(m => { const b = +store.get('aq-best-' + CITY.best + m) || 0; $('best-' + m).textContent = b ? `Record : ${b} pt` : 'Pas encore de record'; });
   vis(['com-label', ...COM_LAYERS], true);
   hud(); if (!userTouched) { overview(2000); }
   if (typeof homeOn === 'function') homeOn();           // page d'accueil « centre de contrôle » (js/abidjan-live.js)

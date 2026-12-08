@@ -195,7 +195,6 @@ function cityTexts() {
   $('selCard').querySelector('.hq-kick span').textContent = `${Z.cap} observé${Z.e}`;
   document.querySelector('.mode[data-mode=find] b').textContent = `Trouve ${Z.la} ${CITY.zone}`;
   document.querySelector('.mode[data-mode=find] span').textContent = `Un nom s'affiche : touche ${Z.la} ${CITY.zone} sur la carte.`;
-  document.querySelector('.mode[data-mode=sky] span').textContent = `Décolle de ${CITY.airportName}, devine ${Z.la} ${CITY.zone} survolé${Z.e}.`;
   document.querySelectorAll('#cities [data-city]').forEach(b => b.setAttribute('aria-pressed', b.dataset.city === CITY.id));
 }
 $('cities').onclick = e => {

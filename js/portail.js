@@ -64,7 +64,6 @@
   const GAMES = [
     { m: 'find', k: 'find', t: 'Trouve la commune', s: "Un nom s'affiche : touche la bonne commune.", bg: '#ffe2c4,#ffb877' },
     { m: 'race', k: 'race', t: "Grand Prix d'Abidjan", s: 'Course de karts sur deux circuits, dans les vraies rues.', bg: '#ffd6d1,#ff8f80' },
-    { m: 'sky', k: 'sky', t: 'Survol en avion', s: "Décolle de l'aéroport, devine le quartier survolé.", bg: '#d6ebff,#8cc2ff' },
     { m: 'mission', k: 'mission', t: 'Missions', s: "Retrouve un lieu célèbre à l'aide des pistes.", bg: '#fff1c2,#ffd166' },
     { m: 'explore', k: 'explore', t: 'Explorer', s: 'Carte libre, fiches et mesures de distance.', bg: '#dff3d3,#a9dc8c' }
   ];
