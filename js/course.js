@@ -757,7 +757,7 @@ async function mpEnter(code, create) {
     ref.child('pos').on('child_added', pos); ref.child('pos').on('child_changed', pos);
     q('mpStart').hidden = true; q('mpLobby').hidden = false; mpMsg('');
     q('mpShow').textContent = code;
-    q('mpShare').href = 'https://wa.me/?text=' + encodeURIComponent(`Viens me défier au Grand Prix d'Abidjan ! Code : ${code}\n${location.origin}/#carte&course=${code}`);
+    q('mpShare').href = 'https://wa.me/?text=' + encodeURIComponent(`Viens me défier au Grand Prix d'Abidjan ! Code : ${code}\n${location.origin}/defi.html?c=${code}`);
     q('mpInfo').textContent = `${TRK.title} · ${R.laps} tour${R.laps > 1 ? 's' : ''} · ${{ jour: 'Jour', nuit: 'Nuit', pluie: 'Pluie' }[R.wx] || 'Jour'}`;
     mpPaint();
   } catch (e) { mpMsg(e && e.code === 'PERMISSION_DENIED' ? 'Accès refusé par la base : les règles Firebase ne sont pas encore en place.' : (e && e.message) || 'Connexion impossible'); }

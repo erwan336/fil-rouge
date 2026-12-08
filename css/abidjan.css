@@ -767,7 +767,7 @@ body.iti-on .cring{opacity:.3}
 .comf .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .comf select{height:34px;max-width:190px;padding:0 28px 0 10px;border:1px solid var(--rule-strong);border-radius:2px;background:transparent;color:var(--ink);font:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
 .comf select option{color:#13262f;background:#fff}
-@media (max-width:760px){.comf select{max-width:120px;font-size:.78rem}}
+@media (max-width:760px){.comf select{max-width:118px;font-size:.78rem;text-overflow:ellipsis}}
 /* icônes de jeux fournies (Icons8) sur une pastille claire, lisibles en mode sombre */
 .mode i .mode-img{display:block;width:40px;height:40px;padding:4px;box-sizing:border-box;background:#f3ece1;border-radius:10px;transition:transform .25s}
 @media (hover:hover){.mode:hover i .mode-img{transform:scale(1.08) rotate(-4deg)}}
@@ -854,3 +854,8 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
 .rot-arrow{display:none}
 @keyframes aq-rot{0%,18%{transform:rotate(0)}50%,82%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
 @media (prefers-reduced-motion:reduce){.rot-phone{animation:none;transform:rotate(-90deg)}}
+/* petits téléphones : rien de coupé (menu quartier, heure, onglets de villes) ; la barre « en direct » s'efface au bord pour montrer qu'elle défile */
+@media (max-width:760px){.comf{flex:none}.comf select{padding:0 22px 0 8px;width:108px;min-width:108px;max-width:108px}
+  .hq-top{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}}
+@media (max-width:560px){.live{font-size:0;gap:0;padding:0 10px 0 6px}.hq-stat{padding:7px 10px}
+  .cities span{display:none}.cities{gap:3px}.cities button{padding:4px 7px;font-size:.84rem}}

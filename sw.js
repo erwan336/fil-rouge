@@ -1,7 +1,7 @@
 // Service worker : l'appli se charge depuis le réseau (version à jour) ;
 // hors connexion, on affiche la dernière version enregistrée : pages, scripts, données des lignes
 // et morceaux de carte déjà vus (fond de carte gardé sur l'appareil, 1500 morceaux au plus).
-const CACHE = 'aq-v4', MAP = 'aq-carte-v1', MAX = 1500;
+const CACHE = 'aq-v5', MAP = 'aq-carte-v1', MAX = 1500;
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/img/icon-192.png', '/img/icon-512.png',
   '/css/abidjan.css', '/css/portail.css', '/js/icons.js', '/js/abidjan-communes.js', '/js/contours.js', '/js/daloa-quartiers.js', '/js/daloa.js',
   '/js/villes-zones.js', '/js/villes-centre.js', '/js/config.js', '/js/abidjan.js', '/js/abidjan-live.js', '/js/visites.js', '/js/iti-glow.js', '/js/sotra.js', '/js/ville.js',
