@@ -14,6 +14,7 @@ const Race3D = (() => {
   let CURVY = [], wave = null;
   /* lumière réaliste : vraies ombres portées (sauf petits téléphones), soleil visible, ciel selon l'heure d'Abidjan */
   const SHADOW = !matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 4) >= 6;
+  let WX = 'jour', stars = null, drops = null, glows = [];      // ambiance : jour, nuit ou pluie
   let sun = null, sunDisk = null; const SUN_OFF = new T.Vector3(), SUN_DIR = new T.Vector3();                                       // wave : drapeaux agités par le public
   const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P3 = new T.Vector3(), S1 = new T.Vector3(1, 1, 1);
   const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(20261201);
@@ -66,7 +67,7 @@ const Race3D = (() => {
     if (!scene) return;
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); });
     if (scene.background && scene.background.dispose) scene.background.dispose();
-    flagT = flagM = null; waterTex = null; wave = null;
+    flagT = flagM = null; waterTex = null; wave = null; stars = drops = null; glows = [];
   }
   function shadows() {
     if (!SHADOW) return;
@@ -78,21 +79,27 @@ const Race3D = (() => {
     dispose();
     scene = new T.Scene(); karts = []; boxes = []; nbSrc = buildings.length;
     const now = new Date(), hr = now.getUTCHours() + now.getUTCMinutes() / 60;          // Abidjan = GMT
-    const gold = (hr >= 16.5 && hr < 19) || (hr >= 6 && hr < 8);                         // lumière dorée du matin et du soir
-    const SKY = gold ? ['#2b5c97', '#e99a5c', '#ffd7a1'] : ['#2a78cc', '#8cc4ee', '#e3eff3'];
+    WX = (texts && texts.wx) || 'jour'; const night = WX === 'nuit', rain = WX === 'pluie';      // ambiance choisie avant la course
+    const gold = !night && !rain && ((hr >= 16.5 && hr < 19) || (hr >= 6 && hr < 8));          // lumière dorée du matin et du soir
+    const SKY = night ? ['#020814', '#0b1d3a', '#22385c'] : rain ? ['#58636e', '#87929b', '#aeb6bc'] : gold ? ['#2b5c97', '#e99a5c', '#ffd7a1'] : ['#2a78cc', '#8cc4ee', '#e3eff3'];
     scene.background = canvasTex(8, 256, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, SKY[0]); l.addColorStop(.6, SKY[1]); l.addColorStop(1, SKY[2]); g.fillStyle = l; g.fillRect(0, 0, w, h); });
-    scene.fog = new T.Fog(gold ? 0xf1c696 : 0xd8e8ef, 180, 820);
-    scene.add(new T.HemisphereLight(gold ? 0xffe0bd : 0xe2efff, gold ? 0x7d6048 : 0xb3a486, gold ? .34 : .4));
-    sun = new T.DirectionalLight(gold ? 0xffb36e : 0xfff1d8, gold ? 1.05 : 1);
+    scene.fog = night ? new T.Fog(0x0c1830, 90, 560) : rain ? new T.Fog(0x9ca5ac, 50, 380) : new T.Fog(gold ? 0xf1c696 : 0xd8e8ef, 180, 820);
+    scene.add(night ? new T.HemisphereLight(0x6f86b8, 0x141820, .34) : rain ? new T.HemisphereLight(0xd2dbe1, 0x6a675f, .66) : new T.HemisphereLight(gold ? 0xffe0bd : 0xe2efff, gold ? 0x7d6048 : 0xb3a486, gold ? .34 : .4));
+    sun = night ? new T.DirectionalLight(0x9fb4ff, .32) : rain ? new T.DirectionalLight(0xdfe6ea, .28) : new T.DirectionalLight(gold ? 0xffb36e : 0xfff1d8, gold ? 1.05 : 1);
     SUN_OFF.set(gold ? -280 : -230, gold ? 110 : 230, gold ? -40 : -70); SUN_DIR.copy(SUN_OFF).normalize();
-    if (SHADOW) { sun.castShadow = true; const sc = sun.shadow.camera, big = !matchMedia('(pointer: coarse)').matches;
+    if (SHADOW && !rain) { sun.castShadow = true; const sc = sun.shadow.camera, big = !matchMedia('(pointer: coarse)').matches;
       sun.shadow.mapSize.set(big ? 2048 : 1024, big ? 2048 : 1024); sc.left = sc.bottom = -75; sc.right = sc.top = 75; sc.near = 10; sc.far = 900; sc.updateProjectionMatrix();
       sun.shadow.bias = -.0012; sun.shadow.normalBias = .45; }
     scene.add(sun, sun.target);
     sunDisk = new T.Sprite(new T.SpriteMaterial({ map: canvasTex(128, 128, (g, w) => { const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
       r.addColorStop(0, 'rgba(255,255,245,1)'); r.addColorStop(.12, 'rgba(255,250,225,1)'); r.addColorStop(.3, gold ? 'rgba(255,190,110,.55)' : 'rgba(255,245,210,.35)'); r.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); }),
       transparent: true, depthWrite: false, fog: false }));
-    sunDisk.scale.setScalar(gold ? 230 : 170); scene.add(sunDisk);
+    sunDisk.scale.setScalar(night ? 55 : gold ? 230 : 170); sunDisk.visible = !rain; scene.add(sunDisk);       // la nuit : la lune
+    if (night) {                                          // étoiles
+      const sp = []; for (let k = 0; k < 600; k++) { const a = rnd() * 6.283, e = .15 + rnd() * 1.3, d = 1600; sp.push(Math.cos(a) * Math.cos(e) * d, Math.sin(e) * d, Math.sin(a) * Math.cos(e) * d); }
+      const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.Float32BufferAttribute(sp, 3));
+      stars = new T.Points(sg, new T.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false })); scene.add(stars);
+    }
     const N = P.length, nrm = i => [TAN[i][1], -TAN[i][0]], col = h => new T.Color(h), hd = i => Math.atan2(TAN[i][0], TAN[i][1]);
     const off = (i, o, h = 0) => { i = ((i % N) + N) % N; const n = nrm(i); return V(P[i][0] + n[0] * o, P[i][1] + n[1] * o, h); };
     const xy = (i, o) => { const n = nrm(i); return [P[i][0] + n[0] * o, P[i][1] + n[1] * o]; };
@@ -137,7 +144,7 @@ const Race3D = (() => {
     }
     for (let k = 0; k < 14; k++) for (let r = 0; r < 2; r++) { const o = -HALF + k * (2 * HALF / 14), w = 2 * HALF / 14;      // ligne de départ en damier
       quad(road, off(r, o, .06), off(r, o + w, .06), off(r + 1, o + w, .06), off(r + 1, o, .06), (k + r) % 2 ? col(0x111111) : white); }
-    scene.add(mesh(road, new T.MeshStandardMaterial({ vertexColors: true, map: grainTex(3400), side: T.DoubleSide, roughness: .62, metalness: 0 })));
+    scene.add(mesh(road, new T.MeshStandardMaterial({ vertexColors: true, map: grainTex(3400), side: T.DoubleSide, roughness: rain ? .16 : .62, metalness: rain ? .3 : 0, color: rain ? 0x8d949a : 0xffffff })));
     scene.add(mesh(walk, new T.MeshLambertMaterial({ vertexColors: true, map: grainTex(900, 2), side: T.DoubleSide })));
 
     // barrières (orange / blanc / vert)
@@ -202,7 +209,11 @@ const Race3D = (() => {
       const ac = col(AWN[Math.floor(rnd() * AWN.length)]), e = .7;                          // auvent de boutique côté rue
       quad(roofs, V(a[0], a[1], 3.6), V(b[0], b[1], 3.6), V(b[0] - u[0] * e, b[1] - u[1] * e, 3.0), V(a[0] - u[0] * e, a[1] - u[1] * e, 3.0), ac);
     });
-    scene.add(mesh(walls, new T.MeshLambertMaterial({ vertexColors: true, map: winTex, side: T.DoubleSide })));
+    const wallMat = new T.MeshLambertMaterial({ vertexColors: true, map: winTex, side: T.DoubleSide });
+    if (night) { const lit = canvasTex(256, 64, g => { g.fillStyle = '#000'; g.fillRect(0, 0, 256, 64);
+        [[0, '#ffd27a'], [2, '#fff0c8'], [3, '#ffb95c']].forEach(([x, c]) => { g.fillStyle = c; g.fillRect(12 + x * 64, 15, 40, 31); }); });
+      lit.wrapS = lit.wrapT = T.RepeatWrapping; Object.assign(wallMat, { emissive: new T.Color(0xffffff), emissiveMap: lit, emissiveIntensity: .85 }); }
+    scene.add(mesh(walls, wallMat));
     scene.add(mesh(roofs, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })));
     { const ac = [], bal = [], cap = (l, n) => { while (l.length > n) l.splice(Math.floor(rnd() * l.length), 1); return l; };
       edges.forEach(([a, q, h, nx, ny]) => { const dx = q[0] - a[0], dy = q[1] - a[1], L = Math.hypot(dx, dy), fl = Math.floor(h / 3.4);
@@ -262,6 +273,18 @@ const Race3D = (() => {
       new T.InstancedMesh(new T.BoxGeometry(.75, .13, .3).translate(1.65, 7, 0), new T.MeshLambertMaterial({ color: 0xf4efdc, emissive: 0x6b6450 }), lamps.length),
       new T.InstancedMesh(new T.PlaneGeometry(1.3, .86).translate(.77, 5, 0), flagMat(), lamps.length)];
     lamps.forEach((l, i) => lampParts.forEach(im => place(im, i, l[0], KERB, -l[1], l[2])));
+    if (night) {
+      const halo = canvasTex(64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,236,190,1)'); r.addColorStop(.25, 'rgba(255,214,140,.6)'); r.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+      const pool = new T.InstancedMesh(new T.CircleGeometry(5.5, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: halo, transparent: true, opacity: .55, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), lamps.length);
+      lamps.forEach((l, i) => { const hx = l[0] + Math.cos(l[2]) * 1.65, hz = -l[1] - Math.sin(l[2]) * 1.65;
+        place(pool, i, hx, .1, hz); const g = new T.Sprite(new T.SpriteMaterial({ map: halo, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); g.position.set(hx, 6.9, hz); g.scale.setScalar(3.2); scene.add(g); });
+      scene.add(pool); lampParts[2].material.emissive.setHex(0xfff1c8);
+    }
+    if (rain) {                                           // gouttes de pluie autour de la caméra
+      const n = 1400, pos = new Float32Array(n * 6); for (let k = 0; k < n; k++) { const x = (rnd() - .5) * 90, y = rnd() * 40, z = (rnd() - .5) * 90; pos.set([x, y, z, x + .05, y - .9, z], k * 6); }
+      const dg = new T.BufferGeometry(); dg.setAttribute('position', new T.BufferAttribute(pos, 3));
+      drops = new T.LineSegments(dg, new T.LineBasicMaterial({ color: 0xcfd8de, transparent: true, opacity: .45, fog: false })); drops.frustumCulled = false; scene.add(drops);
+    }
     lampParts.forEach(im => scene.add(im));
 
     // étals sous parasol
@@ -290,9 +313,9 @@ const Race3D = (() => {
 
     // nuages
     const cloudT = canvasTex(128, 64, (g) => { g.fillStyle = '#fff'; [[40, 38, 22], [64, 28, 26], [90, 38, 20], [64, 42, 30]].forEach(c => { g.beginPath(); g.arc(c[0], c[1], c[2], 0, 7); g.fill(); }); });
-    for (let k = 0; k < 26; k++) { const s = new T.Sprite(new T.SpriteMaterial({ map: cloudT, transparent: true, opacity: .9, fog: false })); const a = rnd() * 6.28, d = 500 + rnd() * 700;
+    for (let k = 0; k < 26; k++) { const s = new T.Sprite(new T.SpriteMaterial({ map: cloudT, transparent: true, opacity: .9, fog: false, color: WX === 'nuit' ? 0x2c3650 : WX === 'pluie' ? 0x8f979e : 0xffffff })); const a = rnd() * 6.28, d = 500 + rnd() * 700;
       s.position.set(P[0][0] + Math.cos(a) * d, 140 + rnd() * 160, -P[0][1] + Math.sin(a) * d); s.scale.set(220 + rnd() * 160, 90 + rnd() * 50, 1); scene.add(s); }
-    scene.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; }); [sun, sun && sun.target, sunDisk].forEach(o => { if (o) o.matrixAutoUpdate = true; });   // le soleil suit le kart      // décor immobile : sa position n'est pas recalculée à chaque image
+    scene.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; }); [sun, sun && sun.target, sunDisk, stars, drops].forEach(o => { if (o) o.matrixAutoUpdate = true; });   // le soleil suit le kart      // décor immobile : sa position n'est pas recalculée à chaque image
   }
 
   /* ---------- un kart en volume, avec le drapeau ivoirien ---------- */
@@ -341,6 +364,9 @@ const Race3D = (() => {
       karts = pilots.map(p => { const k = kart(p); scene.add(k); return k; }); me = karts[0];
       if (SHADOW) karts.forEach(k => k.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = true; else if (o.isMesh && o.material.transparent && o.material.color && o.material.color.getHex() === 0) o.visible = false; }));
       flame = new T.Mesh(new T.ConeGeometry(.35, 1.6, 8), new T.MeshBasicMaterial({ color: 0xffa62b, transparent: true, opacity: .9 })); flame.rotation.x = Math.PI / 2; flame.position.set(0, .5, 1.9); flame.visible = false; me.add(flame);
+      if (WX === 'nuit') { const beam = canvasTex(64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,240,1)'); r.addColorStop(.3, 'rgba(255,248,215,.5)'); r.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+        karts.forEach(k => [-.55, .55].forEach(x => { const h = new T.Sprite(new T.SpriteMaterial({ map: beam, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); h.position.set(x, .55, -1.25); h.scale.setScalar(.9); k.add(h); }));
+        const spot = new T.SpotLight(0xfff3d6, 2.4, 70, .55, .6, 1); spot.position.set(0, 1, -1); spot.target.position.set(0, 0, -22); me.add(spot, spot.target); }
       const mat = new T.MeshLambertMaterial({ color: 0xffc93c, emissive: 0xb86a00, emissiveIntensity: .55, flatShading: true });
       boxes = boxPos.map(p => { const b = new T.Mesh(new T.BoxGeometry(1.5, 1.5, 1.5), mat); b.position.set(p[0], 1.4, -p[1]); scene.add(b); return b; });
       makeFx();
@@ -389,6 +415,9 @@ const Race3D = (() => {
       const base = pt ? Math.min(100, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / cam.aspect) * 180 / Math.PI) : 64, fov = Math.min(112, base + k * 8 + (st.me.boost > 0 ? 8 : 0));   // portrait : on garde au moins 62° de large if (Math.abs(cam.fov - fov) > .2) { cam.fov += (fov - cam.fov) * .12; cam.updateProjectionMatrix(); }
       if (sun) { sun.position.set(st.me.x + SUN_OFF.x, SUN_OFF.y, -st.me.y + SUN_OFF.z); sun.target.position.set(st.me.x, 0, -st.me.y); sun.target.updateMatrixWorld(); }
       if (sunDisk) sunDisk.position.copy(cam.position).addScaledVector(SUN_DIR, 1500);
+      if (stars) stars.position.copy(cam.position);
+      if (drops) { drops.position.set(cam.position.x, cam.position.y - 12, cam.position.z); const a = drops.geometry.attributes.position, d = 38 * Math.min(.05, lastT ? (performance.now() - lastT) / 1000 : .016);
+        for (let k = 0; k < a.count; k += 2) { let y = a.getY(k) - d; if (y < 0) y += 40; a.setY(k, y); a.setY(k + 1, y - .9); } a.needsUpdate = true; }
       renderer.render(scene, cam);
       // qualité adaptative : si les images sont trop lentes, on allège la définition pour rester fluide
       const now = performance.now(); if (lastT) avg = avg * .94 + (now - lastT) * .06; lastT = now;

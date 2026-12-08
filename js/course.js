@@ -19,7 +19,7 @@ const addJs = src => new Promise(ok => { const s = document.createElement('scrip
 const load3d = () => r3Load || (r3Load = addJs('vendor/three.min.js').then(() => addJs('js/course3d.js')).then(() => { R3 = typeof Race3D !== 'undefined' ? Race3D : null; }));
 
 /* ---------- réglages gardés sur l'appareil ---------- */
-const R = { laps: 2, diff: 'normal', pilot: 0, track: 0 };
+const R = { laps: 2, diff: 'normal', pilot: 0, track: 0, wx: 'jour' };
 try { Object.assign(R, JSON.parse(localStorage.getItem('aq-race-set') || '{}')); } catch (e) { /* rien */ }
 const saveSet = () => { try { localStorage.setItem('aq-race-set', JSON.stringify(R)); } catch (e) { /* rien */ } };
 
@@ -133,6 +133,7 @@ ui.innerHTML = `
     <div class="r-tracks" id="rTracks" role="group" aria-label="Choisir le circuit"></div>
     <div class="r-seg" id="rDiff" role="group" aria-label="Difficulté"><button data-v="facile">Facile</button><button data-v="normal">Normal</button></div>
     <div class="r-seg" id="rLaps" role="group" aria-label="Nombre de tours"><button data-v="1">1 tour</button><button data-v="2">2 tours</button><button data-v="3">3 tours</button></div>
+    <div class="r-seg" id="rWx" role="group" aria-label="Ambiance"><button data-v="jour">Jour</button><button data-v="nuit">Nuit</button><button data-v="pluie">Pluie</button></div>
     <p class="r-best" id="rBest"></p>
     <button class="r-go" id="rNext">Choisir mon pilote</button>
     <button class="r-link" id="rQuit">Retour à l'accueil</button>
@@ -357,7 +358,7 @@ function step(dt) {
     // drift : virage plus serré, la jauge se remplit ; quand on relâche, mini-turbo
     if (keys.drift && Math.abs(steer) > .3 && me.v > 12) { if (!me.drift) { me.drift = 1; me.dDir = Math.sign(steer); } me.charge += dt; me.v *= 1 - .1 * dt; }
     else if (me.drift) { if (me.charge > .7) { me.boost = Math.max(me.boost, me.charge > 1.6 ? 1.1 : .7); msg(me.charge > 1.6 ? 'Super turbo !' : 'Mini-turbo !', 700); } me.drift = 0; me.charge = 0; }
-    const grip = Math.min(1, Math.abs(me.v) / 9) * (1 - .3 * Math.min(1, Math.abs(me.v) / D.vmax));
+    const grip = Math.min(1, Math.abs(me.v) / 9) * (1 - .3 * Math.min(1, Math.abs(me.v) / D.vmax)) * (R.wx === 'pluie' ? .84 : 1);   // route mouillée : ça glisse
     const turn = me.drift ? (me.dDir * 1.1 + steer * .9) * 1.25 : steer * 1.75;
     me.h += turn * grip * Math.sign(me.v || 1) * dt;
     me.x += Math.sin(me.h) * me.v * dt; me.y += Math.cos(me.h) * me.v * dt;
@@ -435,7 +436,8 @@ function engineOn() {
     lfo.frequency.value = 25; lfoG.gain.value = .3; lfo.connect(lfoG).connect(am.gain);
     lp.connect(am).connect(eg).connect(out);
     const mk = (type, f, q, g0) => { const n = noiseSrc(), fl = AC.createBiquadFilter(), g = AC.createGain(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = g0; n.connect(fl).connect(g).connect(out); return { n, fl, g }; };
-    const tyre = mk('bandpass', 2100, 6, 0), wind = mk('lowpass', 500, .7, 0), crowd = mk('bandpass', 900, .8, .022);
+    const tyre = mk('bandpass', 2100, 6, 0), wind = mk('lowpass', 500, .7, 0), crowd = mk('bandpass', 900, .8, R.wx === 'pluie' ? .012 : .022);
+    if (R.wx === 'pluie') mk('highpass', 3500, .5, .05);                                    // la pluie qui tombe
     [...o, lfo].forEach(x => x.start());
     engine = { out, o, lfo, lp, eg, tyre, wind, crowd };
   } catch (e) { engine = null; }
@@ -474,6 +476,7 @@ function paintSetup() {
   q('rTracks').innerHTML = TRACKS.map((t, k) => `<button data-k="${k}" aria-pressed="${k === R.track}"><svg viewBox="0 0 120 120" aria-hidden="true"><path d="${t.path}"/></svg><span><b>${t.name}</b><small>${t.km.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km</small></span></button>`).join('');
   q('rDiff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === R.diff));
   q('rLaps').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === R.laps));
+  q('rWx').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === R.wx));
   const b = bestOf(); q('rBest').textContent = b ? `Record sur ce circuit : ${fmtT(b)}` : 'Pas encore de record sur ce circuit';
 }
 function paintPilots() {
@@ -535,7 +538,7 @@ function begin() {
   use3d = false;
   if (R3 && R3.init(ui)) {
     try { const c = remember();
-      if (!R3.built(TRK.id) || c.b.length > R3.count() * 1.3 + 20) R3.build(TRK.id, P, TAN, HALF, CURVE, c.b, c.w, { title: "Grand Prix d'Abidjan", sub: TRK.title });
+      if (!R3.built(TRK.id + R.wx) || c.b.length > R3.count() * 1.3 + 20) R3.build(TRK.id + R.wx, P, TAN, HALF, CURVE, c.b, c.w, { title: "Grand Prix d'Abidjan", sub: TRK.title, wx: R.wx });
       use3d = true; } catch (e) { use3d = false; R3.hide(); }                // décor impossible à construire : on joue sur la carte
   }
   newRace();
@@ -638,6 +641,7 @@ steerEl.addEventListener('pointermove', e => { if (ptr.on) aim(e); });
 
 q('rTracks').onclick = e => { const b = e.target.closest('button[data-k]'); if (b) { SFX.click(); selectTrack(+b.dataset.k); } };
 q('rDiff').onclick = e => { const b = e.target.closest('button'); if (!b) return; R.diff = b.dataset.v; SFX.click(); saveSet(); paintSetup(); };
+q('rWx').onclick = e => { const b = e.target.closest('button'); if (!b) return; R.wx = b.dataset.v; SFX.click(); saveSet(); paintSetup(); };
 q('rLaps').onclick = e => { const b = e.target.closest('button'); if (!b) return; R.laps = +b.dataset.v; SFX.click(); saveSet(); paintSetup(); };
 q('rNext').onclick = () => { SFX.click(); paintPilots(); show('rPilot'); };
 q('rQuit').onclick = goHome;
