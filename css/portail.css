@@ -343,3 +343,20 @@
 @keyframes pt-fade{from{opacity:0}}
 @keyframes pt-up{from{transform:translateY(24px);opacity:0}}
 @media (prefers-reduced-motion:reduce){.pt-near,.pt-near-in{animation:pt-fade .2s}}
+
+/* formulaire de suggestions (bas de l'accueil) */
+.pt-sugg-f{max-width:720px;display:grid;gap:12px;padding:18px;border:1px solid var(--line);border-radius:20px;background:var(--card)}
+.pt-sugg-f *{box-sizing:border-box}
+.pt-sugg-f>p{margin:0;font-size:.9rem;color:var(--mut)}
+.pt-sugg-f textarea,.pt-sugg-id input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);font:inherit;font-size:.95rem;resize:vertical}
+.pt-sugg-f textarea:focus,.pt-sugg-id input:focus{outline:2px solid var(--o);outline-offset:1px}
+.pt-sugg-who{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.92rem}
+.pt-sugg-who label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.pt-sugg-who input{accent-color:var(--o);width:18px;height:18px}
+.pt-sugg-id{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.pt-sugg-id[hidden]{display:none}
+.pt-sugg-go{justify-self:start;padding:12px 26px;border:0;border-radius:999px;background:var(--o);color:#fff;font:inherit;font-weight:700;cursor:pointer;transition:transform .12s ease}
+.pt-sugg-go:active{transform:scale(.97)}
+.pt-sugg-go:disabled{opacity:.6}
+.pt-sugg-ok{margin:0;font-size:.88rem;color:var(--o);font-weight:600}
+.pt-sugg-ok:empty{display:none}

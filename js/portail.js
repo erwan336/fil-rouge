@@ -108,6 +108,20 @@
 
       <section><div class="pt-row-h"><h2>Nos jeux</h2><button class="pt-link" data-go="jeux">Tout voir ${line(L.chev)}</button></div>
         <div class="pt-strip pt-games-s">${GAMES.map(gcard).join('')}</div></section>
+
+      <section class="pt-sugg"><div class="pt-row-h"><h2>Une idée, une erreur ?</h2></div>
+        <form id="ptSugg" class="pt-sugg-f">
+          <p>Une pharmacie fermée, un lieu qui manque, une ligne de gbaka, une idée pour le site : dites-le nous.</p>
+          <textarea name="message" required maxlength="1500" rows="4" placeholder="Votre message…" aria-label="Votre message"></textarea>
+          <div class="pt-sugg-who" role="radiogroup" aria-label="Signer le message">
+            <label><input type="radio" name="qui" value="anonyme" checked> Rester anonyme</label>
+            <label><input type="radio" name="qui" value="nom"> Donner mon nom</label>
+          </div>
+          <div class="pt-sugg-id" hidden><input name="nom" maxlength="80" placeholder="Votre nom" aria-label="Votre nom"><input name="contact" maxlength="120" placeholder="Téléphone ou e-mail (facultatif)" aria-label="Téléphone ou e-mail"></div>
+          <p class="pt-sugg-hp" hidden><label>Ne pas remplir <input name="bot-field"></label></p>
+          <button type="submit" class="pt-sugg-go">Envoyer</button>
+          <p class="pt-sugg-ok" role="status" aria-live="polite"></p>
+        </form></section>
     </div>
 
     <div class="pt-tab" data-tab="jeux" hidden><div class="pt-grid">${GAMES.map(gcard).join('')}</div></div>
@@ -223,6 +237,18 @@
       const b = e.target.closest('[data-i]'); if (!b) return; const t = top[+b.dataset.i].x; close(); hide(() => AQ_SOTRA.route(a, { p: [t[0], t[1]], label: t[3] })); };
     document.addEventListener('keydown', function esc1(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc1); } });
     el.appendChild(box); box.querySelector('[data-i]').focus();
+  }
+
+  /* ---------- suggestions (Netlify Forms : les messages arrivent dans le tableau de bord Netlify) ---------- */
+  { const f = $p('#ptSugg'), id = $p('.pt-sugg-id'), ok = $p('.pt-sugg-ok');
+    f.addEventListener('change', () => { id.hidden = f.qui.value !== 'nom'; });
+    f.onsubmit = async e => { e.preventDefault(); const go = $p('.pt-sugg-go'); go.disabled = true; ok.textContent = 'Envoi…';
+      const d = new FormData(f); d.set('form-name', 'suggestions'); d.set('ville', typeof CITY !== 'undefined' ? CITY.id : '');
+      if (d.get('qui') !== 'nom') { d.set('nom', ''); d.set('contact', ''); }
+      try { const r = await fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(d).toString() });
+        if (!r.ok) throw 0; f.reset(); id.hidden = true; ok.textContent = 'Merci ! Votre message a bien été envoyé.'; if (window.AQ_EV) AQ_EV('suggestion'); }
+      catch (er) { ok.textContent = "Envoi impossible pour l'instant. Réessayez plus tard."; }
+      go.disabled = false; };
   }
 
   /* ---------- communes à découvrir (photos aériennes prises sur la carte du site) ---------- */
