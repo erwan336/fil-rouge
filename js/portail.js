@@ -123,7 +123,10 @@
   /* ---------- ouvrir / fermer ---------- */
   const whenMap = f => { if (typeof mapReady !== 'undefined' && mapReady) f(); else map.once('load', () => setTimeout(f, 150)); };
   function hide(then) { el.classList.add('out'); setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 260); document.body.classList.remove('pt-on'); if (then) whenMap(then); }
-  function show() { el.hidden = false; document.body.classList.add('pt-on'); tab('home'); deps(); }
+  function show() {
+    // l'accueil présente Abidjan : si la carte affiche une autre ville, on recharge sur Abidjan (sinon chaque clic ramenait à Daloa)
+    if (typeof CITY !== 'undefined' && CITY.id !== 'abidjan') { try { sessionStorage.removeItem('aq-city-switch'); } catch (e) { /* rien */ } history.replaceState(null, '', location.pathname + location.search); location.reload(); return; }
+    el.hidden = false; document.body.classList.add('pt-on'); tab('home'); deps(); }
   window.AQ_PORTAIL = { show, hide };
   const brand = document.getElementById('homeBtn'); if (brand) brand.addEventListener('click', () => setTimeout(show, 50));
 
