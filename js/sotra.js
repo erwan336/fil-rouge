@@ -36,7 +36,7 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
     <div class="sp-iti"><p class="vp-h">Itinéraire</p>
       <div class="iti-f"><span class="iti-k">A</span><input id="itA" type="text" placeholder="Départ : adresse, quartier, lieu…" autocomplete="off"><button id="itAM" title="Choisir sur la carte" aria-label="Choisir le départ sur la carte"><i data-ic="pin"></i></button></div><ul class="iti-list" id="itAL"></ul>
       <div class="iti-f"><span class="iti-k">B</span><input id="itB" type="text" placeholder="Arrivée : adresse, quartier, lieu…" autocomplete="off"><button id="itBM" title="Choisir sur la carte" aria-label="Choisir l'arrivée sur la carte"><i data-ic="pin"></i></button></div><ul class="iti-list" id="itBL"></ul>
-      <button id="spIti" class="sp-iti-clear">Effacer</button><div id="spItiRes"></div></div>
+      <div class="iti-fav" id="itFav"></div><button id="spIti" class="sp-iti-clear">Effacer</button><div id="spItiRes"></div></div>
     <div class="sp-act"><button id="spAll">Tout cocher</button><button id="spNone">Tout décocher</button></div>
     <div class="sp-sel" id="spSel" hidden></div>
     <ul class="sp-list" id="spList"></ul>
@@ -355,6 +355,45 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
     });
     return out;
   }
+  /* prix estimés (FCFA, tarifs courants à Abidjan, à vérifier sur place) */
+  const F50 = n => '≈ ' + (Math.round(n / 50) * 50).toLocaleString('fr-FR') + ' F';
+  function fare(o) {
+    if (o.k === 'none') return ''; if (o.k === 'walk') return 'gratuit';
+    if (o.k === 'bus') { let t = 0; o.legs.forEach(g => { if (g.k !== 'bus') return; const l = g.l;
+      t += l.ferry || l.res === 'boat' ? 300 : l.res === 'gbaka' ? (g.d > 8 ? 500 : 300) : l.res === 'woro' ? (g.d > 5 ? 500 : 300) : l.res === 'bus' ? 300 : /express/i.test(l.net || l.name || '') ? 500 : 200; }); return F50(t); }
+    if (o.k === 'gbaka') return F50((o.gA.acc.woro ? 300 : 0) + (kmD(o.gA.p, o.gB.p) > 8 ? 500 : 300) + (o.gB.acc.woro ? 300 : 0));
+    const d = o.car.d;
+    if (o.vtc) return F50(1000 + d * 250);
+    if (o.woro) return F50(d > 10 ? 800 : 600);
+    if (o.same) return F50(d > 4 ? 500 : 300);
+    return F50(500 + d * 300);                       // taxi compteur
+  }
+  /* partager le trajet choisi par WhatsApp, avec un lien qui rouvre le même itinéraire */
+  function shareIti() { const o = opts[cur]; if (!o || !pA || !pB) return;
+    const a = document.getElementById('itA').value || 'Départ', b = document.getElementById('itB').value || 'Arrivée', txt = t => t.replace(/<[^>]+>/g, '');
+    const url = location.origin + '/#carte&' + new URLSearchParams({ a: pA.map(v => v.toFixed(5)).join(','), b: pB.map(v => v.toFixed(5)).join(','), an: a, bn: b });
+    const msg = `Trajet : ${a} → ${b}\n${o.title} · ${mn(o.t)} min · ${fare(o)}\n\n` + stepsOf(o).map((t, i) => `${i + 1}. ${txt(t)}`).join('\n') + `\n\nVoir sur la carte : ${url}`;
+    window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+  }
+  /* favoris : Maison, Travail, École (gardés sur l'appareil) */
+  const FAV = [['maison', 'Maison'], ['travail', 'Travail'], ['ecole', 'École']];
+  const favs = () => { try { return JSON.parse(localStorage.getItem('aq-favs') || '{}'); } catch (e) { return {}; } };
+  function paintFavs() { const f = favs(), box = document.getElementById('itFav'); if (!box) return;
+    box.innerHTML = FAV.map(([k, n]) => f[k] ? `<span class="iti-fc"><button data-fav="${k}" title="Y aller : ${esc(f[k].label)}">${n}</button><button data-favx="${k}" class="iti-fx" aria-label="Oublier ${n}">×</button></span>`
+      : `<button data-fav="${k}" class="iti-fe" title="Enregistrer l'arrivée (B) comme ${n}">+ ${n}</button>`).join(''); }
+  const here = () => new Promise(ok => navigator.geolocation ? navigator.geolocation.getCurrentPosition(g => ok([g.coords.longitude, g.coords.latitude]), () => ok(null), { enableHighAccuracy: true, timeout: 8000 }) : ok(null));
+  async function useFav(k) { const f = favs(), n = FAV.find(x => x[0] === k)[1];
+    if (!f[k]) { if (!pB) { toast("Choisissez d'abord l'arrivée (B)", '', 1600); return; }
+      f[k] = { p: pB, label: document.getElementById('itB').value || n }; try { localStorage.setItem('aq-favs', JSON.stringify(f)); } catch (e) { /* rien */ }
+      paintFavs(); toast(`${n} enregistré`, 'ok', 1200); return; }
+    if (!pA) { toast('Recherche de votre position…', '', 1200); const p = await here(); if (p) setPoint('A', p, 'Ma position'); else toast('Position indisponible : choisissez le départ (A)', '', 1800); }
+    setPoint('B', f[k].p, f[k].label);
+  }
+  panel.addEventListener('click', e => { const b = e.target.closest('button[data-fav],button[data-favx],#itShare'); if (!b) return; SFX.click();
+    if (b.id === 'itShare') shareIti();
+    else if (b.dataset.favx) { const f = favs(); delete f[b.dataset.favx]; try { localStorage.setItem('aq-favs', JSON.stringify(f)); } catch (x) { /* rien */ } paintFavs(); }
+    else useFav(b.dataset.fav); });
+  paintFavs();
   const DIM = [['road-main', 'line-opacity', .12], ['road-glow', 'line-opacity', 0], ['road-minor', 'line-opacity', .15], ['rail', 'line-opacity', .1],
     ['sotra-line', 'line-opacity', .06], ['sotra-stop', 'icon-opacity', 0], ['com-line', 'line-opacity', .25], ['com-glow', 'line-opacity', 0],
     ['ville-ferry', 'line-opacity', .15], ['ville-pts', 'circle-opacity', .2], ['bt', 'fill-extrusion-opacity', .35], ['res-line', 'line-opacity', .1], ['res-case', 'line-opacity', 0]];
@@ -393,9 +432,10 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
       if (f.properties.r === 2) { let L = 0; for (let i = 1; i < c.length; i++) L += kmD(c[i - 1], c[i]); if (r.d > L * 1.6 + .5) return; }   // détour trop grand : on garde le tracé de la ligne
       f.geometry.coordinates = [a, ...r.line, b]; }))
       .then(() => { if (opts[cur] === mine && map.getSource('iti')) map.getSource('iti').setData({ type: 'FeatureCollection', features: feats }); });
-    res.innerHTML = `<div class="iti-opts">${opts.map((x, i) => `<button data-o="${i}" class="${i === cur ? 'on' : ''}" ${x.k === 'none' ? 'disabled' : ''}><span>${esc(x.title)}</span><b>${x.k === 'none' ? '—' : mn(x.t) + ' min'}</b></button>`).join('')}</div>
+    res.innerHTML = `<div class="iti-opts">${opts.map((x, i) => `<button data-o="${i}" class="${i === cur ? 'on' : ''}" ${x.k === 'none' ? 'disabled' : ''}><span>${esc(x.title)}${fare(x) ? `<small class="iti-fare">${fare(x)}</small>` : ''}</span><b>${x.k === 'none' ? '—' : mn(x.t) + ' min'}</b></button>`).join('')}</div>
       <ol class="iti-steps">${stepsOf(o).map(t => `<li>${t}</li>`).join('')}</ol>
-      <p class="iti-note">Temps estimés : attente moyenne de ${WAIT} min par bus ; voiture selon un trafic moyen, pas en direct.</p>`;
+      <button id="itShare" class="iti-share">Partager sur WhatsApp</button>
+      <p class="iti-note">Temps estimés : attente moyenne de ${WAIT} min par bus ; voiture selon un trafic moyen, pas en direct. Prix estimés, à vérifier sur place.</p>`;
     const bb = feats.flatMap(f => f.geometry.coordinates).concat([pA, pB]).reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [180, 90, -180, -90]);
     userTouched = true; G.spin = false;
     map.fitBounds(bb, { padding: innerWidth > 900 ? { top: 130, bottom: 60, left: 380, right: 320 } : { top: 100, bottom: 360, left: 30, right: 30 }, pitch: 40, duration: 1400 });
@@ -516,6 +556,9 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
     off: () => { if (on) toggle(false); }
   };
   btn.onclick = () => { SFX.click(); if (on && panel.hidden) { panel.hidden = false; return; } toggle(!on); };   // bus affichés, panneau fermé : on rouvre le panneau
-  const start = () => { try { localStorage.removeItem('aq-sotra'); } catch (e) { /* rien */ } };   // bus SOTRA toujours décochés au démarrage
+  const start = () => { try { localStorage.removeItem('aq-sotra'); } catch (e) { /* rien */ }
+    const h = new URLSearchParams(location.hash.replace(/^#carte&?/, '')), a = h.get('a'), b = h.get('b'), P = v => v.split(',').map(Number);
+    if (/^#carte&/.test(location.hash) && a && b) { history.replaceState(null, '', location.pathname + location.search + '#carte');
+      setTimeout(() => window.AQ_SOTRA.route({ p: P(a), label: h.get('an') || 'Départ' }, { p: P(b), label: h.get('bn') || 'Arrivée' }), 600); } };   // bus SOTRA toujours décochés au démarrage
   if (typeof mapReady !== 'undefined' && mapReady) start(); else map.once('load', () => setTimeout(start, 50));
 })();

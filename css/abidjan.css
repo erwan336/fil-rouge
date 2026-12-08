@@ -808,3 +808,12 @@ body.iti-on .cring{opacity:.3}
   .mode-race b::after{display:table;margin:4px 0 0}
   .cities{min-width:0}
 }
+/* itinéraire : prix, partage, favoris */
+.iti-fare{display:block;margin-top:2px;font-family:var(--mono);font-size:.7rem;color:var(--muted)}
+.iti-share{display:block;width:100%;margin:8px 0 2px;padding:9px;border:0;border-radius:2px;background:#1f9d55;color:#fff;font-weight:600;font-size:.82rem;cursor:pointer}
+.iti-fav{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.iti-fav button{border:1px solid var(--rule-strong);background:none;color:var(--ink);border-radius:999px;padding:4px 10px;font-size:.75rem;cursor:pointer}
+.iti-fav .iti-fe{border-style:dashed;color:var(--muted)}
+.iti-fc{display:inline-flex}
+.iti-fc button:first-child{border-radius:999px 0 0 999px;border-color:var(--accent);color:var(--accent);font-weight:600}
+.iti-fc .iti-fx{border-radius:0 999px 999px 0;border-left:0;padding:4px 8px;color:var(--muted)}
