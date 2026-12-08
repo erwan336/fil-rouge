@@ -11,7 +11,10 @@ const Race3D = (() => {
   if (typeof THREE === 'undefined') return null;
   const T = THREE, CI = [0xf77f00, 0xffffff, 0x009e60];             // orange, blanc, vert
   let renderer, scene, cam, canvas, builtId = null, nbSrc = 0, karts = [], boxes = [], me = null, flame = null, t0 = 0, waterTex = null, lastT = 0, avg = 16, tuneT = 0;
-  let CURVY = [], wave = null;                                       // wave : drapeaux agités par le public
+  let CURVY = [], wave = null;
+  /* lumière réaliste : vraies ombres portées (sauf petits téléphones), soleil visible, ciel selon l'heure d'Abidjan */
+  const SHADOW = !matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 4) >= 6;
+  let sun = null, sunDisk = null; const SUN_OFF = new T.Vector3(), SUN_DIR = new T.Vector3();                                       // wave : drapeaux agités par le public
   const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P3 = new T.Vector3(), S1 = new T.Vector3(1, 1, 1);
   const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(20261201);
 
@@ -52,13 +55,31 @@ const Race3D = (() => {
     if (scene.background && scene.background.dispose) scene.background.dispose();
     flagT = flagM = null; waterTex = null; wave = null;
   }
+  function shadows() {
+    if (!SHADOW) return;
+    scene.traverse(o => { if (!o.isMesh || !o.material || o.material.isMeshBasicMaterial) return;
+      o.receiveShadow = true; const b = o.isInstancedMesh ? (o.geometry.computeBoundingBox(), o.geometry.boundingBox) : new T.Box3().setFromObject(o);
+      o.castShadow = b.max.y - b.min.y > .5 && b.max.y - b.min.y < 200; });                // le sol et la lagune (plats) ne portent pas d'ombre
+  }
   function build(P, TAN, HALF, buildings, water, texts) {
     dispose();
     scene = new T.Scene(); karts = []; boxes = []; nbSrc = buildings.length;
-    scene.background = canvasTex(8, 256, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#3f8fd6'); l.addColorStop(.55, '#9fd0f2'); l.addColorStop(1, '#e6f1f5'); g.fillStyle = l; g.fillRect(0, 0, w, h); });
-    scene.fog = new T.Fog(0xdcebf0, 170, 780);
-    scene.add(new T.HemisphereLight(0xffffff, 0xcbbd9f, .62));
-    const sun = new T.DirectionalLight(0xfff1d8, .52); sun.position.set(-300, 500, 200); scene.add(sun);
+    const now = new Date(), hr = now.getUTCHours() + now.getUTCMinutes() / 60;          // Abidjan = GMT
+    const gold = (hr >= 16.5 && hr < 19) || (hr >= 6 && hr < 8);                         // lumière dorée du matin et du soir
+    const SKY = gold ? ['#2b5c97', '#e99a5c', '#ffd7a1'] : ['#2a78cc', '#8cc4ee', '#e3eff3'];
+    scene.background = canvasTex(8, 256, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, SKY[0]); l.addColorStop(.6, SKY[1]); l.addColorStop(1, SKY[2]); g.fillStyle = l; g.fillRect(0, 0, w, h); });
+    scene.fog = new T.Fog(gold ? 0xf1c696 : 0xd8e8ef, 180, 820);
+    scene.add(new T.HemisphereLight(gold ? 0xffe0bd : 0xe2efff, gold ? 0x7d6048 : 0xb3a486, gold ? .34 : .4));
+    sun = new T.DirectionalLight(gold ? 0xffb36e : 0xfff1d8, gold ? 1.05 : 1);
+    SUN_OFF.set(gold ? -280 : -230, gold ? 110 : 230, gold ? -40 : -70); SUN_DIR.copy(SUN_OFF).normalize();
+    if (SHADOW) { sun.castShadow = true; const sc = sun.shadow.camera, big = !matchMedia('(pointer: coarse)').matches;
+      sun.shadow.mapSize.set(big ? 2048 : 1024, big ? 2048 : 1024); sc.left = sc.bottom = -75; sc.right = sc.top = 75; sc.near = 10; sc.far = 900; sc.updateProjectionMatrix();
+      sun.shadow.bias = -.0012; sun.shadow.normalBias = .45; }
+    scene.add(sun, sun.target);
+    sunDisk = new T.Sprite(new T.SpriteMaterial({ map: canvasTex(128, 128, (g, w) => { const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+      r.addColorStop(0, 'rgba(255,255,245,1)'); r.addColorStop(.12, 'rgba(255,250,225,1)'); r.addColorStop(.3, gold ? 'rgba(255,190,110,.55)' : 'rgba(255,245,210,.35)'); r.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); }),
+      transparent: true, depthWrite: false, fog: false }));
+    sunDisk.scale.setScalar(gold ? 230 : 170); scene.add(sunDisk);
     const N = P.length, nrm = i => [TAN[i][1], -TAN[i][0]], col = h => new T.Color(h), hd = i => Math.atan2(TAN[i][0], TAN[i][1]);
     const off = (i, o, h = 0) => { i = ((i % N) + N) % N; const n = nrm(i); return V(P[i][0] + n[0] * o, P[i][1] + n[1] * o, h); };
     const xy = (i, o) => { const n = nrm(i); return [P[i][0] + n[0] * o, P[i][1] + n[1] * o]; };
@@ -103,7 +124,7 @@ const Race3D = (() => {
     }
     for (let k = 0; k < 14; k++) for (let r = 0; r < 2; r++) { const o = -HALF + k * (2 * HALF / 14), w = 2 * HALF / 14;      // ligne de départ en damier
       quad(road, off(r, o, .06), off(r, o + w, .06), off(r + 1, o + w, .06), off(r + 1, o, .06), (k + r) % 2 ? col(0x111111) : white); }
-    scene.add(mesh(road, new T.MeshLambertMaterial({ vertexColors: true, map: grainTex(3400), side: T.DoubleSide })));
+    scene.add(mesh(road, new T.MeshStandardMaterial({ vertexColors: true, map: grainTex(3400), side: T.DoubleSide, roughness: .62, metalness: 0 })));
     scene.add(mesh(walk, new T.MeshLambertMaterial({ vertexColors: true, map: grainTex(900, 2), side: T.DoubleSide })));
 
     // barrières (orange / blanc / vert)
@@ -228,7 +249,7 @@ const Race3D = (() => {
     const cloudT = canvasTex(128, 64, (g) => { g.fillStyle = '#fff'; [[40, 38, 22], [64, 28, 26], [90, 38, 20], [64, 42, 30]].forEach(c => { g.beginPath(); g.arc(c[0], c[1], c[2], 0, 7); g.fill(); }); });
     for (let k = 0; k < 26; k++) { const s = new T.Sprite(new T.SpriteMaterial({ map: cloudT, transparent: true, opacity: .9, fog: false })); const a = rnd() * 6.28, d = 500 + rnd() * 700;
       s.position.set(P[0][0] + Math.cos(a) * d, 140 + rnd() * 160, -P[0][1] + Math.sin(a) * d); s.scale.set(220 + rnd() * 160, 90 + rnd() * 50, 1); scene.add(s); }
-    scene.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; });      // décor immobile : sa position n'est pas recalculée à chaque image
+    scene.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; }); [sun, sun && sun.target, sunDisk].forEach(o => { if (o) o.matrixAutoUpdate = true; });   // le soleil suit le kart      // décor immobile : sa position n'est pas recalculée à chaque image
   }
 
   /* ---------- un kart en volume, avec le drapeau ivoirien ---------- */
@@ -260,6 +281,7 @@ const Race3D = (() => {
       if (renderer) return true;
       try { canvas = document.createElement('canvas'); canvas.className = 'r-3d'; canvas.hidden = true; host.prepend(canvas);
         renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1));
+        renderer.shadowMap.enabled = SHADOW; renderer.shadowMap.type = T.PCFSoftShadowMap;
         // si la carte graphique décroche, on prévient la course (pause) et le décor sera reconstruit
         canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); builtId = null; dispatchEvent(new Event('race3d-lost')); }); }
       catch (e) { renderer = null; if (canvas) canvas.remove(); return false; }
@@ -269,11 +291,12 @@ const Race3D = (() => {
     resize() { if (!renderer) return; renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); },
     built: id => builtId === id,
     count: () => nbSrc,
-    build(id, P, TAN, HALF, curve, buildings, water, texts) { CURVY = curve.map(c => c > .5); builtId = null; build(P, TAN, HALF, buildings, water, texts); builtId = id; },
+    build(id, P, TAN, HALF, curve, buildings, water, texts) { CURVY = curve.map(c => c > .5); builtId = null; build(P, TAN, HALF, buildings, water, texts); shadows(); builtId = id; },
     /** place les karts : pilots = [joueur, ...adversaires] ; boxPos = positions [x, y] des bonus */
     setup(pilots, boxPos) {
       karts.forEach(k => scene.remove(k)); boxes.forEach(b => scene.remove(b));
       karts = pilots.map(p => { const k = kart(p); scene.add(k); return k; }); me = karts[0];
+      if (SHADOW) karts.forEach(k => k.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = true; else if (o.isMesh && o.material.transparent && o.material.color && o.material.color.getHex() === 0) o.visible = false; }));
       flame = new T.Mesh(new T.ConeGeometry(.35, 1.6, 8), new T.MeshBasicMaterial({ color: 0xffa62b, transparent: true, opacity: .9 })); flame.rotation.x = Math.PI / 2; flame.position.set(0, .5, 1.9); flame.visible = false; me.add(flame);
       const mat = new T.MeshLambertMaterial({ color: 0xffc93c, emissive: 0xb86a00, emissiveIntensity: .55, flatShading: true });
       boxes = boxPos.map(p => { const b = new T.Mesh(new T.BoxGeometry(1.5, 1.5, 1.5), mat); b.position.set(p[0], 1.4, -p[1]); scene.add(b); return b; });
@@ -301,10 +324,12 @@ const Race3D = (() => {
       cam.position.set(st.me.x - sx * back + shake, up + shake, -(st.me.y - cx * back));
       cam.lookAt(st.me.x + sx * 12, 0, -(st.me.y + cx * 12));
       const base = pt ? Math.min(100, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / cam.aspect) * 180 / Math.PI) : 64, fov = Math.min(112, base + k * 8 + (st.me.boost > 0 ? 8 : 0));   // portrait : on garde au moins 62° de large if (Math.abs(cam.fov - fov) > .2) { cam.fov += (fov - cam.fov) * .12; cam.updateProjectionMatrix(); }
+      if (sun) { sun.position.set(st.me.x + SUN_OFF.x, SUN_OFF.y, -st.me.y + SUN_OFF.z); sun.target.position.set(st.me.x, 0, -st.me.y); sun.target.updateMatrixWorld(); }
+      if (sunDisk) sunDisk.position.copy(cam.position).addScaledVector(SUN_DIR, 1500);
       renderer.render(scene, cam);
       // qualité adaptative : si les images sont trop lentes, on allège la définition pour rester fluide
       const now = performance.now(); if (lastT) avg = avg * .94 + (now - lastT) * .06; lastT = now;
-      if (now - tuneT > 2500) { tuneT = now; const pr = renderer.getPixelRatio(); if (avg > 34 && pr > .8) { renderer.setPixelRatio(Math.max(.75, pr - .25)); this.resize(); } }
+      if (now - tuneT > 2500) { tuneT = now; const pr = renderer.getPixelRatio(); if (avg > 34 && sun && sun.castShadow && !window.AQ_HQ) { sun.castShadow = false; } else if (avg > 34 && pr > .8) { renderer.setPixelRatio(Math.max(.75, pr - .25)); this.resize(); } }
     }
   };
 })();
