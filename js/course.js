@@ -141,6 +141,13 @@ ui.innerHTML = `
     <button class="r-link mp-open" id="rMultiBtn">Défier des amis en ligne</button>
     <button class="r-link" id="rQuit">Retour à l'accueil</button>
   </section>
+  <div class="r-rotate" id="rRotate" role="dialog" aria-label="Tournez votre téléphone">
+    <svg class="rot-phone" viewBox="0 0 120 120" aria-hidden="true"><rect x="38" y="14" width="44" height="92" rx="9"/><rect class="rot-screen" x="43" y="24" width="34" height="68" rx="3"/><circle cx="60" cy="99" r="3"/></svg>
+    <svg class="rot-arrow" viewBox="0 0 120 120" aria-hidden="true"><path d="M96 46a40 40 0 0 0-60-22"/><path d="M38 14l-4 12 12 2"/></svg>
+    <b>Tournez votre téléphone</b>
+    <span>Le Grand Prix d'Abidjan se joue à l'horizontale : plus de vue sur la route, un pouce de chaque côté.</span>
+    <button class="r-link" id="rRotOk">Continuer à la verticale</button>
+  </div>
   <section class="r-card" id="rMulti" hidden>
     <p class="kicker">Grand Prix d'Abidjan · en ligne</p>
     <h2 class="r-big">Défier des amis</h2>
@@ -450,7 +457,7 @@ function step(dt) {
 }
 function loop(t) {
   raf = requestAnimationFrame(loop);
-  if (!S || S.paused) { if (S) S.last = t; return; }
+  if (!S || S.paused || (portraitBlock() && !MP)) { if (S) S.last = t; return; }
   const dt = Math.min(.05, (t - (S.last || t)) / 1000); S.last = t; S.now = performance.now();
   step(dt);
 }
@@ -561,13 +568,23 @@ function enter() {
   toSetup();
 }
 function leave() {
-  mpLeave();
+  mpLeave(); unlandscape(); document.body.classList.remove('rot-ok');
   orbit(false); stopAll(); hide3d(); S = null; busy = false; ui.hidden = true; document.body.classList.remove('racing', 'driving');
   removeTrack(); realHeights(false); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); freeMap(true);
   traffic = saved.traffic !== false; vis(['grid', 'grid-label', 'city-glow', 'city-line'], true);
 }
 function goHome() { leave(); userTouched = false; showMenu(); }
+const portraitBlock = () => matchMedia('(orientation: portrait) and (pointer: coarse)').matches && !document.body.classList.contains('rot-ok');
+function landscape() {                                    // Android : plein écran à l'horizontale (l'iPhone ne le permet pas : il affiche l'écran « Tournez »)
+  if (!matchMedia('(pointer: coarse)').matches) return;
+  const el = document.documentElement, fs = el.requestFullscreen || el.webkitRequestFullscreen;
+  try { const p = fs && !document.fullscreenElement ? fs.call(el, { navigationUI: 'hide' }) : null;
+    Promise.resolve(p).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => { /* refusé : l'écran « Tournez » prend le relais */ }); } catch (e) { /* rien */ }
+}
+function unlandscape() { try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* rien */ }
+  try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => { /* rien */ }); } catch (e) { /* rien */ } }
 function launch() {
+  landscape();
   if (MP && MP.done) mpLeave();
   if (busy) return; busy = true; stopAll(); saveSet(); show(null); q('rHud').hidden = true;
   const c = q('rCount'); c.textContent = 'Préparation du circuit…'; c.className = 'r-count load';
@@ -758,6 +775,7 @@ function mpLeave() {
     if (m.host && !m.started) m.ref.remove(); else { m.ref.child('players/' + m.uid).remove(); m.ref.child('pos/' + m.uid).remove(); } } catch (e) { /* réseau */ }
   q('mpStart').hidden = false; q('mpLobby').hidden = true;
 }
+q('rRotOk').onclick = () => { SFX.click(); document.body.classList.add('rot-ok'); };
 q('rMultiBtn').onclick = () => { SFX.click(); mpMsg(''); show('rMulti'); };
 q('mpCreate').onclick = () => { SFX.click(); mpEnter(null, true); };
 q('mpJoin').onclick = () => { SFX.click(); mpEnter(q('mpCode').value, false); };
