@@ -122,6 +122,7 @@
           <button type="submit" class="pt-sugg-go">Envoyer</button>
           <p class="pt-sugg-ok" role="status" aria-live="polite"></p>
         </form></section>
+      <p class="pt-copy">© 2026 À la découverte d'Abidjan · Tous droits réservés · <a href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
     </div>
 
     <div class="pt-tab" data-tab="jeux" hidden><div class="pt-grid">${GAMES.map(gcard).join('')}</div></div>

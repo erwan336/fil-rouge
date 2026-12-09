@@ -1,10 +1,16 @@
-# Configuration Netlify : site statique, rien à compiler.
+# Configuration Netlify : site statique.
+# Build : le cache hors-ligne prend le numéro de version, et le code JavaScript est compacté/brouillé (terser).
 [build]
   publish = "."
-  command = "sed -i \"s/aq-v9-build/aq-$COMMIT_REF/\" sw.js"
+  command = "sed -i \"s/aq-v9-build/aq-$COMMIT_REF/\" sw.js && npx -y terser@5 --version && for f in js/*.js sw.js; do npx -y terser@5 \"$f\" -c -m -o \"$f\" || exit 1; done"
 
-# Le jeu se recharge toujours à jour (pas de vieille version en cache)
+# Le site se recharge toujours à jour (pas de vieille version en cache)
+# Sécurité : le site ne peut pas être affiché à l'intérieur d'un autre site
 [[headers]]
   for = "/*"
   [headers.values]
     Cache-Control = "public, max-age=0, must-revalidate"
+    X-Frame-Options = "SAMEORIGIN"
+    Content-Security-Policy = "frame-ancestors 'self'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
