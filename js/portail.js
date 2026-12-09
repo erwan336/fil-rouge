@@ -111,7 +111,7 @@
 
       <section class="pt-sugg"><div class="pt-row-h"><h2>Une idée, une erreur ?</h2></div>
         <form id="ptSugg" class="pt-sugg-f">
-          <p>Une pharmacie fermée, un lieu qui manque, une ligne de gbaka, une idée pour le site : dites-le nous.</p>
+          <p>Une erreur, une idée d'amélioration, ou n'importe quoi d'autre sur le site : dites-le nous.</p>
           <textarea name="message" required maxlength="1500" rows="4" placeholder="Votre message…" aria-label="Votre message"></textarea>
           <div class="pt-sugg-who" role="radiogroup" aria-label="Signer le message">
             <label><input type="radio" name="qui" value="anonyme" checked> Rester anonyme</label>
