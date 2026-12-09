@@ -71,7 +71,7 @@
   const PINS = [[24, 67], [46, 47], [66, 12], [44, 20], [60, 46], [86, 68], [82, 52]];
   const slug = n => n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]+/g, '-');
   const coms = () => (typeof COMS !== 'undefined' && typeof CITY !== 'undefined' && /abidjan/i.test(CITY.name || '')) ? COMS.slice() : [];
-  const gcard = g => `<button class="pt-gcard" data-m="${g.m}"><span class="pt-cover" style="background:linear-gradient(135deg,${g.bg})">${ill(g.k)}</span><b>${g.t}</b><small>${g.s}</small><em data-best="${g.m}"></em></button>`;
+  const gcard = g => `<button class="pt-gcard" data-m="${g.m}"><span class="pt-cover" style="background:linear-gradient(135deg,${g.bg})"><svg class="ill" viewBox="0 0 64 64" aria-hidden="true">${ILL[g.k]}</svg></span><b>${g.t}</b><small>${g.s}</small><em data-best="${g.m}"></em></button>`;
 
   const el = document.createElement('section'); el.className = 'pt'; el.id = 'portail';
   el.innerHTML = `${DEFS}
