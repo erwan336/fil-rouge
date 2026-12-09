@@ -3,7 +3,7 @@
    ---------------------------------------------------------------------
    Trafic routier RÉEL (optionnel) : créez une clé gratuite sur
    https://developer.tomtom.com (offre gratuite), autorisez votre domaine
-   (fil-rouge.erwangeo.com) dans le tableau de bord TomTom, puis collez
+   (decouverte-d-abidjan.erwangeo.com) dans le tableau de bord TomTom, puis collez
    la clé entre les guillemets ci-dessous. Sans clé, la circulation
    affichée est une simulation.
    ===================================================================== */
@@ -14,7 +14,7 @@ const CONFIG = {
   goatcounter: 'abidjanquest',
   /* Connexion Google / Facebook (optionnelle, gratuite) : créez un projet sur https://console.firebase.google.com,
      ajoutez une « application Web », activez Authentication > Google (et Facebook), autorisez le domaine
-     fil-rouge.erwangeo.com, puis collez ici l'objet firebaseConfig affiché par Firebase, par exemple :
+     decouverte-d-abidjan.erwangeo.com, puis collez ici l'objet firebaseConfig affiché par Firebase, par exemple :
      firebase: { apiKey: '...', authDomain: '....firebaseapp.com', projectId: '...', appId: '...' }
      Ces valeurs sont publiques : ce ne sont pas des mots de passe. Laisser null = connexion désactivée. */
   firebase: { apiKey: 'AIzaSyDo2FJ0ASMnlTykj_svMunkUX9g4nIi8Rc', authDomain: 'a-la-decouverte-d-abidjan.firebaseapp.com', projectId: 'a-la-decouverte-d-abidjan',
