@@ -62,7 +62,7 @@
   // textes qui contiennent des nombres ou des noms
   const P = [
     [/^Les plus proches · (.+)$/, (m, x) => "Nearest · " + (D[x] || x)], [/^Depuis : (.+)$/, (m, x) => "From: " + (D[x] || x)],
-    [/^(\d+)(?:e|re|er) \/ (\d+)$/, '#$1 / $2'], [/^environ ([\d\s]+) F$/, 'about $1 CFA'], [/^gratuit$/, 'free'],
+    [/^(\d+)(?:e|re|er) \/ (\d+)$/, '#$1 / $2'], [/^environ ([\d\s]+) F$/, 'about $1 CFA'], [/^gratuit$/, 'free'], [/^environ 5,6 millions d'habitants$/, 'about 5.6 million people'], [/^environ (?:plus de )?([\d\s]+) habitants$/, 'about $1 people'], [/^(\d+) quartiers$/, '$1 neighbourhoods'], [/^(\d+) communes$/, '$1 districts'],
     [/^(\d+) lignes?$/, '$1 lines'], [/^(\d+) min$/, '$1 min'], [/^(\d+) ligne affichée sur (\d+)$/, '$1 line shown out of $2'], [/^(\d+) lignes affichées sur (\d+)$/, '$1 lines shown out of $2'],
     [/^Heure d(?:e |')(.+) · GMT$/, 'Time in $1 · GMT'], [/^Heure d(?:e |')(.+)$/, 'Time in $1'], [/^Météo · (.+)$/, 'Weather · $1'], [/^Mer · (.+)$/, 'Sea · $1'], [/^Océan · (.+)$/, 'Ocean · $1'],
     [/^mis à jour (.+)$/, 'updated $1'], [/^simulation · (.+) véhicules$/, 'simulation · $1 vehicles'], [/^(.+) dans la commune$/, '$1 in the district'], [/^(.+) lignes SOTRA · bus simulés$/, '$1 SOTRA lines · simulated buses'],

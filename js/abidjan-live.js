@@ -182,13 +182,14 @@ setInterval(() => { $('liveClock').textContent = new Date().toLocaleTimeString('
 
 /* ---------- textes de la page selon la ville ---------- */
 function cityTexts() {
-  const total = COMS.reduce((a, c) => a + c.area, 0);
+  // population : recensement RGPH 2021 (INS, plan.gouv.ci), arrondie
+  const POP = { abidjan: "5,6 millions d'habitants", daloa: '420 000 habitants', yamoussoukro: '340 000 habitants', bouake: 'plus de 700 000 habitants' };
   const de = CITY.id === 'abidjan' ? "d'" : 'de ';
   document.title = `À la découverte ${de}${CITY.name}`;
   document.querySelector('.hq-title h1').innerHTML = `<span>À la découverte ${de}</span>${CITY.name}`;
   $('brandName').innerHTML = `<b>À la découverte ${de}</b>${CITY.name}`;
   document.querySelector('.hq-title .kicker').textContent = CITY.kicker;
-  document.querySelector('.coords').textContent = `${CITY.coords} · ${COMS.length} ${CITY.zones} · ${nf(total)} km²`;
+  document.querySelector('.coords').textContent = `${COMS.length} ${CITY.zones}${POP[CITY.id] ? ' · environ ' + POP[CITY.id] : ''}`;
   $('liveClock').previousElementSibling.textContent = `Heure ${CITY.of} · GMT`;
   $('liveWhereK').textContent = Z.cap;
   if (!CITY.sea) $('liveSea').parentNode.hidden = true;
