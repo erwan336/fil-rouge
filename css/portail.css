@@ -373,3 +373,4 @@
 }
 .pt-copy{text-align:center;font-size:.78rem;color:var(--mut,#7d756b);margin:28px 0 8px}
 .pt-copy a{color:inherit}
+.pt-fict{display:inline-block;vertical-align:middle;margin-left:6px;padding:2px 8px;border-radius:10px;background:#e5600b1a;color:#b04a08;font-size:.68rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase}

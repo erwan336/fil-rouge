@@ -101,9 +101,9 @@
       <section class="pt-duo">
         <div><div class="pt-row-h"><h2>La carte</h2></div>
           <button class="pt-map" id="ptMap" aria-label="Ouvrir la carte"><img src="img/apercu-sombre.jpg" alt="Carte d'Abidjan en mode sombre" loading="lazy">${PINS.map(([x, y]) => `<span class="pt-pin" style="left:${x}%;top:${y}%"><i>${ill('bus')}</i></span>`).join('')}<span class="pt-loc">${line(L.locate)}</span></button></div>
-        <div><div class="pt-row-h"><h2>Prochains départs</h2><button class="pt-link" id="ptAll">Tout voir ${line(L.chev)}</button></div>
+        <div><div class="pt-row-h"><h2>Prochains départs <small class="pt-fict">exemples fictifs</small></h2><button class="pt-link" id="ptAll">Tout voir ${line(L.chev)}</button></div>
           <ul class="pt-deps" id="ptDeps"><li class="pt-empty">Chargement des lignes…</li></ul>
-          <p class="pt-note">Départs simulés d'après les vraies lignes : pas encore de position réelle des bus. <a href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p></div>
+          <p class="pt-note">Horaires fictifs, donnés en exemple sur les vraies lignes : ce ne sont pas les passages réels des bus. <a href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p></div>
       </section>
 
       <section><div class="pt-row-h"><h2>Nos jeux</h2><button class="pt-link" data-go="jeux">Tout voir ${line(L.chev)}</button></div>
