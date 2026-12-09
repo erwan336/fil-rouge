@@ -1,7 +1,7 @@
 # Configuration Netlify : site statique, rien à compiler.
 [build]
   publish = "."
-  command = ""
+  command = "sed -i \"s/aq-v9-build/aq-$COMMIT_REF/\" sw.js"
 
 # Le jeu se recharge toujours à jour (pas de vieille version en cache)
 [[headers]]

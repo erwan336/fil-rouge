@@ -8,7 +8,23 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <style>html.pt-boot body::after{content:"";position:fixed;inset:0;z-index:9998;background:#fdf7ef}html.pt-boot.pt-boot-dark body::after{background:#0b1d26}</style>
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));</script>
+<script>
+/* mises à jour automatiques : à chaque mise en ligne, le site le voit (au retour sur l'appli et toutes les 30 min)
+   et se recharge tout seul quand on revient dessus ; sinon un bouton « Mettre à jour » apparaît (jamais en pleine course) */
+if ('serviceWorker' in navigator) addEventListener('load', () => {
+  const had = !!navigator.serviceWorker.controller; let ready = false;
+  navigator.serviceWorker.register('/sw.js').then(reg => {
+    const check = () => reg.update().catch(() => {});
+    setInterval(check, 30 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (ready && !document.body.classList.contains('racing')) location.reload(); else check(); });
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!had || ready) return; ready = true;
+    const b = document.createElement('button'); b.className = 'aq-upd'; b.textContent = 'Nouvelle version · Mettre à jour';
+    b.onclick = () => location.reload(); document.body.appendChild(b);
+  });
+});
+</script>
 <title>À la découverte d'Abidjan</title>
 <meta name="description" content="Atlas d'exploration en 3D des 10 communes d'Abidjan : survol, missions, données en direct.">
 <!-- aperçu du lien partagé (WhatsApp, Facebook, X) -->

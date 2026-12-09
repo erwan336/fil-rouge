@@ -861,3 +861,8 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
   .cities span{display:none}.cities{gap:3px}.cities button{padding:4px 7px;font-size:.84rem}}
 /* bouton FR / EN */
 .aq-lang{font-family:var(--label,inherit);font-weight:700;font-size:.78rem;letter-spacing:.06em}
+
+/* bouton « Nouvelle version » */
+.aq-upd{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9500;padding:11px 20px;border:0;border-radius:999px;background:#e5600b;color:#fff;font:inherit;font-weight:700;font-size:.9rem;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;animation:aq-upd .3s cubic-bezier(0.23,1,0.32,1)}
+@keyframes aq-upd{from{opacity:0;transform:translate(-50%,12px)}}
+@media (prefers-reduced-motion:reduce){.aq-upd{animation:none}}
