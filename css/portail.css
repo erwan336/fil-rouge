@@ -360,3 +360,14 @@
 .pt-sugg-go:disabled{opacity:.6}
 .pt-sugg-ok{margin:0;font-size:.88rem;color:var(--o);font-weight:600}
 .pt-sugg-ok:empty{display:none}
+
+/* tablette / téléphone à l'horizontale (900-1180 px) : le titre reste net sur deux lignes, le menu ne le chevauche plus */
+@media (min-width:900px) and (max-width:1180px){
+  .pt-brand{flex:none}
+  .pt-brand>span:last-child{display:flex;flex-direction:column;line-height:1.05}
+  .pt-brand em{font-size:1rem;white-space:nowrap}
+  .pt-brand b{font-size:1rem;margin-left:0;white-space:nowrap}
+  .pt-hello{display:none}
+  .pt-cats{gap:clamp(6px,1.4vw,22px)}
+  .pt-cats .ill{width:30px;height:30px}
+}

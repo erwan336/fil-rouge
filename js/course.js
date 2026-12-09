@@ -692,7 +692,7 @@ addEventListener('blur', () => { Object.keys(keys).forEach(k => { keys[k] = 0; }
 document.addEventListener('visibilitychange', () => { if (document.hidden && S && S.started && !S.over) pause(true); });   // onglet caché : pause
 const tBtns = [...q('rTouch').querySelectorAll('button')], held = new Map();      // doigt -> bouton sous le doigt
 const paintHeld = () => { const on = new Set(held.values());
-  tBtns.forEach(b => { const k = b.dataset.k, h = on.has(b); b.classList.toggle('on', h); if (k !== 'item') keys[k] = h ? 1 : 0; }); };
+  tBtns.forEach(b => { const k = b.dataset.k, h = on.has(b); if (k === 'item' || b.classList.contains('on') === h) return; b.classList.toggle('on', h); keys[k] = h ? 1 : 0; }); };   // on ne touche qu'aux boutons qui changent (le clavier reste actif)
 const btnAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest && el.closest('#rTouch button'); return b && b.dataset.k !== 'item' ? b : null; };
 tBtns.forEach(b => {
   b.addEventListener('pointerdown', e => { e.preventDefault(); if (b.dataset.k === 'item') { keys.item = 1; b.classList.add('on'); return; }
