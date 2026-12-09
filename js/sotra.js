@@ -362,17 +362,23 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
     });
     return out;
   }
-  /* prix estimés (FCFA, tarifs courants à Abidjan, à vérifier sur place) */
-  const F50 = n => '≈ ' + (Math.round(n / 50) * 50).toLocaleString('fr-FR') + ' F';
+  /* prix estimés en FCFA, toujours affichés « environ » (déc. 2026) :
+     - bus SOTRA (Monbus) 200 F, lignes Express et navettes 500 F : communiqué SOTRA, juillet 2024 (aucune hausse depuis)
+     - bateau-bus : 200 F (SOTRA) à 500 F (STL) selon la compagnie -> 300 F
+     - wôrô-wôrô : 200-300 F dans la commune, 300-500 F entre communes proches, 500-1 000 F loin
+     - gbaka : 200-250 F court, 250-400 F moyen, 400-700 F long
+     - VTC (Yango) : 400 F minimum puis jusqu'à 210 F/km (grille officielle), plus l'attente et les bouchons -> 500 F + 230 F/km
+     - taxi compteur : estimation, pas de grille publiée trouvée */
+  const F50 = n => 'environ ' + (Math.round(n / 50) * 50).toLocaleString('fr-FR') + ' F';
   function fare(o) {
     if (o.k === 'none') return ''; if (o.k === 'walk') return 'gratuit';
     if (o.k === 'bus') { let t = 0; o.legs.forEach(g => { if (g.k !== 'bus') return; const l = g.l;
-      t += l.ferry || l.res === 'boat' ? 300 : l.res === 'gbaka' ? (g.d > 8 ? 500 : 300) : l.res === 'woro' ? (g.d > 5 ? 500 : 300) : l.res === 'bus' ? 300 : /express/i.test(l.net || l.name || '') ? 500 : 200; }); return F50(t); }
-    if (o.k === 'gbaka') return F50((o.gA.acc.woro ? 300 : 0) + (kmD(o.gA.p, o.gB.p) > 8 ? 500 : 300) + (o.gB.acc.woro ? 300 : 0));
+      t += l.ferry || l.res === 'boat' ? 300 : l.res === 'gbaka' ? (g.d > 8 ? 500 : g.d > 3 ? 300 : 250) : l.res === 'woro' ? (g.d > 5 ? 400 : 250) : /express|navette/i.test(l.net || l.name || '') ? 500 : 200; }); return F50(t); }
+    if (o.k === 'gbaka') return F50((o.gA.acc.woro ? 250 : 0) + (kmD(o.gA.p, o.gB.p) > 8 ? 500 : 300) + (o.gB.acc.woro ? 250 : 0));
     const d = o.car.d;
-    if (o.vtc) return F50(1000 + d * 250);
-    if (o.woro) return F50(d > 10 ? 800 : 600);
-    if (o.same) return F50(d > 4 ? 500 : 300);
+    if (o.vtc) return F50(500 + d * 230);
+    if (o.woro) return F50(d > 10 ? 750 : 400);
+    if (o.same) return F50(d > 4 ? 300 : 200);
     return F50(500 + d * 300);                       // taxi compteur
   }
   /* partager le trajet choisi par WhatsApp, avec un lien qui rouvre le même itinéraire */
