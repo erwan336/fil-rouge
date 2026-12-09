@@ -378,8 +378,10 @@ function step(dt) {
   if (!S.started && (keys.up || ptr.on)) S.early = true;                                    // accélérer avant le feu vert : pas de départ canon
   if (!S.started || S.over) { render(); return; }
   if (!me.fin) {
-    const steer = ptr.on ? ptr.ax : (keys.right ? 1 : 0) - (keys.left ? 1 : 0), gas = keys.up || ptr.on;
-    me.steer = steer; if (gas && !me.moved) { me.moved = true; q('rHelp').classList.add('hide');
+    const want = ptr.on ? ptr.ax : (keys.right ? 1 : 0) - (keys.left ? 1 : 0), gas = keys.up || ptr.on || keys.drift;
+    // le volant tourne progressivement (plus doux), et revient vite au centre
+    const back = want === 0 || Math.sign(want) !== Math.sign(me.steer), dS = want - me.steer;
+    me.steer += Math.sign(dS) * Math.min(Math.abs(dS), (back ? 9 : 5.5) * dt); const steer = me.steer; if (gas && !me.moved) { me.moved = true; q('rHelp').classList.add('hide');
       if (!S.early && S.now - S.t0 < 450) { me.boost = 1; msg('Départ canon !', 900); beep([880, 1320, 1760], .07); } }    // gaz pile au feu vert
     if (keys.reset) { keys.reset = 0; respawn(); }
     // aspiration : juste derrière un autre kart, on va un peu plus vite
@@ -393,7 +395,7 @@ function step(dt) {
     if (me.v > vmax) me.v -= Math.min(me.v - vmax, 20 * dt);
     if (me.v < -7) me.v = -7;
     // drift : virage plus serré, la jauge se remplit ; quand on relâche, mini-turbo
-    if (keys.drift && Math.abs(steer) > .3 && me.v > 12) { if (!me.drift) { me.drift = 1; me.dDir = Math.sign(steer); } me.charge += dt; me.v *= 1 - .1 * dt; }
+    if (keys.drift && Math.abs(want) > .3 && me.v > 12) { if (!me.drift) { me.drift = 1; me.dDir = Math.sign(want); } me.charge += dt; me.v *= 1 - .1 * dt; }
     else if (me.drift) { if (me.charge > .7) { me.boost = Math.max(me.boost, me.charge > 1.6 ? 1.1 : .7); msg(me.charge > 1.6 ? 'Super turbo !' : 'Mini-turbo !', 700); } me.drift = 0; me.charge = 0; }
     const grip = Math.min(1, Math.abs(me.v) / 9) * (1 - .3 * Math.min(1, Math.abs(me.v) / D.vmax)) * (R.wx === 'pluie' ? .84 : 1);   // route mouillée : ça glisse
     const turn = me.drift ? (me.dDir * 1.1 + steer * .9) * 1.25 : steer * 1.75;
@@ -501,7 +503,7 @@ function cheer(dur) {                                   // clameur de la foule (
     b.type = 'bandpass'; b.frequency.value = 1000; b.Q.value = .7; g.gain.value = 0; g.gain.setTargetAtTime(.13, t, .12); g.gain.setTargetAtTime(0, t + dur, .7);
     n.connect(b).connect(g).connect(AC.destination); n.stop(t + dur + 4); } catch (e) { /* pas de son */ }
 }
-function thump(v) {                                     // choc : coup sourd + raclement
+function thump(v) { try { if (navigator.vibrate) navigator.vibrate(Math.round(15 + 35 * v)); } catch (x) { /* rien */ }                                     // choc : coup sourd + raclement
   if (muted) return;
   try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
     o.type = 'sine'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + .18); g.gain.setValueAtTime(.3 * v, t); g.gain.exponentialRampToValueAtTime(.001, t + .28);
@@ -686,11 +688,17 @@ addEventListener('keydown', e => {
   const k = keyOf(e); if (k && S && !S.paused) { e.preventDefault(); keys[k] = 1; }
 }, true);
 addEventListener('keyup', e => { const k = keyOf(e); [KEYMAP[e.code], KEYMAP2[(e.key || '').toLowerCase()]].forEach(x => { if (x && x !== 'item' && x !== 'reset') keys[x] = 0; }); if (k === 'up' || k === 'down') e.preventDefault(); });
-addEventListener('blur', () => { Object.keys(keys).forEach(k => { keys[k] = 0; }); ptr.on = false; });
+addEventListener('blur', () => { Object.keys(keys).forEach(k => { keys[k] = 0; }); ptr.on = false; if (typeof held !== 'undefined') { held.clear(); paintHeld(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && S && S.started && !S.over) pause(true); });   // onglet caché : pause
-q('rTouch').querySelectorAll('button').forEach(b => { const k = b.dataset.k;
-  b.addEventListener('pointerdown', e => { e.preventDefault(); keys[k] = 1; b.classList.add('on'); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, () => { if (k !== 'item') keys[k] = 0; b.classList.remove('on'); })); });
+const tBtns = [...q('rTouch').querySelectorAll('button')], held = new Map();      // doigt -> bouton sous le doigt
+const paintHeld = () => { const on = new Set(held.values());
+  tBtns.forEach(b => { const k = b.dataset.k, h = on.has(b); b.classList.toggle('on', h); if (k !== 'item') keys[k] = h ? 1 : 0; }); };
+const btnAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest && el.closest('#rTouch button'); return b && b.dataset.k !== 'item' ? b : null; };
+tBtns.forEach(b => {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); if (b.dataset.k === 'item') { keys.item = 1; b.classList.add('on'); return; }
+    try { b.setPointerCapture(e.pointerId); } catch (x) { /* rien */ } held.set(e.pointerId, b); paintHeld(); });
+  b.addEventListener('pointermove', e => { if (!held.has(e.pointerId)) return; const n = btnAt(e); if (n !== held.get(e.pointerId)) { n ? held.set(e.pointerId, n) : held.set(e.pointerId, null); paintHeld(); } });
+  ['pointerup', 'pointercancel'].forEach(ev => b.addEventListener(ev, e => { if (b.dataset.k === 'item') { b.classList.remove('on'); return; } held.delete(e.pointerId); paintHeld(); })); });
 /* souris ou doigt sur l'écran : on accélère, et le kart tourne vers le côté visé */
 const steerEl = q('rSteer'), aim = e => { const a = Math.max(-1, Math.min(1, (e.clientX / innerWidth - .5) * 2.6)); ptr.ax = Math.abs(a) < .08 ? 0 : a; };
 steerEl.addEventListener('pointerdown', e => { if (!S || S.paused || S.over) return; e.preventDefault(); ptr.on = true; aim(e); try { steerEl.setPointerCapture(e.pointerId); } catch (x) { /* rien */ } });
