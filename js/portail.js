@@ -54,7 +54,7 @@
     { k: 'bus', label: 'Transports', sub: 'Bus, gbaka, bateaux', go: () => AQ_SOTRA.open() },
     { k: 'route', label: 'Itinéraire', sub: 'bus, gbaka, taxi', go: () => AQ_SOTRA.open('') },
     { k: 'gbaka', label: 'Gbaka', sub: 'gares routières', go: () => AQ_VILLE('gare') },
-    { k: 'vie', label: 'Vie quotidienne', sub: 'tous les services', near: ['pharmacie', 'sante', 'marche'], go: () => AQ_VILLE() },
+    { k: 'vie', label: 'Vie quotidienne', sub: 'tous les services', go: () => AQ_VILLE('aucun') },
     { k: 'pharma', label: 'Pharmacies', sub: 'près de chez vous', near: ['pharmacie'], go: () => AQ_VILLE('pharmacie') },
     { k: 'sante', label: 'Santé', sub: 'hôpitaux, cliniques', near: ['sante'], go: () => AQ_VILLE('sante') },
     { k: 'marche', label: 'Marchés', sub: 'grands marchés', near: ['marche'], go: () => AQ_VILLE('marche') },

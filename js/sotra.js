@@ -37,7 +37,7 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
       <div class="iti-f"><span class="iti-k">A</span><input id="itA" type="text" placeholder="Départ : adresse, quartier, lieu…" autocomplete="off"><button id="itAM" title="Choisir sur la carte" aria-label="Choisir le départ sur la carte"><i data-ic="pin"></i></button></div><ul class="iti-list" id="itAL"></ul>
       <div class="iti-f"><span class="iti-k">B</span><input id="itB" type="text" placeholder="Arrivée : adresse, quartier, lieu…" autocomplete="off"><button id="itBM" title="Choisir sur la carte" aria-label="Choisir l'arrivée sur la carte"><i data-ic="pin"></i></button></div><ul class="iti-list" id="itBL"></ul>
       <div class="iti-fav" id="itFav"></div><button id="spIti" class="sp-iti-clear">Effacer</button><div id="spItiRes"></div></div>
-    <div class="sp-act"><button id="spAll">Tout cocher</button><button id="spNone">Tout décocher</button></div>
+    <p class="vp-h sp-lines-h">Lignes de bus SOTRA</p><div class="sp-act"><button id="spAll">Tout cocher</button><button id="spNone">Tout décocher</button></div>
     <div class="sp-sel" id="spSel" hidden></div>
     <ul class="sp-list" id="spList"></ul>
     <p class="sp-count" id="spCount"></p>`;

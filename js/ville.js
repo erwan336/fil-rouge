@@ -130,7 +130,7 @@
   }
   btn.onclick = () => { SFX.click(); if (on && panel.hidden) { panel.hidden = false; return; } toggle(!on); };
   /* accès depuis la page d'accueil : afficher une seule catégorie (pharmacies, santé…) ou toutes */
-  window.AQ_VILLE = async k => { picked.clear(); (k ? [k] : CATS.map(c => c.k)).forEach(x => picked.add(x));
+  window.AQ_VILLE = async k => { picked.clear(); if (k !== 'aucun') (k ? [k] : CATS.map(c => c.k)).forEach(x => picked.add(x));   // « aucun » : panneau ouvert, l'utilisateur coche lui-même
     if (!on) await toggle(true); else { applyFilter(); paintPanel(); panel.hidden = false; } };
   new MutationObserver(() => { if (!panel.hidden && innerWidth < 1300) document.querySelectorAll('.sotra-panel:not(.ville-panel)').forEach(p => { p.hidden = true; }); }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
 
