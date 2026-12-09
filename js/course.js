@@ -116,7 +116,7 @@ function kartSVG(p, cls = '') {
   </svg>`;
 }
 
-const DIFF = { facile: { vmax: 40, k: .8 }, normal: { vmax: 47, k: .92 } };
+const DIFF = { facile: { vmax: 45, k: .8 }, normal: { vmax: 53, k: .92 } };
 const AI_N = 7;
 const fmtT = ms => { const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60, c = Math.floor(ms % 1000); return `${m}:${String(s).padStart(2, '0')}.${String(c).padStart(3, '0')}`; };
 const bestKey = () => `aq-race-${TRK.id}-${R.laps}-${R.diff}`;
@@ -390,14 +390,14 @@ function step(dt) {
     else { if (me.slipT > .8) { me.boost = Math.max(me.boost, .55); msg('Effet fronde !', 700); beep([660, 990], .06); } me.slipT = 0; me.slipMsg = 0; }
     const vmax = D.vmax * (me.boost > 0 ? 1.28 : me.slip ? 1.12 : 1);
     if (keys.down) me.v -= (me.v > 0 ? 24 : 7) * dt;
-    else if (gas) me.v += (me.boost > 0 ? 34 : me.slip ? 22 : 20) * dt * Math.max(0, 1 - me.v / vmax);
+    else if (gas) me.v += (me.boost > 0 ? 42 : me.slip ? 30 : 28) * dt * Math.max(0, 1 - me.v / vmax);
     else me.v -= Math.sign(me.v) * Math.min(Math.abs(me.v), 5 * dt);
     if (me.v > vmax) me.v -= Math.min(me.v - vmax, 20 * dt);
     if (me.v < -7) me.v = -7;
     // drift : virage plus serré, la jauge se remplit ; quand on relâche, mini-turbo
-    if (keys.drift && Math.abs(want) > .3 && me.v > 12) { if (!me.drift) { me.drift = 1; me.dDir = Math.sign(want); } me.charge += dt; me.v *= 1 - .1 * dt; }
+    if (keys.drift && Math.abs(want) > .3 && me.v > 12) { if (!me.drift) { me.drift = 1; me.dDir = Math.sign(want); } me.charge += dt; me.v *= 1 - .05 * dt; }
     else if (me.drift) { if (me.charge > .7) { me.boost = Math.max(me.boost, me.charge > 1.6 ? 1.1 : .7); msg(me.charge > 1.6 ? 'Super turbo !' : 'Mini-turbo !', 700); } me.drift = 0; me.charge = 0; }
-    const grip = Math.min(1, Math.abs(me.v) / 9) * (1 - .3 * Math.min(1, Math.abs(me.v) / D.vmax)) * (R.wx === 'pluie' ? .84 : 1);   // route mouillée : ça glisse
+    const grip = Math.min(1, Math.abs(me.v) / 6) * (1 - .18 * Math.min(1, Math.abs(me.v) / D.vmax)) * (R.wx === 'pluie' ? .84 : 1);   // route mouillée : ça glisse
     const turn = me.drift ? (me.dDir * 1.1 + steer * .9) * 1.25 : steer * 1.75;
     me.h += turn * grip * Math.sign(me.v || 1) * dt;
     me.x += Math.sin(me.h) * me.v * dt; me.y += Math.cos(me.h) * me.v * dt;
@@ -406,9 +406,9 @@ function step(dt) {
     // barrières : on ne sort pas de la piste, on frotte et on est remis dans l'axe
     const lim = HALF - 1.1, tg = TAN[me.idx], dh = norm(headOf(tg) - me.h);
     if (Math.abs(me.lat) > lim) { const sg = Math.sign(me.lat), ex = Math.abs(me.lat) - lim;
-      me.x -= tg[1] * sg * ex; me.y += tg[0] * sg * ex; me.lat = sg * lim; me.v *= 1 - Math.min(.9, 1.8 * dt);
-      if (!(me.wallT > 0) && Math.abs(me.v) > 10) { me.wallT = .6; thump(Math.min(1, Math.abs(me.v) / 35)); me.v *= .9; }
-      if (Math.abs(dh) < 1.6) me.h += dh * Math.min(1, 2.5 * dt); }
+      me.x -= tg[1] * sg * ex; me.y += tg[0] * sg * ex; me.lat = sg * lim; me.v *= 1 - Math.min(.9, 1 * dt);
+      if (!(me.wallT > 0) && Math.abs(me.v) > 10) { me.wallT = .6; thump(Math.min(1, Math.abs(me.v) / 35)); me.v *= .95; }
+      if (Math.abs(dh) < 1.6) me.h += dh * Math.min(1, 4 * dt); }
     me.wrong = Math.abs(dh) > 1.9 && Math.abs(me.v) > 2 ? me.wrong + dt : 0;                 // contresens
     // bonus
     BOXES.forEach(b => { if (b.back > 0) return; const o = boxXY(b);
