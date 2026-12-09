@@ -392,3 +392,16 @@
   .pt-lede{font-size:.9rem;margin-top:6px}
 }
 @media (max-width:560px){.pt:not(.pt-sub) .pt-lede{display:none}.pt-display{font-size:1.75rem}}
+/* communes : sous-titre humain, étiquette Photo/Satellite discrète */
+.pt-sec-sub{margin:-6px 0 14px;color:var(--mut,#6b6358);font-size:.92rem}
+.pt-ccard .pt-kind b{font-size:.68rem;font-weight:600;min-width:0;padding:3px 8px;background:#0b1d26b3;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.pt-ccard>b{font-size:1.02rem;font-weight:700;margin-top:6px}
+/* jeux : 4 cartes sur toute la largeur ; formulaire : bouton lisible, boutons radio nets */
+@media (min-width:900px){.pt-strip.pt-games-s{grid-auto-columns:calc((100% - 3 * 18px) / 4)}}
+.pt .pt-sugg-f .pt-sugg-go{color:#fff;background:#d4560a}
+.pt .pt-sugg-f .pt-sugg-go:hover{background:#b8480a}
+.pt .pt-sugg-who input{appearance:none;-webkit-appearance:none;width:20px;height:20px;margin:0;border:2px solid #c9b9a5;border-radius:50%;background:#fff;display:grid;place-content:center;cursor:pointer;transition:border-color .15s ease}
+.pt .pt-sugg-who input::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--o);transform:scale(0);transition:transform .15s cubic-bezier(.23,1,.32,1)}
+.pt .pt-sugg-who input:checked{border-color:var(--o)}
+.pt .pt-sugg-who input:checked::before{transform:scale(1)}
+.pt .pt-sugg-who input:focus-visible{outline:2px solid var(--o);outline-offset:2px}

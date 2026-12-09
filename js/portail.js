@@ -84,7 +84,7 @@
     <div class="pt-intro">
       <p class="pt-kick2"><span class="pt-flag" aria-hidden="true"><i></i><i></i><i></i></span>Guide gratuit · Côte d'Ivoire</p>
       <p class="pt-display" role="heading" aria-level="1">Se déplacer à Abidjan, <em>simplement.</em></p>
-      <p class="pt-lede">Bus SOTRA, gbaka, wôrô-wôrô et bateaux-bus : votre trajet, et les pharmacies ou marchés près de chez vous.</p>
+      <p class="pt-lede">Gbaka, wôrô-wôrô, bus SOTRA ou bateau-bus : dites-nous où vous allez, on vous montre comment y aller. Besoin d'une pharmacie ou d'un marché ? On trouve le plus proche.</p>
     </div>
     <h1 class="pt-h1" id="ptTitle">Accueil</h1>
     <form class="pt-search" id="ptSearch" role="search">
@@ -101,6 +101,7 @@
         <div class="pt-quick">${QUICK.map((q, i) => `<button data-q="${i}">${ill(q.k)}<b>${q.label}</b><small>${q.sub}</small></button>`).join('')}</div></section>
 
       <section class="pt-coms-s"><div class="pt-row-h"><h2>Communes à découvrir</h2><span class="pt-arrows"><button data-scroll="-1" aria-label="Précédent">${line(L.back)}</button><button data-scroll="1" aria-label="Suivant">${line(L.chev)}</button></span></div>
+        <p class="pt-sec-sub">Dix communes, dix ambiances. Touchez-en une pour la découvrir sur la carte.</p>
         <div class="pt-strip" id="ptComs"></div></section>
 
       <section class="pt-duo">
@@ -116,7 +117,7 @@
 
       <section class="pt-sugg"><div class="pt-row-h"><h2>Une idée, une erreur ?</h2></div>
         <form id="ptSugg" class="pt-sugg-f">
-          <p>Une erreur, une idée d'amélioration, ou n'importe quoi d'autre sur le site : dites-le nous.</p>
+          <p>Un bug, une idée, un lieu qui manque sur la carte ? Écrivez-nous : on lit tous les messages.</p>
           <textarea name="message" required maxlength="1500" rows="4" placeholder="Votre message…" aria-label="Votre message"></textarea>
           <div class="pt-sugg-who" role="radiogroup" aria-label="Signer le message">
             <label><input type="radio" name="qui" value="anonyme" checked> Rester anonyme</label>
