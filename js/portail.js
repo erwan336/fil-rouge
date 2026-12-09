@@ -52,14 +52,14 @@
 
   const QUICK = [
     { k: 'bus', label: 'Transports', sub: 'Bus, gbaka, bateaux', go: () => AQ_SOTRA.open() },
-    { k: 'route', label: 'Itinéraire', sub: 'bus, gbaka, taxi', go: () => AQ_SOTRA.open('') },
-    { k: 'gbaka', label: 'Gbaka', sub: 'gares routières', go: () => AQ_VILLE('gare') },
-    { k: 'vie', label: 'Vie quotidienne', sub: 'tous les services', go: () => AQ_VILLE('aucun') },
-    { k: 'pharma', label: 'Pharmacies', sub: 'près de chez vous', near: ['pharmacie'], go: () => AQ_VILLE('pharmacie') },
-    { k: 'sante', label: 'Santé', sub: 'hôpitaux, cliniques', near: ['sante'], go: () => AQ_VILLE('sante') },
-    { k: 'marche', label: 'Marchés', sub: 'grands marchés', near: ['marche'], go: () => AQ_VILLE('marche') },
-    { k: 'ecole', label: 'Écoles', sub: 'écoles, universités', near: ['ecole', 'univ'], go: () => AQ_VILLE('ecole') },
-    { k: 'bateau', label: 'Bateaux-bus', sub: 'sur la lagune', go: () => AQ_VILLE('port') }
+    { k: 'route', label: 'Itinéraire', sub: 'Bus, gbaka, taxi', go: () => AQ_SOTRA.open('') },
+    { k: 'gbaka', label: 'Gbaka', sub: 'Gares routières', go: () => AQ_VILLE('gare') },
+    { k: 'vie', label: 'Vie quotidienne', sub: 'Tous les services', go: () => AQ_VILLE('aucun') },
+    { k: 'pharma', label: 'Pharmacies', sub: 'Près de chez vous', near: ['pharmacie'], go: () => AQ_VILLE('pharmacie') },
+    { k: 'sante', label: 'Santé', sub: 'Hôpitaux, cliniques', near: ['sante'], go: () => AQ_VILLE('sante') },
+    { k: 'marche', label: 'Marchés', sub: 'Grands marchés', near: ['marche'], go: () => AQ_VILLE('marche') },
+    { k: 'ecole', label: 'Écoles', sub: 'Écoles, universités', near: ['ecole', 'univ'], go: () => AQ_VILLE('ecole') },
+    { k: 'bateau', label: 'Bateaux-bus', sub: 'Sur la lagune', go: () => AQ_VILLE('port') }
   ];
   const GAMES = [
     { m: 'find', k: 'find', t: 'Trouve la commune', s: "Un nom s'affiche : touche la bonne commune.", bg: '#ffe2c4,#ffb877' },
@@ -81,6 +81,11 @@
     <div class="pt-right"><span class="pt-hello" id="ptHello">Akwaba !</span><button class="pt-round pt-theme pt-lamp" id="ptTheme" aria-label="Mode sombre"></button><button class="pt-round" id="ptAv" aria-label="Mon compte"></button></div>
   </header>
   <div class="pt-hero">
+    <div class="pt-intro">
+      <p class="pt-kick2"><span class="pt-flag" aria-hidden="true"><i></i><i></i><i></i></span>Guide gratuit · Côte d'Ivoire</p>
+      <p class="pt-display" role="heading" aria-level="1">Se déplacer à Abidjan, <em>simplement.</em></p>
+      <p class="pt-lede">Bus SOTRA, gbaka, wôrô-wôrô et bateaux-bus : votre trajet, et les pharmacies ou marchés près de chez vous.</p>
+    </div>
     <h1 class="pt-h1" id="ptTitle">Accueil</h1>
     <form class="pt-search" id="ptSearch" role="search">
       <div class="pt-fld"><label for="ptFrom"><small>Départ</small></label><input id="ptFrom" type="search" placeholder="Ma position, adresse, lieu…" autocomplete="off"><ul class="pt-sug" id="ptFromL" role="listbox"></ul></div>
