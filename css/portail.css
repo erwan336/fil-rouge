@@ -405,3 +405,6 @@
 .pt .pt-sugg-who input:checked{border-color:var(--o)}
 .pt .pt-sugg-who input:checked::before{transform:scale(1)}
 .pt .pt-sugg-who input:focus-visible{outline:2px solid var(--o);outline-offset:2px}
+/* prochains départs : numéros alignés, « Tout voir » sur une ligne (le pictogramme « direct » est retiré : horaires fictifs) */
+.pt-deps .pt-ref{min-width:66px;justify-content:center;text-align:center;flex:none}
+.pt-row-h .pt-link{white-space:nowrap;flex:none}
