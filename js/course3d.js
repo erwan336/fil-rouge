@@ -346,7 +346,7 @@ const Race3D = (() => {
     init(host) {
       if (renderer) return true;
       try { canvas = document.createElement('canvas'); canvas.className = 'r-3d'; canvas.hidden = true; host.prepend(canvas);
-        renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1));
+        renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 1.75, devicePixelRatio || 1));
         renderer.shadowMap.enabled = SHADOW; renderer.shadowMap.type = T.PCFSoftShadowMap;
         // si la carte graphique décroche, on prévient la course (pause) et le décor sera reconstruit
         canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); builtId = null; dispatchEvent(new Event('race3d-lost')); }); }
@@ -412,7 +412,8 @@ const Race3D = (() => {
       const shake = st.me.boost > 0 ? Math.sin(t * 31) * .05 : 0;   // vibration douce en turbo seulement (un tremblement aléatoire rendait les karts flous)
       cam.position.set(st.me.x - sx * back + shake, up + shake, -(st.me.y - cx * back));
       cam.lookAt(st.me.x + sx * 12, 0, -(st.me.y + cx * 12));
-      const base = pt ? Math.min(100, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / cam.aspect) * 180 / Math.PI) : 64, fov = Math.min(112, base + k * 8 + (st.me.boost > 0 ? 8 : 0));   // portrait : on garde au moins 62° de large if (Math.abs(cam.fov - fov) > .2) { cam.fov += (fov - cam.fov) * .12; cam.updateProjectionMatrix(); }
+      const base = pt ? Math.min(100, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / cam.aspect) * 180 / Math.PI) : 64, fov = Math.min(112, base + k * 8 + (st.me.boost > 0 ? 8 : 0));   // portrait : on garde au moins 62° de large
+      if (Math.abs(cam.fov - fov) > .2) { cam.fov += (fov - cam.fov) * .12; cam.updateProjectionMatrix(); }
       if (sun) { sun.position.set(st.me.x + SUN_OFF.x, SUN_OFF.y, -st.me.y + SUN_OFF.z); sun.target.position.set(st.me.x, 0, -st.me.y); sun.target.updateMatrixWorld(); }
       if (sunDisk) sunDisk.position.copy(cam.position).addScaledVector(SUN_DIR, 1500);
       if (stars) stars.position.copy(cam.position);
@@ -421,7 +422,7 @@ const Race3D = (() => {
       renderer.render(scene, cam);
       // qualité adaptative : si les images sont trop lentes, on allège la définition pour rester fluide
       const now = performance.now(); if (lastT) avg = avg * .94 + (now - lastT) * .06; lastT = now;
-      if (now - tuneT > 2500) { tuneT = now; const pr = renderer.getPixelRatio(); if (avg > 34 && sun && sun.castShadow && !window.AQ_HQ) { sun.castShadow = false; } else if (avg > 34 && pr > .8) { renderer.setPixelRatio(Math.max(.75, pr - .25)); this.resize(); } }
+      if (now - tuneT > 2000) { tuneT = now; const pr = renderer.getPixelRatio(); if (avg > 22 && sun && sun.castShadow && !window.AQ_HQ) { sun.castShadow = false; } else if (avg > 22 && pr > .8) { renderer.setPixelRatio(Math.max(.75, pr - .25)); this.resize(); } }
     }
   };
 })();
