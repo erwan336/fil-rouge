@@ -259,6 +259,24 @@ function drawCars() {
   }
 }
 
+/* images satellite Esri : là où Esri n'a pas encore de photo à ce zoom, il renvoie une tuile grise « Map data not yet available ».
+   On la reconnaît (toujours la même petite image) et on la remplace par la photo du zoom au-dessus, agrandie. */
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
+const esriEmpty = b => b.byteLength > 2300 && b.byteLength < 2800;          // la tuile « pas de données » pèse 2 521 octets
+maplibregl.addProtocol('esri', async (params, ac) => {
+  const [z, y, x] = params.url.slice(7).split('/').map(Number);
+  const get = (zz, yy, xx) => fetch(ESRI + zz + '/' + yy + '/' + xx, { signal: ac.signal }).then(r => { if (!r.ok) throw new Error('tuile ' + r.status); return r.arrayBuffer(); });
+  const buf = await get(z, y, x);
+  if (!esriEmpty(buf) || z < 13) return { data: buf };
+  for (let k = 1; k <= 4; k++) {
+    const s = 2 ** k, pb = await get(z - k, Math.floor(y / s), Math.floor(x / s)); if (esriEmpty(pb)) continue;
+    const img = await createImageBitmap(new Blob([pb])), c = document.createElement('canvas'), g = c.getContext('2d'), w = 256 / s;
+    c.width = c.height = 256; g.imageSmoothingQuality = 'high'; g.drawImage(img, (x % s) * w, (y % s) * w, w, w, 0, 0, 256, 256); img.close && img.close();
+    return { data: await (await new Promise(ok => c.toBlob(ok, 'image/jpeg', .9))).arrayBuffer() };
+  }
+  return { data: buf };
+});
+
 const STYLE = {
   version: 8,
   glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
@@ -267,7 +285,7 @@ const STYLE = {
     [OMT]: { type: 'vector', url: 'https://tiles.openfreemap.org/planet',
       attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>' },
     sat: { type: 'raster', tileSize: 256, maxzoom: 19,
-      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      tiles: ['esri://{z}/{y}/{x}'],
       attribution: 'Imagerie © Esri, Maxar, Earthstar Geographics' },
     btypes: { type: 'geojson', data: CITY.btypes },
     communes: { type: 'geojson', data: CITY.geo },
