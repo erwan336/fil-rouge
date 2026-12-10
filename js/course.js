@@ -100,19 +100,19 @@ const PILOTS = [
   { n: 'Éléphant',  d: 'Champion',    body: '#e86a12', acc: '#ffffff', helm: '#1f8a4c' },
   { n: 'Plateau',   d: 'Banquier',    body: '#2f3e46', acc: '#d6b06e', helm: '#d6b06e' }
 ];
-/* kart vu de derrière (dessin vectoriel), plaque et fanion aux couleurs de la Côte d'Ivoire */
+/* voiture vue de derrière (dessin vectoriel), plaque aux couleurs de la Côte d'Ivoire */
 function kartSVG(p, cls = '') {
   return `<svg class="kart ${cls}" viewBox="0 0 120 96" aria-hidden="true">
-    <ellipse cx="60" cy="88" rx="52" ry="7" fill="rgba(0,0,0,.35)"/>
-    <rect x="6" y="54" width="24" height="34" rx="7" fill="#1b1f22"/><rect x="90" y="54" width="24" height="34" rx="7" fill="#1b1f22"/>
-    <rect x="10" y="60" width="16" height="4" rx="2" fill="#3a4046"/><rect x="94" y="60" width="16" height="4" rx="2" fill="#3a4046"/>
-    <path d="M24 78 L34 46 Q36 40 42 40 H78 Q84 40 86 46 L96 78 Q96 82 92 82 H28 Q24 82 24 78Z" fill="${p.body}"/>
-    <path d="M30 74 H90" stroke="${p.acc}" stroke-width="5" stroke-linecap="round"/>
-    <rect x="12" y="30" width="96" height="9" rx="3" fill="${p.acc}"/><rect x="28" y="38" width="5" height="8" fill="${p.acc}"/><rect x="87" y="38" width="5" height="8" fill="${p.acc}"/>
-    <circle cx="44" cy="82" r="4" fill="#4a4f55"/><circle cx="76" cy="82" r="4" fill="#4a4f55"/>
-    <circle cx="60" cy="26" r="17" fill="${p.helm}"/><path d="M45 24 Q60 16 75 24 L74 30 Q60 26 46 30Z" fill="#14202a" opacity=".85"/>
-    <rect x="48.5" y="61" width="23" height="12" rx="1.5" fill="#13262f"/><rect x="50" y="62.5" width="6.7" height="9" fill="#f77f00"/><rect x="56.7" y="62.5" width="6.6" height="9" fill="#fff"/><rect x="63.3" y="62.5" width="6.7" height="9" fill="#009e60"/>
-    <path d="M98 39V4" stroke="#aab2b9" stroke-width="1.6" stroke-linecap="round"/><rect x="98.8" y="5" width="6" height="12" fill="#f77f00"/><rect x="104.8" y="5" width="6" height="12" fill="#fff"/><rect x="110.8" y="5" width="6" height="12" fill="#009e60"/>
+    <ellipse cx="60" cy="88" rx="54" ry="7" fill="rgba(0,0,0,.35)"/>
+    <rect x="9" y="58" width="21" height="31" rx="6" fill="#16181b"/><rect x="90" y="58" width="21" height="31" rx="6" fill="#16181b"/>
+    <path d="M30 45 L38 23 Q40 18 46 18 H74 Q80 18 82 23 L90 45Z" fill="${p.body}"/>
+    <path d="M36 43 L42.5 26 Q43.5 23 47 23 H73 Q76.500 23 77.5 26 L84 43Z" fill="#16242e"/><path d="M47 23 H58 L50 43 H36 L42.5 26 Q43.5 23 47 23Z" fill="#fff" opacity=".12"/>
+    <path d="M13 54 Q13 44 24 43 H96 Q107 44 107 54 V72 Q107 81 98 81 H22 Q13 81 13 72Z" fill="${p.body}"/>
+    <rect x="54" y="18" width="12" height="5" fill="${p.acc}"/><rect x="54" y="43" width="12" height="10" fill="${p.acc}"/>
+    <rect x="15" y="31" width="90" height="5" rx="2" fill="#15181b"/><rect x="38" y="35" width="4" height="9" fill="#15181b"/><rect x="78" y="35" width="4" height="9" fill="#15181b"/>
+    <rect x="19" y="53.500" width="82" height="4" rx="2" fill="#b3161b"/><rect x="17" y="51" width="22" height="9" rx="3" fill="#e0353b"/><rect x="81" y="51" width="22" height="9" rx="3" fill="#e0353b"/>
+    <rect x="48.5" y="62" width="23" height="12" rx="1.5" fill="#13262f"/><rect x="50" y="63.5" width="6.7" height="9" fill="#f77f00"/><rect x="56.7" y="63.5" width="6.6" height="9" fill="#fff"/><rect x="63.3" y="63.5" width="6.7" height="9" fill="#009e60"/>
+    <path d="M18 78 H102 L98 84 H22Z" fill="#15181b"/><circle cx="38" cy="81" r="3" fill="#4a4f55"/><circle cx="82" cy="81" r="3" fill="#4a4f55"/>
   </svg>`;
 }
 
@@ -128,7 +128,7 @@ ui.innerHTML = `
   <div class="r-sprites" id="rSprites"></div><div class="r-me" id="rMe"></div>
 
   <section class="r-card" id="rSetup">
-    <p class="kicker">Grand Prix d'Abidjan · course de karts</p>
+    <p class="kicker">Grand Prix d'Abidjan · course de voitures</p>
     <h2 class="r-big" id="rName"></h2>
     <p class="r-sub" id="rTitle"></p>
     <p class="r-spec" id="rSpec"></p>
@@ -179,7 +179,7 @@ ui.innerHTML = `
         <li><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou flèches : conduire</li>
         <li><kbd>Espace</kbd> dans un virage : drift, puis mini-turbo</li>
         <li><kbd>E</kbd> : boire le gnamakoudji (turbo)</li>
-        <li>Reste juste derrière un kart : aspiration</li>
+        <li>Reste juste derrière une voiture : aspiration</li>
         <li><kbd>R</kbd> : remise en piste · <kbd>Échap</kbd> : pause</li>
         <li>Souris ou doigt : maintiens appuyé et vise</li>
       </ul>
@@ -315,7 +315,7 @@ function newRace() {
 /* ---------- affichage ---------- */
 function draw3d() {
   const me = S.me;
-  R3.frame({ me: { x: me.x, y: me.y, h: me.h, v: Math.abs(me.v), steer: me.steer, drift: me.drift ? me.dDir : 0, boost: me.boost, charge: me.drift ? me.charge : 0 }, cam: S.cam, vmax: S.D.vmax,
+  R3.frame({ me: { x: me.x, y: me.y, h: me.h, v: Math.abs(me.v), steer: me.steer, drift: me.drift ? me.dDir : 0, boost: me.boost, charge: me.drift ? me.charge : 0, brake: !!keys.down && me.v > 1 }, cam: S.cam, vmax: S.D.vmax,
     ai: S.ai.map(aiXY), boxes: BOXES.map(b => b.back <= 0) });
 }
 /* secours sans 3D : la carte suit le kart, les karts sont des images posées dessus */

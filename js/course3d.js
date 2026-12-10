@@ -4,7 +4,7 @@
    trottoirs pavés, barrières aux couleurs ivoiriennes, immeubles
    (emprises OpenStreetMap, murs avec fenêtres), palmiers, lampadaires
    pavoisés, parasols, public qui agite le drapeau de la Côte d'Ivoire,
-   arche de départ, ciel et nuages, karts en volume avec leur drapeau.
+   arche de départ, ciel et nuages, voitures en volume (carrosserie lissée).
    La logique de course reste dans js/course.js.
    ===================================================================== */
 const Race3D = (() => {
@@ -318,27 +318,109 @@ const Race3D = (() => {
     scene.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; }); [sun, sun && sun.target, sunDisk, stars, drops].forEach(o => { if (o) o.matrixAutoUpdate = true; });   // le soleil suit le kart      // décor immobile : sa position n'est pas recalculée à chaque image
   }
 
-  /* ---------- un kart en volume, avec le drapeau ivoirien ---------- */
-  function kart(p) {
-    const g = new T.Group(), L = (c, flat = true) => new T.MeshLambertMaterial({ color: new T.Color(c), flatShading: flat });
-    const add = (geo, mat, x, y, z, rx = 0, rz = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.rotation.z = rz; g.add(m); return m; };
-    const body = L(p.body), acc = L(p.acc), dark = L('#1b1f22'), metal = L('#aab2b9');
-    add(new T.BoxGeometry(1.25, .34, 2.3), body, 0, .42, 0);
-    add(new T.BoxGeometry(.85, .26, .9), body, 0, .44, -1.45);                        // nez
-    add(new T.BoxGeometry(1.5, .1, .5), acc, 0, .36, -1.85);                          // aileron avant
-    add(new T.BoxGeometry(.3, .24, 1.2), acc, -.74, .42, .05); add(new T.BoxGeometry(.3, .24, 1.2), acc, .74, .42, .05);   // pontons
-    add(new T.BoxGeometry(1.7, .1, .45), acc, 0, 1.05, 1.1); add(new T.BoxGeometry(.1, .5, .1), acc, -.55, .8, 1.1); add(new T.BoxGeometry(.1, .5, .1), acc, .55, .8, 1.1);
-    add(new T.BoxGeometry(.7, .5, .6), dark, 0, .78, .45);                            // siège
-    const wg = new T.CylinderGeometry(.36, .36, .34, 14), hub = new T.CylinderGeometry(.15, .15, .37, 10);
-    g.userData.wheels = [[-.88, -.95], [.88, -.95], [-.93, .85], [.93, .85]].map(([x, z]) => { add(hub, metal, x, .36, z, 0, Math.PI / 2); return add(wg, dark, x, .36, z, 0, Math.PI / 2); });
-    add(new T.BoxGeometry(.62, .55, .42), acc, 0, .98, .2);                           // pilote
-    add(new T.SphereGeometry(.36, 18, 14), L(p.helm, false), 0, 1.5, .15);
-    add(new T.BoxGeometry(.5, .16, .12), dark, 0, 1.52, -.17);                        // visière
-    const plate = new T.Mesh(new T.PlaneGeometry(.66, .42), new T.MeshBasicMaterial({ map: flagTex() })); plate.position.set(0, .45, 1.16); g.add(plate);   // plaque arrière
-    add(new T.CylinderGeometry(.025, .025, 1.6, 5), metal, -.55, 1.6, 1.1);          // mât
-    const flag = new T.Mesh(new T.PlaneGeometry(.95, .62).translate(.475, 0, 0), flagMat()); flag.position.set(-.55, 2.06, 1.1); flag.rotation.y = -Math.PI / 2; g.add(flag); g.userData.flag = flag;
-    const sh = new T.Mesh(new T.CircleGeometry(1.5, 16), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .3 })); sh.rotation.x = -Math.PI / 2; sh.position.y = .07; sh.scale.set(.8, 1.25, 1); g.add(sh);
-    g.scale.setScalar(1.25); return g;
+  /* ---------- une voiture réaliste mais légère : carrosserie lissée (profils le long de la caisse),
+     vitres, jantes alliage, feux, reflets du ciel. Environ 2 600 triangles, formes partagées entre toutes les voitures. ---------- */
+  const spline = K => z => { let i = 0; while (i < K.length - 2 && z > K[i + 1][0]) i++;
+    const m = k => { const a = Math.max(0, k - 1), b = Math.min(K.length - 1, k + 1); return (K[b][1] - K[a][1]) / (K[b][0] - K[a][0]); };
+    const h = K[i + 1][0] - K[i][0], t = Math.max(0, Math.min(1, (z - K[i][0]) / h)), t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * K[i][1] + (t3 - 2 * t2 + t) * h * m(i) + (3 * t2 - 2 * t3) * K[i + 1][1] + (t3 - t2) * h * m(i + 1); };
+  const AXF = -1.28, AXR = 1.3, WR = .32, WX0 = .765;          // essieux avant / arrière, rayon de roue, demi-voie
+  let carS = null, envT = null, envWX = '';
+  /* ce que la carrosserie reflète : ciel, horizon d'immeubles, goudron (selon l'ambiance) */
+  function envTex() {
+    if (envT && envWX === WX) return envT; if (envT) envT.dispose(); envWX = WX;
+    const night = WX === 'nuit', rain = WX === 'pluie';
+    envT = canvasTex(512, 256, (g, w, h) => {
+      let s = g.createLinearGradient(0, 0, 0, h / 2);
+      (night ? ['#04060d', '#0c1326', '#1b2742'] : rain ? ['#6f7a82', '#98a2a9', '#c3cacf'] : ['#1f6fd0', '#6fb0ee', '#e6f2fc']).forEach((c, k) => s.addColorStop(k / 2, c));
+      g.fillStyle = s; g.fillRect(0, 0, w, h / 2);
+      if (!night) { g.fillStyle = rain ? 'rgba(225,230,233,.5)' : 'rgba(255,255,255,.85)';
+        for (let k = 0; k < 9; k++) { const x = (k * 61 + 20) % w, y = 28 + (k * 37) % 56; g.beginPath(); g.ellipse(x, y, 34 + (k % 3) * 12, 9 + (k % 2) * 4, 0, 0, 7); g.fill(); } }
+      for (let x = 0, k = 0; x < w; k++) { const bw = 14 + (k * 7) % 22, bh = 8 + (k * 13) % 26;                  // immeubles à l'horizon
+        g.fillStyle = night ? '#0a0d14' : ['#b9a58c', '#8f9aa3', '#c9b79f', '#77818a'][k % 4]; g.fillRect(x, h / 2 - bh, bw, bh);
+        if (night) { g.fillStyle = '#ffd98a'; for (let q = 0; q < 3; q++) g.fillRect(x + 3 + q * 5, h / 2 - bh + 3 + (q * 5) % (bh - 4), 2, 2); }
+        x += bw + (k % 3 ? 0 : 6); }
+      s = g.createLinearGradient(0, h / 2, 0, h);
+      (night ? ['#14171c', '#07080a'] : rain ? ['#5c6063', '#2c2f31'] : ['#74777a', '#33363a']).forEach((c, k) => s.addColorStop(k, c));
+      g.fillStyle = s; g.fillRect(0, h / 2, w, h / 2);
+    });
+    envT.mapping = T.EquirectangularReflectionMapping; return envT;
+  }
+  function carBodyGeo() {
+    const top = spline([[-2.1, .58], [-2, .66], [-1.6, .765], [-.85, .875], [-.15, 1.27], [.45, 1.31], [1, 1.25], [1.6, 1.0], [1.95, .975], [2.1, .9]]);
+    const belt = spline([[-2.1, .56], [-1.6, .71], [-.85, .82], [0, .87], [1, .92], [1.6, .95], [2.1, .88]]);
+    const wid = spline([[-2.1, .6], [-1.96, .79], [-1.5, .885], [-.5, .9], [.8, .9], [1.6, .885], [1.97, .8], [2.1, .64]]);
+    const bot = spline([[-2.1, .34], [-1.9, .23], [-1.55, .19], [1.6, .19], [1.94, .26], [2.1, .38]]), RA = .39;
+    /* une section de caisse (côté droit, du dessous jusqu'au milieu du toit) */
+    const ring = z => { const w = wid(z), yb = bot(z), yt = top(z), ys = Math.min(belt(z), yt - .06), c = Math.max(0, Math.min(1, (yt - ys - .06) / .3)), wr = w * (.9 - .2 * c);
+      let ya = 0; [AXF, AXR].forEach(a => { const d = Math.abs(z - a); if (d < RA - .001) ya = WR + Math.sqrt(RA * RA - d * d); });   // passage de roue
+      const lip = ya || yb + .1;
+      return [[0, yb], [ya ? w - .34 : w - .12, yb], [ya ? w - .34 : w - .035, ya || yb + .035], [ya ? w + .012 : w, lip], [w + .01, lip + (ys - lip) * .5], [w - .012, ys],
+        [w - .05 - .07 * c, ys + .012 + .03 * c], [wr, yt - .035 - .06 * c], [wr - .07, yt - .022 - .03 * c], [(wr - .07) * .55, yt - .006 - .008 * c], [.16, yt + .004], [0, yt + .01]]; };
+    const zs = [], put = (z, tol) => { if (!zs.some(q => Math.abs(q - z) < tol)) zs.push(z); };
+    [AXF, AXR].forEach(a => { for (let k = 0; k <= 10; k++) put(a - RA * Math.cos(k * Math.PI / 10), .001); });
+    [-2.1, 2.1, -.8, -.17, -.72, 1.24, 1.05, 1.56].forEach(z => put(z, .035));
+    for (let z = -2.1 + .13; z < 2.05; z += .13) put(z, .06);
+    zs.sort((a, b) => a - b);
+    const N = zs.length, R = 22, pos = [], I = [[], [], [], []];                       // 0 peinture, 1 vitres, 2 bas de caisse sombre, 3 bande
+    zs.forEach(z => { const r = ring(z); r.forEach(q => pos.push(q[0], q[1], z)); for (let k = 10; k >= 1; k--) pos.push(-r[k][0], r[k][1], z); });
+    const glassTop = z => (z > -.8 && z < -.17) || (z > 1.05 && z < 1.56);
+    const matOf = (hc, z) => hc <= 2 ? 2 : hc === 6 ? (z > -.72 && z < 1.24 ? 1 : 0) : hc >= 8 ? (glassTop(z) ? 1 : hc === 10 ? 3 : 0) : 0;
+    for (let i = 0; i < N - 1; i++) { const zm = (zs[i] + zs[i + 1]) / 2;
+      for (let k = 0; k < R; k++) { const k2 = (k + 1) % R, a = i * R + k, b = (i + 1) * R + k, c = i * R + k2, d = (i + 1) * R + k2;
+        I[matOf(k < 11 ? k : 21 - k, zm)].push(a, c, b, b, c, d); } }
+    const cf = N * R, cr = cf + 1; pos.push(0, (bot(zs[0]) + top(zs[0])) / 2, zs[0] - .02, 0, (bot(zs[N - 1]) + top(zs[N - 1])) / 2, zs[N - 1] + .02);
+    for (let k = 0; k < R; k++) { const k2 = (k + 1) % R; I[0].push(cf, k2, k, cr, (N - 1) * R + k, (N - 1) * R + k2); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    let o = 0; I.forEach((ix, m) => { g.addGroup(o, ix.length, m); o += ix.length; }); g.setIndex([].concat(...I)); g.computeVertexNormals();
+    return g;
+  }
+  /* formes et matières communes à toutes les voitures (créées une seule fois) */
+  function carShared() {
+    if (carS) return carS;
+    const bake = (geo, x, y, z) => { const g = geo.toNonIndexed(); g.translate(x, y, z); geo.dispose(); return g; };
+    const join = list => { const n = list.reduce((s, q) => s + q.attributes.position.count, 0), P = new Float32Array(n * 3), Nn = new Float32Array(n * 3); let o = 0;
+      list.forEach(q => { P.set(q.attributes.position.array, o); Nn.set(q.attributes.normal.array, o); o += q.attributes.position.count * 3; q.dispose(); });
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(Nn, 3)); return g; };
+    const box = (w, h, d, x, y, z) => bake(new T.BoxGeometry(w, h, d), x, y, z), both = f => [f(-1), f(1)];
+    const trim = join([box(.56, .11, .04, 0, .445, -2.09), box(1.36, .025, .22, 0, .245, -1.98),                 // calandre, lame avant
+      box(1.38, .025, .24, 0, 1.11, 1.88), ...both(s => box(.025, .1, .28, s * .69, 1.08, 1.88)), ...both(s => box(.04, .13, .09, s * .36, 1.04, 1.86)),   // aileron
+      ...both(s => bake(new T.CylinderGeometry(.05, .05, .12, 10).rotateX(Math.PI / 2), s * .4, .41, 2.08))]);  // échappements
+    const mirrors = join(both(s => box(.1, .075, .15, s * .95, .93, -.5)));
+    const tail = join([box(1.16, .05, .05, 0, .8, 2.085), ...both(s => box(.26, .11, .05, s * .46, .8, 2.087))]);
+    const head = join(both(s => box(.3, .05, .05, s * .4, .53, -2.085)));
+    /* roue : pneu + jante alliage dessinée (5 branches), une seule matière */
+    const wheel = new T.CylinderGeometry(WR, WR, .25, 22).rotateZ(Math.PI / 2), uv = wheel.attributes.uv, nrm = wheel.attributes.normal;
+    for (let k = 0; k < uv.count; k++) if (Math.abs(nrm.getX(k)) < .5) uv.setXY(k, .02, .02);                  // bande de roulement : gomme unie
+    const rimT = canvasTex(128, 128, g => { g.fillStyle = '#16181b'; g.fillRect(0, 0, 128, 128); g.translate(64, 64);
+      g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 57, 0, 7); g.stroke();
+      const sil = g.createLinearGradient(-44, -44, 44, 44); sil.addColorStop(0, '#f2f4f6'); sil.addColorStop(.5, '#aeb5bc'); sil.addColorStop(1, '#7b838b');
+      g.fillStyle = sil; g.beginPath(); g.arc(0, 0, 45, 0, 7); g.fill();
+      g.fillStyle = '#1d2024'; g.beginPath(); g.arc(0, 0, 39, 0, 7); g.fill();
+      g.fillStyle = '#5d6369'; g.beginPath(); g.arc(0, 0, 25, 0, 7); g.fill();                                  // disque de frein
+      g.fillStyle = sil; for (let k = 0; k < 5; k++) { g.save(); g.rotate(k * Math.PI * .4); g.beginPath(); g.moveTo(-7, -6); g.lineTo(-4.5, -42); g.lineTo(4.5, -42); g.lineTo(7, -6); g.closePath(); g.fill(); g.restore(); }
+      g.beginPath(); g.arc(0, 0, 10, 0, 7); g.fill(); g.fillStyle = '#23272b'; g.beginPath(); g.arc(0, 0, 4, 0, 7); g.fill(); });
+    const blobT = canvasTex(64, 64, g => { const r = g.createRadialGradient(32, 32, 6, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,.7)'); r.addColorStop(.6, 'rgba(0,0,0,.45)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+    return carS = { body: carBodyGeo(), trim, mirrors, tail, head, wheel,
+      blob: new T.PlaneGeometry(2.5, 5).rotateX(-Math.PI / 2), plate: new T.PlaneGeometry(.38, .23),
+      glassM: new T.MeshPhongMaterial({ color: 0x0a1014, specular: 0x666666, shininess: 110, combine: T.MixOperation, reflectivity: .36 }),
+      darkM: new T.MeshLambertMaterial({ color: 0x15181b }), wheelM: new T.MeshLambertMaterial({ map: rimT }),
+      tailM: new T.MeshBasicMaterial({ color: 0xb3161b }), headM: new T.MeshBasicMaterial({ color: 0xf3f7ff }),
+      blobM: new T.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false, opacity: .8 }), plateM: new T.MeshBasicMaterial({ map: flagTex() }) };
+  }
+  function kart(p, mine) {
+    const S = carShared(), env = envTex(), g = new T.Group(), k = WX === 'nuit' ? .45 : 1;
+    const paint = c => new T.MeshPhongMaterial({ color: new T.Color(c), specular: 0x6e6e6e, shininess: 60, envMap: env, combine: T.AddOperation, reflectivity: .13 * k });
+    if (S.glassM.envMap !== env) { S.glassM.envMap = env; S.glassM.reflectivity = .36 * k; S.glassM.needsUpdate = true; }
+    const body = paint(p.body), add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+    add(S.body, [body, S.glassM, S.darkM, paint(p.acc)]); add(S.trim, S.darkM); add(S.mirrors, body); add(S.head, S.headM);
+    g.userData.tail = add(S.tail, mine ? S.tailM.clone() : S.tailM);                 // feux arrière : ceux du joueur s'allument au freinage
+    add(S.plate, S.plateM, 0, .6, 2.106);
+    const front = [];
+    g.userData.wheels = [[-WX0, AXF], [WX0, AXF], [-WX0, AXR], [WX0, AXR]].map(([x, z], i) => { const pv = new T.Group(); pv.position.set(x, WR, z); g.add(pv); if (i < 2) front.push(pv); const w = new T.Mesh(S.wheel, S.wheelM); pv.add(w); return w; });
+    g.userData.front = front;
+    add(S.blob, S.blobM, 0, .06, 0);
+    g.scale.setScalar(1.1); return g;
   }
 
   return {
@@ -360,12 +442,12 @@ const Race3D = (() => {
     build(id, P, TAN, HALF, curve, buildings, water, texts) { CURVY = curve.map(c => c > .5); builtId = null; build(P, TAN, HALF, buildings, water, texts); shadows(); builtId = id; },
     /** place les karts : pilots = [joueur, ...adversaires] ; boxPos = positions [x, y] des bonus */
     setup(pilots, boxPos) {
-      karts.forEach(k => scene.remove(k)); boxes.forEach(b => scene.remove(b));
-      karts = pilots.map(p => { const k = kart(p); scene.add(k); return k; }); me = karts[0];
-      if (SHADOW) karts.forEach(k => k.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = true; else if (o.isMesh && o.material.transparent && o.material.color && o.material.color.getHex() === 0) o.visible = false; }));
-      flame = new T.Mesh(new T.ConeGeometry(.35, 1.6, 8), new T.MeshBasicMaterial({ color: 0xffa62b, transparent: true, opacity: .9 })); flame.rotation.x = Math.PI / 2; flame.position.set(0, .5, 1.9); flame.visible = false; me.add(flame);
+      karts.forEach(k => { scene.remove(k); k.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { if ((m.isMeshPhongMaterial && m !== carS.glassM) || (o === k.userData.tail && m !== carS.tailM)) m.dispose(); }); }); }); boxes.forEach(b => scene.remove(b));
+      karts = pilots.map((p, i) => { const k = kart(p, !i); scene.add(k); return k; }); me = karts[0];
+      if (SHADOW) karts.forEach(k => k.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = true; }));
+      flame = new T.Mesh(new T.ConeGeometry(.24, 1.5, 8), new T.MeshBasicMaterial({ color: 0xffa62b, transparent: true, opacity: .9 })); flame.rotation.x = Math.PI / 2; flame.position.set(0, .41, 2.85); flame.visible = false; me.add(flame);
       if (WX === 'nuit') { const beam = canvasTex(64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,240,1)'); r.addColorStop(.3, 'rgba(255,248,215,.5)'); r.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
-        karts.forEach(k => [-.55, .55].forEach(x => { const h = new T.Sprite(new T.SpriteMaterial({ map: beam, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); h.position.set(x, .55, -1.25); h.scale.setScalar(.9); k.add(h); }));
+        karts.forEach(k => [-.4, .4].forEach(x => { const h = new T.Sprite(new T.SpriteMaterial({ map: beam, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); h.position.set(x, .53, -2.13); h.scale.setScalar(.9); k.add(h); }));
         const spot = new T.SpotLight(0xfff3d6, 2.4, 70, .55, .6, 1); spot.position.set(0, 1, -1); spot.target.position.set(0, 0, -22); me.add(spot, spot.target); }
       const mat = new T.MeshLambertMaterial({ color: 0xffc93c, emissive: 0xb86a00, emissiveIntensity: .55, flatShading: true });
       boxes = boxPos.map(p => { const b = new T.Mesh(new T.BoxGeometry(1.5, 1.5, 1.5), mat); b.position.set(p[0], 1.4, -p[1]); scene.add(b); return b; });
@@ -378,10 +460,11 @@ const Race3D = (() => {
       const t = (performance.now() - t0) / 1000;
       if (waterTex) { waterTex.offset.x = t * .012; waterTex.offset.y = t * .007; }       // la lagune scintille
       const put = (k, o, roll, i) => { k.position.set(o.x, 0, -o.y); k.rotation.set(0, -o.h, roll || 0);
-        k.userData.wheels.forEach(w => { w.rotation.x += o.v * .03; });
-        k.userData.flag.rotation.y = -Math.PI / 2 + Math.sin(t * 11 + i * 1.7) * (.1 + .28 * Math.min(1, o.v / st.vmax)); };
+        k.userData.wheels.forEach(w => { w.rotation.x -= Math.min(.5, o.v * .045); }); };
       put(me, st.me, -(st.me.drift ? st.me.drift * .16 : st.me.steer * .07) * Math.min(1, st.me.v / 12), 0);
       me.rotation.y = -st.me.h - (st.me.drift ? st.me.drift * .35 : st.me.steer * .08);
+      me.userData.front.forEach(pv => { pv.rotation.y = -st.me.steer * .38; });                    // les roues avant braquent
+      me.userData.tail.material.color.setHex(st.me.brake ? 0xff3b2e : 0xb3161b);                  // feux stop
       flame.visible = st.me.boost > 0; flame.scale.setScalar(.8 + Math.random() * .5);
       st.ai.forEach((a, i) => put(karts[i + 1], a, 0, i + 1));
       if (fx) {
@@ -389,7 +472,7 @@ const Race3D = (() => {
         const slide = st.me.v > 4 && (st.me.drift || (Math.abs(st.me.steer) > .6 && st.me.v > st.vmax * .55));
         me.updateMatrixWorld();
         if (slide) {
-          const rl = me.localToWorld(V3.set(-.93, 0, .85)).clone(), rr = me.localToWorld(V3.set(.93, 0, .85)).clone();
+          const rl = me.localToWorld(V3.set(-WX0, 0, AXR)).clone(), rr = me.localToWorld(V3.set(WX0, 0, AXR)).clone();
           if (!fx.last || fx.last.distanceTo(rl) > .55) {                       // une trace de gomme tous les 55 cm
             E.set(0, me.rotation.y, 0); Q.setFromEuler(E);
             [rl, rr].forEach(p => { P3.set(p.x, .07, p.z); M.compose(P3, Q, S1); fx.marks.setMatrixAt(fx.mi, M); fx.mi = (fx.mi + 1) % fx.MAXM; fx.marks.count = Math.min(fx.MAXM, fx.marks.count + 1); });
