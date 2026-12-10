@@ -600,8 +600,8 @@ function launch() {
   landscape();
   if (MP && MP.done) mpLeave();
   if (busy) return; busy = true; stopAll(); saveSet(); show(null); q('rHud').hidden = true;
-  const c = q('rCount'); c.textContent = 'Préparation du circuit…'; c.className = 'r-count load';
-  whenReady(() => load3d().then(() => setTimeout(() => { c.className = 'r-count'; busy = false; if (!ui.hidden) begin(); }, 60)));
+  const c = q('rCount'); c.innerHTML = 'Préparation du circuit…<i class="r-bar"><b></b></i>'; c.className = 'r-count load';
+  whenReady(() => load3d().then(() => setTimeout(() => { busy = false; if (!ui.hidden) begin(); else c.className = 'r-count'; }, 60)));
 }
 function begin() {
   use3d = false;
@@ -611,8 +611,16 @@ function begin() {
       use3d = true; } catch (e) { console.warn('Décor 3D indisponible', e); use3d = false; R3.hide(); }                // décor impossible à construire : on joue sur la carte
   }
   newRace();
+  if (!use3d) return go();
+  /* décor prêt : on prépare l'affichage petit à petit (barre de progression), puis la course démarre sans à-coup */
+  R3.setup([PILOTS[R.pilot], ...S.ai.map(a => PILOTS[a.p])], BOXES.map(boxXY));
+  const race = S, bar = q('rCount').querySelector('b'); busy = true;
+  R3.warm(k => { if (bar) bar.style.transform = 'scaleX(' + k.toFixed(3) + ')'; }, () => { if (S !== race) return; busy = false; if (ui.hidden) { q('rCount').className = 'r-count'; return; } go(); });
+}
+function go() {
+  q('rCount').className = 'r-count';
   document.body.classList.add('driving'); document.body.classList.toggle('r3d', use3d);
-  if (use3d) R3.setup([PILOTS[R.pilot], ...S.ai.map(a => PILOTS[a.p])], BOXES.map(boxXY)); else setupSprites();
+  if (!use3d) setupSprites();
   q('rMini').innerHTML = `<path d="${TRK.path}" class="mini-trk"/><path d="${TRK.path}" class="mini-in"/><g id="rMiniDots"></g>`;
   q('rMiniName').textContent = TRK.name; q('rLast').textContent = ''; q('rHelp').classList.remove('hide');
   q('rHud').hidden = false; paintItem();

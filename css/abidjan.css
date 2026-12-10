@@ -520,6 +520,8 @@ kbd{display:inline-block;min-width:20px;padding:1px 5px;margin-right:2px;border:
 .r-count{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:8000;opacity:0;font-family:var(--display);font-weight:500;font-size:1.3rem;color:var(--ink);
   padding:12px 22px;background:var(--surface-solid);border:1px solid var(--rule-strong);border-radius:3px;white-space:nowrap}
 .r-count.load{opacity:1}
+.r-count .r-bar{display:block;height:4px;margin-top:10px;border-radius:2px;background:rgba(127,127,127,.28);overflow:hidden}
+.r-count .r-bar b{display:block;height:100%;background:#f77f00;transform-origin:left center;transform:scaleX(0);transition:transform .12s linear}
 .h-help{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:6px 16px;justify-content:center;padding:8px 16px;border-radius:30px;background:rgba(11,29,38,.84);color:#e6dfcf;font-size:.8rem;white-space:nowrap;transition:opacity .6s}
 .h-help.hide{opacity:0}
 .h-help kbd{background:#0e2530;color:#efe8d9;border-color:rgba(255,255,255,.35)}

@@ -20,7 +20,8 @@ const Race3D = (() => {
   const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(20261201);
 
   /* ---------- effets de conduite : fumée des pneus, traces de gomme sur la route ---------- */
-  let fx = null; const V3 = new T.Vector3();
+  let fx = null, warmRun = null, shadowOff = false; const V3 = new T.Vector3();
+  const warmEnd = () => { if (warmRun) { warmRun.all.forEach(([o, v, f]) => { o.visible = v; o.frustumCulled = f; }); warmRun = null; } };   // fin de la préparation : tout redevient visible
   function makeFx() {
     if (fx) { fx.puffs.forEach(p => scene.remove(p.s)); scene.remove(fx.marks); fx.marks.geometry.dispose(); }
     const smokeT = canvasTex(64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -82,8 +83,8 @@ const Race3D = (() => {
       o.castShadow = !o.userData.noShadow && b.max.y - b.min.y > .5 && b.max.y - b.min.y < 200; });                // le sol et la lagune (plats) ne portent pas d'ombre
   }
   function build(P, TAN, HALF, buildings, water, texts) {
-    dispose();
-    scene = new T.Scene(); karts = []; boxes = []; nbSrc = buildings.length;
+    warmRun = null; dispose();
+    scene = new T.Scene(); karts = []; boxes = []; nbSrc = buildings.length; shadowOff = false; if (renderer) renderer.shadowMap.autoUpdate = true;
     const now = new Date(), hr = now.getUTCHours() + now.getUTCMinutes() / 60;          // Abidjan = GMT
     WX = (texts && texts.wx) || 'jour'; const night = WX === 'nuit', rain = WX === 'pluie';      // ambiance choisie avant la course
     const gold = !night && !rain && ((hr >= 16.5 && hr < 19) || (hr >= 6 && hr < 8));          // lumière dorée du matin et du soir
@@ -469,7 +470,7 @@ const Race3D = (() => {
       if (renderer) return true;
       try { canvas = document.createElement('canvas'); canvas.className = 'r-3d'; canvas.hidden = true; host.prepend(canvas);
         renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 1.75, devicePixelRatio || 1)); PR0 = renderer.getPixelRatio();
-        renderer.shadowMap.enabled = SHADOW; renderer.shadowMap.type = T.PCFSoftShadowMap;
+        renderer.shadowMap.enabled = SHADOW; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.debug.checkShaderErrors = false;   // pas de contrôle bloquant après chaque compilation
         // si la carte graphique décroche, on prévient la course (pause) et le décor sera reconstruit
         canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); builtId = null; dispatchEvent(new Event('race3d-lost')); }); }
       catch (e) { renderer = null; if (canvas) canvas.remove(); return false; }
@@ -482,8 +483,9 @@ const Race3D = (() => {
     build(id, P, TAN, HALF, curve, buildings, water, texts) { CURVY = curve.map(c => c > .5); builtId = null; build(P, TAN, HALF, buildings, water, texts); shadows(); builtId = id; },
     /** place les karts : pilots = [joueur, ...adversaires] ; boxPos = positions [x, y] des bonus */
     setup(pilots, boxPos) {
-      karts.forEach(k => { scene.remove(k); k.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { if ((m.isMeshPhongMaterial && m !== carS.glassM) || (o === k.userData.tail && m !== carS.tailM)) m.dispose(); }); }); }); boxes.forEach(b => scene.remove(b));
+      warmEnd(); const old = karts; old.forEach(k => scene.remove(k)); boxes.forEach(b => scene.remove(b));
       karts = pilots.map((p, i) => { const k = kart(p, !i); scene.add(k); return k; }); me = karts[0];
+      old.forEach(k => k.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { if ((m.isMeshPhongMaterial && m !== carS.glassM) || (o === k.userData.tail && m !== carS.tailM)) m.dispose(); }); }));
       if (SHADOW) karts.forEach(k => k.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = true; }));
       flame = new T.Mesh(new T.ConeGeometry(.24, 1.5, 8), new T.MeshBasicMaterial({ color: 0xffa62b, transparent: true, opacity: .9 })); flame.rotation.x = Math.PI / 2; flame.position.set(0, .41, 2.85); flame.visible = false; me.add(flame);
       if (WX === 'nuit') { const beam = canvasTex(64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,240,1)'); r.addColorStop(.3, 'rgba(255,248,215,.5)'); r.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
@@ -492,9 +494,25 @@ const Race3D = (() => {
       const mat = new T.MeshLambertMaterial({ color: 0xffc93c, emissive: 0xb86a00, emissiveIntensity: .55, flatShading: true });
       boxes = boxPos.map(p => { const b = new T.Mesh(new T.BoxGeometry(1.5, 1.5, 1.5), mat); b.position.set(p[0], 1.4, -p[1]); scene.add(b); return b; });
       makeFx();
-      this.resize(); canvas.hidden = false; t0 = performance.now(); lastT = 0; tuneT = t0; nFr = nSlow = calm = 0;
+      this.resize(); t0 = performance.now(); lastT = 0; tuneT = t0; nFr = nSlow = calm = 0;
     },
     hide() { if (canvas) canvas.hidden = true; },
+    /** prépare l'affichage petit à petit : une matière à la fois (compilation, textures), sans bloquer l'écran.
+        step(0..1) à chaque avancée, done() à la fin. Ensuite plus aucun à-coup quand un objet apparaît en course. */
+    warm(step, done) {
+      warmEnd(); if (!renderer || !scene) return done();
+      const groups = new Map(), all = [];
+      scene.traverse(o => { if (!o.material || !(o.isMesh || o.isSprite || o.isPoints || o.isLine)) return; const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (!groups.has(m)) groups.set(m, []); groups.get(m).push(o); all.push([o, o.visible, o.frustumCulled]); o.visible = false; o.frustumCulled = false; });
+      const list = [...groups.values()], run = warmRun = { all }; let i = 0, prev = null;
+      if (!list.length) { warmEnd(); return done(); }
+      const tick = () => { if (warmRun !== run) return;                              // préparation remplacée ou annulée
+        const t = performance.now();
+        do { if (prev) prev.forEach(o => { o.visible = false; }); prev = list[i++]; prev.forEach(o => { o.visible = true; }); renderer.render(scene, cam); } while (i < list.length && performance.now() - t < 24);
+        step(i / list.length);
+        if (i < list.length) requestAnimationFrame(tick); else { warmEnd(); done(); } };
+      requestAnimationFrame(tick);
+    },
     /** une image : st = { me:{x,y,h,v,steer,drift,boost}, cam, ai:[{x,y,h,v}], boxes:[visible ?], vmax } */
     frame(st) {
       const t = (performance.now() - t0) / 1000;
@@ -545,12 +563,13 @@ const Race3D = (() => {
       if (stars) stars.position.copy(cam.position);
       if (drops) { drops.position.set(cam.position.x, cam.position.y - 12, cam.position.z); const a = drops.geometry.attributes.position, d = 38 * Math.min(.05, lastT ? (performance.now() - lastT) / 1000 : .016);
         for (let k = 0; k < a.count; k += 2) { let y = a.getY(k) - d; if (y < 0) y += 40; a.setY(k, y); a.setY(k + 1, y - .9); } a.needsUpdate = true; }
-      renderer.render(scene, cam);
+      renderer.render(scene, cam); if (canvas.hidden) canvas.hidden = false;
       // qualité adaptative : part d'images lentes sur 2,5 s (un à-coup isolé ne compte pas). Si l'appareil peine on allège ; s'il a de la marge, la netteté revient.
       const now = performance.now(), ms = lastT ? now - lastT : 16; lastT = now;
       if (ms < 250) { nFr++; if (ms > 24) nSlow++; }
       if (now - tuneT > 2500) { const slow = nFr > 30 && nSlow / nFr > .5, easy = nFr > 100 && nSlow / nFr < .04, pr = renderer.getPixelRatio(); tuneT = now; nFr = nSlow = 0;
-        if (slow) { calm = 0; if (sun && sun.castShadow && !window.AQ_HQ) sun.castShadow = false; else if (pr > .8) { if (raised) locked = true; renderer.setPixelRatio(Math.max(.75, pr - .25)); this.resize(); } }
+        if (slow) { calm = 0; if (sun && sun.castShadow && !shadowOff && !window.AQ_HQ) { shadowOff = true; const sc = sun.shadow.camera; sc.near = .1; sc.far = .2; sc.updateProjectionMatrix();   // ombres coupées sans rien recompiler : carte d'ombre vidée une fois, puis figée
+          renderer.shadowMap.needsUpdate = true; renderer.shadowMap.autoUpdate = false; } else if (pr > .8) { if (raised) locked = true; renderer.setPixelRatio(Math.max(.75, pr - .25)); this.resize(); } }
         else if (easy && !locked && pr < PR0 - .01 && ++calm >= 3) { calm = 0; raised = true; renderer.setPixelRatio(Math.min(PR0, pr + .25)); this.resize(); } }
     }
   };
