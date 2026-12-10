@@ -127,7 +127,15 @@ const Race3D = (() => {
     // (découpé en petites dalles et placé nettement sous la route : sinon la route peut disparaître dessous)
     const gt = grainTex(2600); gt.repeat.set(900, 900);
     const cxy = P.reduce((a, p) => [a[0] + p[0] / N, a[1] + p[1] / N], [0, 0]);
-    const ground = new T.Mesh(new T.PlaneGeometry(3600, 3600, 60, 60), new T.MeshLambertMaterial({ color: 0xbdb39c, map: gt, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }));
+    const gg = new T.PlaneGeometry(3600, 3600, 90, 90), gp = gg.attributes.position, gc = new Float32Array(gp.count * 3);
+    const hash = (a, b) => { const q = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return q - Math.floor(q); };
+    const noise = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+      return (hash(xi, yi) * (1 - sx) + hash(xi + 1, yi) * sx) * (1 - sy) + (hash(xi, yi + 1) * (1 - sx) + hash(xi + 1, yi + 1) * sx) * sy; };
+    const earth = col(0xbdb39c), grass = col(0x93a872), later = col(0xc49a74), tmp = new T.Color();
+    for (let k = 0; k < gp.count; k++) { const n = noise(gp.getX(k) / 170 + 40, gp.getY(k) / 170 + 40) * .7 + noise(gp.getX(k) / 60, gp.getY(k) / 60) * .3;       // nuances de terre, d'herbe et de latérite
+      tmp.copy(earth); if (n > .52) tmp.lerp(grass, Math.min(1, (n - .52) * 4)); else if (n < .4) tmp.lerp(later, Math.min(1, (.4 - n) * 3.5)); gc[k * 3] = tmp.r; gc[k * 3 + 1] = tmp.g; gc[k * 3 + 2] = tmp.b; }
+    gg.setAttribute('color', new T.BufferAttribute(gc, 3));
+    const ground = new T.Mesh(gg, new T.MeshLambertMaterial({ vertexColors: true, map: gt, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(cxy[0], -.1, -cxy[1]); scene.add(ground);
 
     // route goudronnée, marquages, trottoirs pavés avec bordure
@@ -233,17 +241,30 @@ const Race3D = (() => {
 
     // palmiers et arbres sur les trottoirs
     const spots = []; for (let i = 0; i < N; i += 9) [-1, 1].forEach((s, si) => { if (rnd() < .8) { const p = xy(i, s * (HALF + 3.3 + rnd() * 2.2)); if (walkW[si][i] >= 6 && !onTrack(p[0], p[1], HALF + 2.6) && dry(p[0], p[1])) spots.push([p[0], p[1], rnd()]); } });
-    const trunkG = new T.CylinderGeometry(.16, .26, 1, 6), leafG = new T.ConeGeometry(1, 1, 7), ballG = new T.IcosahedronGeometry(1, 0);
-    const trunks = new T.InstancedMesh(trunkG, new T.MeshLambertMaterial({ color: 0x8a6a45 }), spots.length);
-    const crowns = new T.InstancedMesh(ballG, new T.MeshLambertMaterial({ color: 0x2f9d58, flatShading: true }), spots.length);
-    const fronds = new T.InstancedMesh(leafG, new T.MeshLambertMaterial({ color: 0x1f8a4c, flatShading: true }), spots.length * 6);
+    /* palme arquée (dégradé de vert), houppier en plusieurs boules, tronc annelé */
+    const leafG = (() => { const p = [], c = [], ix = [], n = 5, c0 = col(0x1f6b38), c1 = col(0x63b04c);
+      for (let k = 0; k <= n; k++) { const t = k / n, y = .32 * Math.sin(t * 2.6) - .5 * t * t, w = .13 * Math.sin(Math.min(1, t * 1.1 + .08) * Math.PI) + .012, cc = c0.clone().lerp(c1, t);
+        [-w, 0, w].forEach((z, q) => { p.push(t, y + (q === 1 ? .035 : -.05 * (1 - t)), z); const f = q === 1 ? .8 : 1; c.push(cc.r * f, cc.g * f, cc.b * f); });
+        if (k < n) { const a = k * 3; ix.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, a + 1, a + 4, a + 2, a + 2, a + 4, a + 5); } }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; })();
+    const ballG = (() => { const src = new T.IcosahedronGeometry(1, 1), sp = src.attributes.position, p = [], nn = [], c = [], lo = col(0x1d6a39), hi = col(0x6cbf5e);
+      [[0, 0, 0, 1], [.62, .2, .25, .68], [-.55, .12, -.3, .74], [.05, .5, -.15, .66]].forEach(([ox, oy, oz, r]) => { for (let k = 0; k < sp.count; k++) { const x = sp.getX(k), y = sp.getY(k), z = sp.getZ(k);
+        p.push(ox + x * r, oy + y * r, oz + z * r); nn.push(x, y, z); const cc = lo.clone().lerp(hi, Math.max(0, Math.min(1, (oy + y * r + 1) / 2.2))); c.push(cc.r, cc.g, cc.b); } });
+      src.dispose(); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nn, 3)); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); return g; })();
+    const barkT = canvasTex(32, 64, (g, w, h) => { g.fillStyle = '#9a7a52'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) { g.fillStyle = 'rgba(60,40,20,.45)'; g.fillRect(0, y, w, 2); g.fillStyle = 'rgba(255,240,210,.12)'; g.fillRect(0, y + 2, w, 2); } });
+    barkT.wrapS = barkT.wrapT = T.RepeatWrapping; barkT.repeat.set(1, 2);
+    const NF = 9, SV = new T.Vector3();
+    const trunks = new T.InstancedMesh(new T.CylinderGeometry(.15, .27, 1, 7), new T.MeshLambertMaterial({ map: barkT }), spots.length);
+    const crowns = new T.InstancedMesh(ballG, new T.MeshLambertMaterial({ vertexColors: true }), spots.length);
+    const fronds = new T.InstancedMesh(leafG, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), spots.length * NF);
     let fi = 0;
     spots.forEach((s, i) => { const palm = s[2] < .6, h = palm ? 6.5 + s[2] * 4 : 2.6 + s[2] * 1.5;
-      M.compose(new T.Vector3(s[0], h / 2, -s[1]), Q.identity(), new T.Vector3(1, h, 1)); trunks.setMatrixAt(i, M);
+      M.compose(P3.set(s[0], h / 2, -s[1]), Q.identity(), SV.set(1, h, 1)); trunks.setMatrixAt(i, M);
       if (palm) { M.makeScale(0, 0, 0); crowns.setMatrixAt(i, M);
-        for (let k = 0; k < 6; k++) { E.set(0, k * Math.PI / 3, Math.PI / 2 - .5, 'YXZ'); Q.setFromEuler(E);
-          M.compose(new T.Vector3(s[0] + Math.cos(-k * Math.PI / 3) * 1.5, h + .1, -s[1] + Math.sin(-k * Math.PI / 3) * 1.5), Q, new T.Vector3(.45, 3.4, .9)); fronds.setMatrixAt(fi++, M); } }
-      else { M.compose(new T.Vector3(s[0], h + 1.2, -s[1]), Q.identity(), new T.Vector3(2, 2.1, 2)); crowns.setMatrixAt(i, M); } });
+        for (let k = 0; k < NF; k++) { const up = k < 5, len = (up ? 3.9 : 3.3) * (.9 + ((k * 37 + i * 11) % 10) / 45);       // 5 palmes dressées, 4 retombantes
+          E.set(0, k * (up ? 1.2566 : 1.5708) + i * .7 + (up ? 0 : .6), up ? .5 : .02, 'YXZ'); Q.setFromEuler(E);
+          M.compose(P3.set(s[0], h - .05, -s[1]), Q, SV.set(len, len, len)); fronds.setMatrixAt(fi++, M); } }
+      else { M.compose(P3.set(s[0], h + 1.2, -s[1]), Q.identity(), SV.set(2, 2.1, 2)); crowns.setMatrixAt(i, M); } });
     fronds.count = fi; scene.add(trunks, crowns, fronds);
 
     // public : pantalon, maillot, tête ; trois sur dix agitent le drapeau ivoirien
@@ -311,10 +332,26 @@ const Race3D = (() => {
       const m = new T.Mesh(new T.PlaneGeometry(9, 1.5), new T.MeshBasicMaterial({ map: banner(txt, k % 2 ? '#13262f' : '#fff', k % 2 ? '#ffd36b' : '#f77f00'), side: T.DoubleSide }));
       m.position.set(p[0], 2.5, -p[1]); m.rotation.y = -hd(i) - Math.PI / 2 * s; scene.add(m); });
 
-    // nuages
-    const cloudT = canvasTex(128, 64, (g) => { g.fillStyle = '#fff'; [[40, 38, 22], [64, 28, 26], [90, 38, 20], [64, 42, 30]].forEach(c => { g.beginPath(); g.arc(c[0], c[1], c[2], 0, 7); g.fill(); }); });
-    for (let k = 0; k < 26; k++) { const s = new T.Sprite(new T.SpriteMaterial({ map: cloudT, transparent: true, opacity: .9, fog: false, color: WX === 'nuit' ? 0x2c3650 : WX === 'pluie' ? 0x8f979e : 0xffffff })); const a = rnd() * 6.28, d = 500 + rnd() * 700;
-      s.position.set(P[0][0] + Math.cos(a) * d, 140 + rnd() * 160, -P[0][1] + Math.sin(a) * d); s.scale.set(220 + rnd() * 160, 90 + rnd() * 50, 1); scene.add(s); }
+    // nuages doux (cumulus)
+    const cloudT = canvasTex(256, 128, g => {
+      [[58, 84, 34], [96, 70, 44], [140, 62, 50], [184, 74, 40], [214, 88, 28], [120, 90, 46], [164, 92, 40], [78, 94, 30]].forEach(([x, y, r]) => { const q = g.createRadialGradient(x, y, r * .15, x, y, r);
+        q.addColorStop(0, 'rgba(255,255,255,.95)'); q.addColorStop(.6, 'rgba(255,255,255,.55)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); });
+      g.globalCompositeOperation = 'source-atop'; const sh = g.createLinearGradient(0, 50, 0, 122); sh.addColorStop(0, 'rgba(150,165,185,0)'); sh.addColorStop(1, 'rgba(120,138,162,.55)'); g.fillStyle = sh; g.fillRect(0, 0, 256, 128); });
+    const cloudM = new T.SpriteMaterial({ map: cloudT, transparent: true, opacity: .92, fog: false, depthWrite: false, color: WX === 'nuit' ? 0x2c3650 : WX === 'pluie' ? 0x8f979e : 0xffffff });
+    for (let k = 0; k < 26; k++) { const s = new T.Sprite(cloudM), a = rnd() * 6.28, d = 500 + rnd() * 700;
+      s.position.set(P[0][0] + Math.cos(a) * d, 150 + rnd() * 170, -P[0][1] + Math.sin(a) * d); s.scale.set((rnd() < .5 ? -1 : 1) * (260 + rnd() * 200), 110 + rnd() * 60, 1); scene.add(s); }
+    // tout au fond : la silhouette de la ville dans la brume (deux plans d'immeubles), pour donner de la profondeur
+    const hazeC = col(SKY[2]), rgba = (c, a) => `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
+    const skyT = canvasTex(1024, 128, (g, w, h) => {
+      [[hazeC.clone().lerp(col(night ? 0x05080f : 0x5a7896), night ? .55 : .28), 30, .5], [hazeC.clone().lerp(col(night ? 0x05080f : 0x4c6a88), night ? .8 : .46), 20, 1]].forEach(([c, base, dens], li) => {
+        for (let x = 0, k = 0; x < w; k++) { const bw = 8 + (k * 13 + li * 5) % 22, tall = (k * 7 + li * 3) % 11 === 0, bh = base + ((k * 29 + li * 17) % 40) * .6 * dens + (tall ? 46 : 0);
+          g.fillStyle = rgba(c, 1); g.fillRect(x, h - bh, bw, bh); if (tall && li) g.fillRect(x + bw / 2 - 1, h - bh - 9, 2, 9);                      // tour avec antenne
+          if (night && li) { g.fillStyle = '#ffd98a'; for (let q = 0; q < 5; q++) g.fillRect(x + 2 + (q * 5) % Math.max(3, bw - 3), h - bh + 4 + (q * 11) % Math.max(4, bh - 18), 1.5, 1.5); }
+          x += bw + ((k + li) % 4 ? 0 : 5); } });
+      const f = g.createLinearGradient(0, h - 26, 0, h); f.addColorStop(0, rgba(hazeC, 0)); f.addColorStop(1, rgba(hazeC, 1)); g.fillStyle = f; g.fillRect(0, h - 26, w, 26); });
+    skyT.wrapS = T.RepeatWrapping; skyT.repeat.x = 4;
+    const skyline = new T.Mesh(new T.CylinderGeometry(1500, 1500, 170, 48, 1, true), new T.MeshBasicMaterial({ map: skyT, transparent: true, side: T.BackSide, fog: false, depthWrite: false, opacity: rain ? .5 : 1 }));
+    skyline.position.set(cxy[0], 79, -cxy[1]); skyline.renderOrder = -1; scene.add(skyline);
     scene.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; }); [sun, sun && sun.target, sunDisk, stars, drops].forEach(o => { if (o) o.matrixAutoUpdate = true; });   // le soleil suit le kart      // décor immobile : sa position n'est pas recalculée à chaque image
   }
 

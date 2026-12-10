@@ -289,6 +289,12 @@ const keys = { up: 0, down: 0, left: 0, right: 0, drift: 0, item: 0, reset: 0 };
 const ptr = { on: false, ax: 0 };                       // souris ou doigt : maintenir et viser
 let MP = null;                                          // partie en ligne (voir plus bas)
 let S = null, raf = 0, engine = null, use3d = false, busy = false, boxEls = [];
+/* contact entre deux voitures : zone allongée (4,4 m de long, 2,2 m de large) autour de l'autre voiture, pour ne pas se traverser quand on se suit.
+   Renvoie le petit déplacement à appliquer au joueur, ou null s'il n'y a pas de contact. */
+const carHit = (o, dx, dy) => { const s = Math.sin(o.h), k = Math.cos(o.h), al = dx * s + dy * k, la = dx * k - dy * s, de = Math.hypot(al * .5, la);
+  if (de >= 2.2 || de <= 0) return null;
+  const gx = al * .25, gy = la, g = Math.hypot(gx, gy) || 1, push = (2.2 - de) * .6;
+  return { px: (gx * s + gy * k) / g * push, py: (gx * k - gy * s) / g * push, push, al }; };
 const aiXY = a => { const c = at(a.dist), t = tanAt(a.dist); return { x: c[0] + t[1] * a.lat, y: c[1] - t[0] * a.lat, h: headOf(t), v: a.v }; };
 const boxXY = b => { const c = at(b.s), t = tanAt(b.s); return [c[0] + t[1] * b.o, c[1] - t[0] * b.o]; };
 
@@ -428,8 +434,8 @@ function step(dt) {
     if (a.net) { const r = MP && MP.remote[a.uid];
       if (r) { const tgt = r.d + r.v * Math.min(.6, (Date.now() - r.rx) / 1000), k = Math.min(1, dt * 7);
         a.dist += (tgt - a.dist) * k; a.lat += (r.l - a.lat) * k; a.v = r.v; if (r.f && !a.fin) a.fin = S.t0 + r.ft; }
-      const o = aiXY(a), dx = me.x - o.x, dy = me.y - o.y, d = Math.hypot(dx, dy);
-      if (d < 2.2 && d > 0) { const push = (2.2 - d) * .6; me.x += dx / d * push; me.y += dy / d * push; me.v *= .97; }
+      const o = aiXY(a), hit = carHit(o, me.x - o.x, me.y - o.y);
+      if (hit) { me.x += hit.px; me.y += hit.py; me.v *= .97; }
       return; }
     if (a.fin) { a.v *= 1 - .8 * dt; a.dist += a.v * dt; return; }
     let vt = D.vmax * D.k * a.skill * (1 - Math.min(.5, CURVE[wrap(Math.round(a.dist / STEP))] / (Math.PI / 2) * .6));
@@ -438,11 +444,12 @@ function step(dt) {
     a.dist += a.v * dt;
     if (Math.random() < dt * .3) a.tlat = (Math.random() * 2 - 1) * 4.5;
     a.lat += (a.tlat - a.lat) * Math.min(1, dt * 1.2);
-    const o = aiXY(a), dx = me.x - o.x, dy = me.y - o.y, d = Math.hypot(dx, dy);              // bousculade avec le joueur
+    const o = aiXY(a), hit = carHit(o, me.x - o.x, me.y - o.y);                                      // bousculade avec le joueur
     a.hitT = (a.hitT || 0) - dt;
-    if (d < 2.2 && d > 0) { const push = (2.2 - d) * .6, side = Math.sign(me.lat - a.lat) || 1, rear = me.dist < a.dist;
-      me.x += dx / d * push; me.y += dy / d * push; a.lat = Math.max(-5.5, Math.min(5.5, a.lat - side * push * 1.4));
-      if (rear && me.v > a.v) { a.v *= .94; me.v *= .95; } else { me.v *= .97; a.v *= .985; }                  // on le tamponne par derrière : il ralentit
+    if (hit) { const push = hit.push, side = Math.sign(me.lat - a.lat) || 1, rear = me.dist < a.dist;
+      me.x += hit.px; me.y += hit.py; a.lat = Math.max(-5.5, Math.min(5.5, a.lat - side * push * 1.4));
+      if (rear && me.v > a.v) { a.v *= .94; me.v *= .95; } else if (hit.al > 2 && a.v > me.v) a.v *= .95;      // il nous rattrape par derrière : c'est lui qui ralentit
+      else { me.v *= .97; a.v *= .985; }                  // on le tamponne par derrière : il ralentit
       if (a.hitT <= 0) { a.hitT = .5; thump(Math.min(1, .35 + Math.abs(me.v - a.v) / 12)); } }
     if (a.dist >= R.laps * L) a.fin = S.now;
   });
@@ -598,7 +605,7 @@ function begin() {
   if (R3 && R3.init(ui)) {
     try { const c = remember();
       if (!R3.built(TRK.id + R.wx) || c.b.length > R3.count() * 1.3 + 20) R3.build(TRK.id + R.wx, P, TAN, HALF, CURVE, c.b, c.w, { title: "Grand Prix d'Abidjan", sub: TRK.title, wx: R.wx });
-      use3d = true; } catch (e) { use3d = false; R3.hide(); }                // décor impossible à construire : on joue sur la carte
+      use3d = true; } catch (e) { console.warn('Décor 3D indisponible', e); use3d = false; R3.hide(); }                // décor impossible à construire : on joue sur la carte
   }
   newRace();
   document.body.classList.add('driving'); document.body.classList.toggle('r3d', use3d);
