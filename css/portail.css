@@ -429,3 +429,7 @@
 .pt-author-b:focus-visible{outline:2px solid #f7a24b;outline-offset:2px}
 .pt-author-soon{font-size:.85rem;color:#a9b6bb}
 @media (max-width:899px){.pt-sugg-row{grid-template-columns:1fr}}
+.pt-author-b img{width:22px;height:22px;flex:none}
+.pt-author-b:not(.pt-li){background:#fff;border-color:#fff;color:#0f2630}
+.pt-author-b:not(.pt-li) img{width:26px;height:26px}
+@media (hover:hover) and (pointer:fine){.pt-author-b:not(.pt-li):hover{background:#f3ece1}}
