@@ -883,3 +883,12 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
 .aq-pop .pop-go:disabled{opacity:.7}
 @media (hover:hover) and (pointer:fine){.aq-pop .pop-go:hover{background:#c4520a}}
 .aq-pop .pop-go:focus-visible{outline:2px solid #f7a24b;outline-offset:2px}
+
+/* traits de vitesse (turbo, aspiration) */
+.h-speed{position:absolute;inset:-10%;pointer-events:none;opacity:0;will-change:opacity,transform;
+  background:repeating-conic-gradient(from 0deg at 50% 48%,transparent 0deg 2.6deg,rgba(255,255,255,.5) 2.6deg 2.9deg,transparent 2.9deg 6.1deg);
+  -webkit-mask-image:radial-gradient(ellipse 60% 55% at 50% 48%,transparent 55%,#000 100%);mask-image:radial-gradient(ellipse 60% 55% at 50% 48%,transparent 55%,#000 100%)}
+
+/* championnat : podium final */
+.r-champ li.pod1 b{color:#d4a017}.r-champ li.pod2 b{color:#9aa4ad}.r-champ li.pod3 b{color:#b87333}
+#rChamp{display:flex;flex-direction:column;gap:6px}

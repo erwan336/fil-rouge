@@ -11,7 +11,7 @@ const Race3D = (() => {
   if (typeof THREE === 'undefined') return null;
   const T = THREE, CI = [0xf77f00, 0xffffff, 0x009e60];             // orange, blanc, vert
   let renderer, scene, cam, canvas, builtId = null, nbSrc = 0, karts = [], boxes = [], me = null, flame = null, t0 = 0, waterTex = null, lastT = 0, tuneT = 0, nFr = 0, nSlow = 0, calm = 0, raised = false, locked = false, PR0 = 1;
-  let CURVY = [], wave = null;
+  let CURVY = [], wave = null, camB = 0, bumpT = 0;
   /* lumière réaliste : vraies ombres portées (sauf petits téléphones), soleil visible, ciel selon l'heure d'Abidjan */
   const SHADOW = !matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 4) >= 6;
   let WX = 'jour', stars = null, drops = null, glows = [];      // ambiance : jour, nuit ou pluie
@@ -46,7 +46,8 @@ const Race3D = (() => {
     g.setAttribute('uv', new T.Float32BufferAttribute(b.u, 2)); g.setIndex(b.i); g.computeVertexNormals();
     return new T.Mesh(g, mat);
   }
-  const V = (x, y, h = 0) => [x, h, -y];              // repère du jeu (x est, y nord) → Three (y en haut)
+  const V = (x, y, h = 0) => [x, h, -y];
+  const aoBase = (b, f) => { const n = b.c.length; for (let k = n - 12; k < n - 6; k++) b.c[k] *= f; };   // pied du dernier quad assombri (ombre de contact)              // repère du jeu (x est, y nord) → Three (y en haut)
   function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.anisotropy = 4; return t; }
   /* drapeau de la Côte d'Ivoire : orange (côté mât), blanc, vert */
   let flagT = null, flagM = null;
@@ -148,7 +149,7 @@ const Race3D = (() => {
     // route goudronnée, marquages, trottoirs pavés avec bordure
     const road = Buf(), walk = Buf(), asphalt = col(0x545862), white = col(0xf1eee4), yellow = col(0xe8b923), pave = col(0xcfc8b6), kerb = col(0xa9a497);
     for (let i = 0; i < N; i++) { const j = i + 1, v1 = i * .57, v2 = j * .57;
-      quad(road, off(i, -HALF - .95, .03), off(i, HALF + .95, .03), off(j, HALF + .95, .03), off(j, -HALF - .95, .03), asphalt, [[-2.3, v1], [2.3, v1], [2.3, v2], [-2.3, v2]]);
+      quad(road, off(i, -HALF - .95, .03), off(i, HALF + .95, .03), off(j, HALF + .95, .03), off(j, -HALF - .95, .03), asphalt.clone().multiplyScalar(.88 + noise(i * .06, 3.7) * .24), [[-2.3, v1], [2.3, v1], [2.3, v2], [-2.3, v2]]);
       quad(road, off(i, -HALF + .35, .05), off(i, -HALF + .7, .05), off(j, -HALF + .7, .05), off(j, -HALF + .35, .05), white);
       quad(road, off(i, HALF - .7, .05), off(i, HALF - .35, .05), off(j, HALF - .35, .05), off(j, HALF - .7, .05), white);
       if (i % 8 < 3) [-HALF / 3, HALF / 3].forEach(o => quad(road, off(i, o - .14, .05), off(i, o + .14, .05), off(j, o + .14, .05), off(j, o - .14, .05), white));
@@ -200,7 +201,7 @@ const Race3D = (() => {
       r.forEach((q, i) => edge(q, r[(i + 1) % r.length], h, cx, cy)); if (rnd() < .55) tanks.push([cx + (rnd() - .5) * 2, cy + (rnd() - .5) * 2, h, 0, 1]);
       for (let i = 0; i < r.length; i++) { const a = r[i], q = r[(i + 1) % r.length], len = Math.hypot(q[0] - a[0], q[1] - a[1]); if (len < .3) continue;
         const u2 = u + len / 10, v2 = h / 3.4;
-        quad(walls, V(a[0], a[1], 0), V(q[0], q[1], 0), V(q[0], q[1], h), V(a[0], a[1], h), c, [[u, 0], [u2, 0], [u2, v2], [u, v2]]); u = u2; }
+        quad(walls, V(a[0], a[1], 0), V(q[0], q[1], 0), V(q[0], q[1], h), V(a[0], a[1], h), c, [[u, 0], [u2, 0], [u2, v2], [u, v2]]); aoBase(walls, .6); u = u2; }
       try { const tri = T.ShapeUtils.triangulateShape(r.map(q => new T.Vector2(q[0], q[1])), []); const n = roofs.p.length / 3;
         r.forEach(q => { roofs.p.push(q[0], h, -q[1]); roofs.c.push(roof.r, roof.g, roof.b); roofs.u.push(0, 0); }); tri.forEach(t => roofs.i.push(n + t[0], n + t[1], n + t[2])); } catch (e) { /* emprise dégénérée */ }
     });
@@ -219,8 +220,11 @@ const Race3D = (() => {
       const cc = col(FAC[Math.floor(rnd() * FAC.length)]), roof = cc.clone().multiplyScalar(.8); let uu = 0;
       const fcx = (r4[0][0] + r4[2][0]) / 2, fcy = (r4[0][1] + r4[2][1]) / 2; r4.forEach((q, k) => edge(q, r4[(k + 1) % 4], h, fcx, fcy)); if (rnd() < .6) tanks.push([fcx, fcy, h, 0, 1]);
       for (let k = 0; k < 4; k++) { const p1 = r4[k], p2 = r4[(k + 1) % 4], u2 = uu + Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 10;
-        quad(walls, V(p1[0], p1[1], 0), V(p2[0], p2[1], 0), V(p2[0], p2[1], h), V(p1[0], p1[1], h), cc, [[uu, 0], [u2, 0], [u2, h / 3.4], [uu, h / 3.4]]); uu = u2; }
+        quad(walls, V(p1[0], p1[1], 0), V(p2[0], p2[1], 0), V(p2[0], p2[1], h), V(p1[0], p1[1], h), cc, [[uu, 0], [u2, 0], [u2, h / 3.4], [uu, h / 3.4]]); aoBase(walls, .6); uu = u2; }
       quad(roofs, V(r4[0][0], r4[0][1], h), V(r4[1][0], r4[1][1], h), V(r4[2][0], r4[2][1], h), V(r4[3][0], r4[3][1], h), roof);
+      { const sh = col([0x26323a, 0x3a2f28, 0x2d3b33, 0x1f2a30][Math.floor(rnd() * 4)]), m = .06, k1 = .12, k2 = .88, U0 = [[.005, .5], [.005, .5], [.005, .5], [.005, .5]];
+        const A = [a[0] + (b[0] - a[0]) * k1 - u[0] * m, a[1] + (b[1] - a[1]) * k1 - u[1] * m], B = [a[0] + (b[0] - a[0]) * k2 - u[0] * m, a[1] + (b[1] - a[1]) * k2 - u[1] * m];
+        quad(walls, V(A[0], A[1], .25), V(B[0], B[1], .25), V(B[0], B[1], 3.0), V(A[0], A[1], 3.0), sh, U0); }
       const ac = col(AWN[Math.floor(rnd() * AWN.length)]), e = .7;                          // auvent de boutique côté rue
       quad(roofs, V(a[0], a[1], 3.6), V(b[0], b[1], 3.6), V(b[0] - u[0] * e, b[1] - u[1] * e, 3.0), V(a[0] - u[0] * e, a[1] - u[1] * e, 3.0), ac);
     });
@@ -478,6 +482,12 @@ const Race3D = (() => {
       addEventListener('resize', () => this.resize()); return true;
     },
     resize() { if (!renderer) return; renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); },
+    /** choc (mur ou voiture) : secousse de la caméra et gerbe d'étincelles à l'avant de la voiture */
+    bump(v) { bumpT = Math.max(bumpT, v); if (!fx || !me) return;
+      me.updateMatrixWorld(); const w = me.localToWorld(V3.set((Math.random() - .5) * 1.6, .4, -1.9));
+      for (let k = 0; k < 7; k++) { const p = fx.puffs[fx.pi]; fx.pi = (fx.pi + 1) % fx.puffs.length;
+        p.spark = 1; p.life = 1; p.s.visible = true; p.s.position.copy(w); p.s.material.color.setHex(k % 2 ? 0xffd27a : 0xff8a1e); p.s.material.blending = T.AdditiveBlending;
+        p.vx = (Math.random() - .5) * 9; p.vz = (Math.random() - .5) * 9; p.vy = 2 + Math.random() * 3; } },
     built: id => builtId === id,
     count: () => nbSrc,
     build(id, P, TAN, HALF, curve, buildings, water, texts) { CURVY = curve.map(c => c > .5); builtId = null; build(P, TAN, HALF, buildings, water, texts); shadows(); builtId = id; },
@@ -536,9 +546,11 @@ const Race3D = (() => {
             [rl, rr].forEach(p => { P3.set(p.x, .07, p.z); M.compose(P3, Q, S1); fx.marks.setMatrixAt(fx.mi, M); fx.mi = (fx.mi + 1) % fx.MAXM; fx.marks.count = Math.min(fx.MAXM, fx.marks.count + 1); });
             fx.marks.instanceMatrix.needsUpdate = true; fx.last = rl; }
           if (Math.random() < .75) { const p = fx.puffs[fx.pi]; fx.pi = (fx.pi + 1) % fx.puffs.length; const w = Math.random() < .5 ? rl : rr;
-            p.s.position.set(w.x, .35, w.z); p.life = 1; p.s.visible = true; p.s.material.color.setHex(st.me.charge > 1.6 ? 0xff9a2e : st.me.charge > .7 ? 0x62bfff : 0xffffff); /* bleu : mini-turbo prêt, orange : super turbo */ p.vx = (Math.random() - .5) * 1.4; p.vz = (Math.random() - .5) * 1.4; }
+            p.s.position.set(w.x, .35, w.z); p.life = 1; p.spark = 0; p.s.material.blending = T.NormalBlending; p.s.visible = true; p.s.material.color.setHex(st.me.charge > 1.6 ? 0xff9a2e : st.me.charge > .7 ? 0x62bfff : 0xffffff); /* bleu : mini-turbo prêt, orange : super turbo */ p.vx = (Math.random() - .5) * 1.4; p.vz = (Math.random() - .5) * 1.4; }
         } else fx.last = null;
-        fx.puffs.forEach(p => { if (p.life <= 0) return; p.life -= dt * 1.2; if (p.life <= 0) { p.s.visible = false; return; }
+        fx.puffs.forEach(p => { if (p.life <= 0) return;
+          if (p.spark) { p.life -= dt * 3; if (p.life <= 0) { p.s.visible = false; return; } p.vy -= 9 * dt; p.s.position.x += p.vx * dt; p.s.position.z += p.vz * dt; p.s.position.y = Math.max(.05, p.s.position.y + p.vy * dt); p.s.scale.setScalar(.22 * p.life + .05); p.s.material.opacity = p.life; return; }
+          p.life -= dt * 1.2; if (p.life <= 0) { p.s.visible = false; return; }
           const a = 1 - p.life; p.s.scale.setScalar(.7 + a * 3.4); p.s.position.x += p.vx * dt; p.s.position.z += p.vz * dt; p.s.position.y += dt * 1.1; p.s.material.opacity = .6 * p.life; });
         // le kart se cabre en accélérant et plonge du nez au freinage
         const acc = (st.me.v - fx.lastV) / Math.max(dt, .001); fx.lastV = st.me.v;
@@ -550,8 +562,9 @@ const Race3D = (() => {
         wave.stick.instanceMatrix.needsUpdate = true; wave.flag.instanceMatrix.needsUpdate = true; }
       // caméra au ras de la route, derrière le kart
       const sx = Math.sin(st.cam), cx = Math.cos(st.cam), k = Math.min(1, st.me.v / st.vmax), pt = cam.aspect < 1, back = (pt ? 10.5 : 9.5) + k * 1.5, up = (pt ? 4.6 : 4.2) + k * .2;
-      const shake = st.me.boost > 0 ? Math.sin(t * 31) * .05 : 0;   // vibration douce en turbo seulement (un tremblement aléatoire rendait les karts flous)
-      cam.position.set(st.me.x - sx * back + shake, up + shake, -(st.me.y - cx * back));
+      camB += ((st.me.boost > 0 ? 1 : 0) - camB) * .07; bumpT *= .86;
+      const shake = (st.me.boost > 0 ? Math.sin(t * 31) * .05 : 0) + (bumpT > .02 ? Math.sin(t * 57) * bumpT * .22 : 0);   // vibration douce en turbo seulement (un tremblement aléatoire rendait les karts flous)
+      cam.position.set(st.me.x - sx * (back + camB * 1.6) + shake, up + camB * .25 + shake, -(st.me.y - cx * (back + camB * 1.6)));
       cam.lookAt(st.me.x + sx * 12, 0, -(st.me.y + cx * 12));
       const base = pt ? Math.min(100, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / cam.aspect) * 180 / Math.PI) : 64, fov = Math.min(112, base + k * 8 + (st.me.boost > 0 ? 8 : 0));   // portrait : on garde au moins 62° de large
       if (Math.abs(cam.fov - fov) > .2) { cam.fov += (fov - cam.fov) * .12; cam.updateProjectionMatrix(); }
