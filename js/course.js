@@ -19,7 +19,7 @@ const addJs = src => new Promise(ok => { const s = document.createElement('scrip
 const load3d = () => r3Load || (r3Load = addJs('vendor/three.min.js').then(() => addJs('js/course3d.js')).then(() => { R3 = typeof Race3D !== 'undefined' ? Race3D : null; }));
 
 /* ---------- réglages gardés sur l'appareil ---------- */
-const R = { laps: 2, diff: 'normal', pilot: 0, track: 0, wx: 'jour' };
+const R = { laps: 2, diff: 'normal', pilot: 0, track: 0, wx: 'jour', ctl: 'boutons' };
 try { Object.assign(R, JSON.parse(localStorage.getItem('aq-race-set') || '{}')); } catch (e) { /* rien */ }
 const saveSet = () => { try { localStorage.setItem('aq-race-set', JSON.stringify(R)); } catch (e) { /* rien */ } };
 
@@ -136,6 +136,7 @@ ui.innerHTML = `
     <div class="r-seg" id="rDiff" role="group" aria-label="Difficulté"><button data-v="facile">Facile</button><button data-v="normal">Normal</button></div>
     <div class="r-seg" id="rLaps" role="group" aria-label="Nombre de tours"><button data-v="1">1 tour</button><button data-v="2">2 tours</button><button data-v="3">3 tours</button></div>
     <div class="r-seg" id="rWx" role="group" aria-label="Ambiance"><button data-v="jour">Jour</button><button data-v="nuit">Nuit</button><button data-v="pluie">Pluie</button></div>
+    <div class="r-seg" id="rCtl" role="group" aria-label="Pilotage" hidden><button data-v="boutons">Boutons</button><button data-v="incliner">Pencher le téléphone</button></div>
     <p class="r-best" id="rBest"></p>
     <button class="r-go" id="rNext">Choisir mon pilote</button>
     <button class="r-link mp-open" id="rMultiBtn">Défier des amis en ligne</button>
@@ -206,8 +207,8 @@ ui.innerHTML = `
     <div class="r-msg" id="rMsg" role="status"></div>
     <div class="h-help" id="rHelp"><span><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> conduire</span><span><kbd>Espace</kbd> drift</span><span><kbd>E</kbd> bonus</span><span><kbd>R</kbd> remise en piste</span></div>
     <div class="r-touch" id="rTouch">
-      <div><button data-k="left" aria-label="Gauche">◀</button><button data-k="right" aria-label="Droite">▶</button></div>
-      <div><button data-k="item" aria-label="Bonus">E</button><button data-k="drift" aria-label="Drift">D</button><button data-k="down" aria-label="Frein">▼</button><button data-k="up" class="gas" aria-label="Accélérer">▲</button></div>
+      <div><button data-k="left" class="t-dir" aria-label="Gauche">◀</button><button data-k="right" class="t-dir" aria-label="Droite">▶</button><button data-k="down" class="t-brake" aria-label="Frein">▼</button></div>
+      <div><button data-k="item" aria-label="Bonus">E</button><button data-k="drift" aria-label="Drift">D</button><button data-k="down" class="t-dir" aria-label="Frein">▼</button><button data-k="up" class="gas" aria-label="Accélérer">▲</button></div>
     </div>
   </div>
 
@@ -286,7 +287,15 @@ function whenReady(fn) {
 
 /* ---------- état de la course ---------- */
 const keys = { up: 0, down: 0, left: 0, right: 0, drift: 0, item: 0, reset: 0 };
-const ptr = { on: false, ax: 0 };                       // souris ou doigt : maintenir et viser
+const ptr = { on: false, ax: 0 };
+/* pilotage en penchant le téléphone : on lit la pente de l'écran (marche tenu droit comme un volant ou presque à plat) */
+const TILT_OK = typeof DeviceOrientationEvent !== 'undefined', tilt = { on: false, ax: 0, last: 0 };
+const tiltAsk = () => { try { if (TILT_OK && typeof DeviceOrientationEvent.requestPermission === 'function') return DeviceOrientationEvent.requestPermission().catch(() => 'denied'); } catch (e) { /* rien */ } return Promise.resolve('granted'); };
+addEventListener('deviceorientation', e => { if (!tilt.on || e.beta === null || e.gamma === null) return;
+  const r = Math.PI / 180, b = e.beta * r, g = e.gamma * r, a = ((screen.orientation && screen.orientation.angle) || +window.orientation || 0) * r;
+  const side = -Math.cos(b) * Math.sin(g) * Math.cos(a) - Math.sin(b) * Math.sin(a);     // part de la verticale vers la droite de l'écran
+  let v = Math.max(-1, Math.min(1, -side / .42)); if (Math.abs(v) < .06) v = 0;           // ~25° = braquage complet, petite zone morte au centre
+  tilt.ax += (v - tilt.ax) * .5; tilt.last = performance.now(); });                       // souris ou doigt : maintenir et viser
 let MP = null;                                          // partie en ligne (voir plus bas)
 let S = null, raf = 0, engine = null, use3d = false, busy = false, boxEls = [];
 /* contact entre deux voitures : zone allongée (4,4 m de long, 2,2 m de large) autour de l'autre voiture, pour ne pas se traverser quand on se suit.
@@ -387,7 +396,7 @@ function step(dt) {
   if (!S.started && (keys.up || ptr.on)) S.early = true;                                    // accélérer avant le feu vert : pas de départ canon
   if (!S.started || S.over) { render(); return; }
   if (!me.fin) {
-    const want = ptr.on ? ptr.ax : (keys.right ? 1 : 0) - (keys.left ? 1 : 0), gas = keys.up || ptr.on || keys.drift;
+    const want = ptr.on ? ptr.ax : keys.right || keys.left ? (keys.right ? 1 : 0) - (keys.left ? 1 : 0) : tilt.on ? tilt.ax : 0, gas = keys.up || ptr.on || keys.drift;
     // le volant tourne progressivement (plus doux), et revient vite au centre
     const back = want === 0 || Math.sign(want) !== Math.sign(me.steer), dS = want - me.steer;
     me.steer += Math.sign(dS) * Math.min(Math.abs(dS), (back ? 9 : 5.5) * dt); const steer = me.steer; if (gas && !me.moved) { me.moved = true; q('rHelp').classList.add('hide');
@@ -533,6 +542,8 @@ function paintSetup() {
   q('rDiff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === R.diff));
   q('rLaps').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === R.laps));
   q('rWx').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === R.wx));
+  q('rCtl').hidden = !(TILT_OK && matchMedia('(pointer: coarse)').matches);
+  q('rCtl').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === R.ctl));
   const b = bestOf(); q('rBest').textContent = b ? `Record sur ce circuit : ${fmtT(b)}` : 'Pas encore de record sur ce circuit';
 }
 function paintPilots() {
@@ -625,16 +636,19 @@ function go() {
   q('rMiniName').textContent = TRK.name; q('rLast').textContent = ''; q('rHelp').classList.remove('hide');
   q('rHud').hidden = false; paintItem();
   q('rTouch').hidden = !(matchMedia('(pointer: coarse)').matches || innerWidth < 900);
+  tilt.on = !q('rTouch').hidden && R.ctl === 'incliner' && TILT_OK; tilt.ax = 0; tilt.last = 0; document.body.classList.toggle('r-tilt', tilt.on);
+  if (tilt.on) setTimeout(() => { if (tilt.on && !tilt.last) { tilt.on = false; document.body.classList.remove('r-tilt'); msg('Inclinaison indisponible : boutons activés', 2500); } }, 2500);
   freeMap(false); orbit(false);
   S.last = 0; raf = requestAnimationFrame(loop); engineOn();
   S.helpT = setTimeout(() => q('rHelp').classList.add('hide'), 12000);
   // feux de départ : trois rouges, puis vert
-  const lights = q('rLights'); let n = 0; lights.className = 'h-lights show';
+  const lights = q('rLights'); let n = 0;
   const tick = () => { if (!S) return;
     if (n < 3) { n++; lights.className = 'h-lights show l' + n; beep([440], .15, 'square', .05); S.cd = setTimeout(tick, 850); }
     else { lights.className = 'h-lights show go'; beep([880, 1320], .14, 'square', .05); S.started = true; S.t0 = S.now = performance.now(); S.me.lapStart = S.t0; msg('Partez !', 900); cheer(2.2);
       S.cd = setTimeout(() => { lights.className = 'h-lights'; }, 1200); } };
-  S.cd = setTimeout(tick, 700);
+  S.lights = delay => { S.lights = null; if (MP) msg('', 1); lights.className = 'h-lights show'; S.cd = setTimeout(tick, Math.max(0, delay)); };
+  if (MP && MP.started) { msg('En attente des autres joueurs…', 60000); mpReady(); } else S.lights(700);
 }
 function pause(on) {
   if (!S || S.over || busy) return;
@@ -726,12 +740,13 @@ steerEl.addEventListener('pointermove', e => { if (ptr.on) aim(e); });
 q('rTracks').onclick = e => { const b = e.target.closest('button[data-k]'); if (b) { SFX.click(); selectTrack(+b.dataset.k); } };
 q('rDiff').onclick = e => { const b = e.target.closest('button'); if (!b) return; R.diff = b.dataset.v; SFX.click(); saveSet(); paintSetup(); };
 q('rWx').onclick = e => { const b = e.target.closest('button'); if (!b) return; R.wx = b.dataset.v; SFX.click(); saveSet(); paintSetup(); };
+q('rCtl').onclick = e => { const b = e.target.closest('button'); if (!b) return; R.ctl = b.dataset.v; SFX.click(); saveSet(); paintSetup(); if (R.ctl === 'incliner') tiltAsk(); };
 q('rLaps').onclick = e => { const b = e.target.closest('button'); if (!b) return; R.laps = +b.dataset.v; SFX.click(); saveSet(); paintSetup(); };
 q('rNext').onclick = () => { SFX.click(); paintPilots(); show('rPilot'); };
 q('rQuit').onclick = goHome;
 q('rGrid').onclick = e => { const b = e.target.closest('button[data-i]'); if (!b) return; R.pilot = +b.dataset.i; SFX.click(); paintPilots(); };
 q('rBack').onclick = () => { SFX.click(); show('rSetup'); };
-q('rStart').onclick = () => { SFX.click(); launch(); };
+q('rStart').onclick = () => { SFX.click(); if (R.ctl === 'incliner') tiltAsk(); launch(); };
 q('rPauseBtn').onclick = () => pause(true);
 q('rResetBtn').onclick = () => respawn();
 q('rResume').onclick = () => pause(false);
@@ -776,10 +791,12 @@ async function mpEnter(code, create) {
     const mine = ref.child('players/' + u.uid);
     await mine.set({ n: (u.displayName || (u.email || 'Joueur').split('@')[0]).split(' ')[0].slice(0, 14), p: R.pilot, j: firebase.database.ServerValue.TIMESTAMP });
     mine.onDisconnect().remove(); ref.child('pos/' + u.uid).onDisconnect().remove(); if (MP.host) ref.onDisconnect().remove();
-    ref.child('players').on('value', x => { if (!MP) return; MP.players = x.val() || {}; mpPaint(); });
+    ref.child('players').on('value', x => { if (!MP) return; MP.players = x.val() || {}; mpPaint(); mpHostGo(); });
     ref.child('state').on('value', x => { if (!MP) return; const st = x.val();
-      if (st === null) { if (!S || !S.started) { mpLeave(); mpMsg("L'hôte a fermé la partie."); } return; }
+      if (st === null) { if (!S || !S.started) { mpLeave(); mpMsg("L'hôte a fermé la partie."); if (S && S.lights) S.lights(700); } return; }
       if (st === 'go' && !MP.started) { MP.started = true; launch(); } });
+    ref.child('startAt').on('value', x => { if (!MP) return; MP.startAt = x.val(); mpSync(); });
+    db.ref('.info/serverTimeOffset').on('value', x => { if (MP) MP.off = x.val() || 0; });
     const pos = x => { if (MP && x.key !== MP.uid) MP.remote[x.key] = { ...x.val(), rx: Date.now() }; };
     ref.child('pos').on('child_added', pos); ref.child('pos').on('child_changed', pos);
     q('mpStart').hidden = true; q('mpLobby').hidden = false; mpMsg('');
@@ -796,9 +813,22 @@ function mpPaint() {
   q('mpGo').hidden = !MP.host; q('mpGo').disabled = list.length < 2; q('mpGo').textContent = list.length < 2 ? 'En attente des joueurs…' : `Lancer la course (${list.length} joueurs)`;
   q('mpWait').hidden = MP.host;
 }
+/* départ commun : chaque joueur dit « prêt » quand son circuit est chargé ; l'hôte attend tout le monde (20 s au plus)
+   puis inscrit l'heure du serveur ; chacun lance les feux 1,5 s après cette heure, sur sa propre horloge recalée */
+function mpReady() { if (!MP) return; MP.readyAt = Date.now(); MP.ref.child('players/' + MP.uid + '/r').set(1).catch(() => { /* réseau */ });
+  clearTimeout(MP.waitT); MP.waitT = setTimeout(() => mpHostGo(true), 20000); mpSync(); mpHostGo(); }
+function mpHostGo(force) {
+  if (!MP || !MP.host || !MP.started || MP.startAt || !MP.readyAt) return;
+  if (!force && !mpOrder().every(([, p]) => p.r)) return;
+  MP.startAt = -1; MP.ref.child('startAt').set(firebase.database.ServerValue.TIMESTAMP).catch(() => { MP.startAt = 0; });
+}
+function mpSync() {
+  if (!MP || !(MP.startAt > 0) || !S || !S.lights) return; clearTimeout(MP.waitT);
+  S.lights(MP.startAt + (MP.off || 0) + 1500 - Date.now());
+}
 function mpLeave() {
-  if (!MP) return; const m = MP; MP = null;
-  try { m.ref.child('players').off(); m.ref.child('state').off(); m.ref.child('pos').off();
+  if (!MP) return; const m = MP; MP = null; clearTimeout(m.waitT);
+  try { m.ref.child('players').off(); m.ref.child('state').off(); m.ref.child('pos').off(); m.ref.child('startAt').off(); m.ref.root.child('.info/serverTimeOffset').off();
     if (m.host && !m.started) m.ref.remove(); else { m.ref.child('players/' + m.uid).remove(); m.ref.child('pos/' + m.uid).remove(); } } catch (e) { /* réseau */ }
   q('mpStart').hidden = false; q('mpLobby').hidden = true;
 }

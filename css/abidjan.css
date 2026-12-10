@@ -529,8 +529,14 @@ kbd{display:inline-block;min-width:20px;padding:1px 5px;margin-right:2px;border:
 /* ---------- commandes tactiles ---------- */
 .r-touch{position:absolute;inset:auto 0 0 0;display:flex;justify-content:space-between;align-items:flex-end;padding:0 max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));pointer-events:none}
 .r-touch div{display:flex;gap:10px;align-items:flex-end}
-.r-touch button{pointer-events:auto;width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(11,29,38,.55);color:#fff;font-size:1.2rem;touch-action:none;-webkit-user-select:none;user-select:none}
-.r-touch button.gas{width:82px;height:82px;background:rgba(247,127,0,.75)}
+.r-touch button{pointer-events:auto;width:72px;height:72px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(11,29,38,.55);color:#fff;font-size:1.45rem;touch-action:none;-webkit-user-select:none;user-select:none}
+.r-touch button.t-dir[data-k=left],.r-touch button.t-dir[data-k=right]{width:96px;height:96px;font-size:1.9rem}
+.r-touch div:first-child{gap:16px}
+.r-touch button.gas{width:104px;height:104px;font-size:2rem;background:rgba(247,127,0,.75)}
+.r-touch button.t-brake{display:none;width:96px;height:96px;font-size:1.9rem}
+.r-tilt .r-touch button.t-dir{display:none}
+.r-tilt .r-touch button.t-brake{display:block}
+.r-tilt .h-steer{pointer-events:none}
 .r-touch button.on{background:#f77f00}
 @media (max-width:900px){
   .h-help,.h-mini{display:none}
@@ -576,9 +582,10 @@ kbd{display:inline-block;min-width:20px;padding:1px 5px;margin-right:2px;border:
   .r-act{position:sticky;bottom:-16px;z-index:2;margin:0 -16px -16px;padding:12px 16px;background:var(--surface-solid);border-top:1px solid var(--rule)}
   .r-touch div:last-child{display:grid;grid-template-columns:auto auto;gap:8px;justify-items:center;align-items:end}
 }
-@media (max-width:480px){
-  .r-touch button{width:56px;height:56px}
-  .r-touch button.gas{width:72px;height:72px}
+@media (max-height:420px){
+  .r-touch button{width:64px;height:64px}
+  .r-touch button.t-dir[data-k=left],.r-touch button.t-dir[data-k=right],.r-touch button.t-brake{width:88px;height:88px}
+  .r-touch button.gas{width:92px;height:92px}
 }
 
 /* commune affichée dans le bandeau « en direct » */
