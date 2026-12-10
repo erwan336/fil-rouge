@@ -295,7 +295,10 @@ const carHit = (o, dx, dy) => { const s = Math.sin(o.h), k = Math.cos(o.h), al =
   if (de >= 2.2 || de <= 0) return null;
   const gx = al * .25, gy = la, g = Math.hypot(gx, gy) || 1, push = (2.2 - de) * .6;
   return { px: (gx * s + gy * k) / g * push, py: (gx * k - gy * s) / g * push, push, al }; };
-const aiXY = a => { const c = at(a.dist), t = tanAt(a.dist); return { x: c[0] + t[1] * a.lat, y: c[1] - t[0] * a.lat, h: headOf(t), v: a.v }; };
+/* position et direction exactes le long de la piste (interpolées entre deux points) : les adversaires avancent sans à-coups */
+const atS = s => { const f = s / STEP, i = Math.floor(f), k = f - i, p = P[wrap(i)], q = P[wrap(i + 1)]; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; };
+const tanS = s => { const f = s / STEP, i = Math.floor(f), k = f - i, p = TAN[wrap(i)], q = TAN[wrap(i + 1)], x = p[0] + (q[0] - p[0]) * k, y = p[1] + (q[1] - p[1]) * k, m = Math.hypot(x, y) || 1; return [x / m, y / m]; };
+const aiXY = a => { const c = atS(a.dist), t = tanS(a.dist); return { x: c[0] + t[1] * a.lat, y: c[1] - t[0] * a.lat, h: headOf(t), v: a.v }; };
 const boxXY = b => { const c = at(b.s), t = tanAt(b.s); return [c[0] + t[1] * b.o, c[1] - t[0] * b.o]; };
 
 function newRace() {
