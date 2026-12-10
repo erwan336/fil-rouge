@@ -14,3 +14,10 @@
     Content-Security-Policy = "frame-ancestors 'self' vscode-webview: vscode-file:"   # seul l'aperçu de l'éditeur VS Code peut aussi l'afficher
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+
+# Lien entre l'application Android (Play Store) et le site
+[[headers]]
+  for = "/.well-known/assetlinks.json"
+  [headers.values]
+    Content-Type = "application/json"
+    Access-Control-Allow-Origin = "*"

@@ -3,3 +3,9 @@ Thumbs.db
 *.tmp
 .claude/
 skills-lock.json
+
+# Clé de signature Android : ne jamais publier
+*.keystore
+signing-key-info.txt
+*.aab
+*.apk

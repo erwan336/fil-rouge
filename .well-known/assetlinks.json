@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.erwangeo.abidjan",
+        "sha256_cert_fingerprints": ["74:CB:B0:29:CE:BB:32:72:E7:FD:B0:69:8D:79:AF:66:53:58:68:11:C3:49:A6:26:B8:95:80:7E:D6:7A:6E:26"]
+      }
+    }]
