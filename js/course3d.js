@@ -10,12 +10,12 @@
 const Race3D = (() => {
   if (typeof THREE === 'undefined') return null;
   const T = THREE, CI = [0xf77f00, 0xffffff, 0x009e60];             // orange, blanc, vert
-  let renderer, scene, cam, canvas, builtId = null, nbSrc = 0, karts = [], boxes = [], me = null, flame = null, t0 = 0, waterTex = null, lastT = 0, avg = 16, tuneT = 0;
+  let renderer, scene, cam, canvas, builtId = null, nbSrc = 0, karts = [], boxes = [], me = null, flame = null, t0 = 0, waterTex = null, lastT = 0, tuneT = 0, nFr = 0, nSlow = 0, calm = 0, raised = false, locked = false, PR0 = 1;
   let CURVY = [], wave = null;
   /* lumière réaliste : vraies ombres portées (sauf petits téléphones), soleil visible, ciel selon l'heure d'Abidjan */
   const SHADOW = !matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 4) >= 6;
   let WX = 'jour', stars = null, drops = null, glows = [];      // ambiance : jour, nuit ou pluie
-  let sun = null, sunDisk = null; const SUN_OFF = new T.Vector3(), SUN_DIR = new T.Vector3();                                       // wave : drapeaux agités par le public
+  let sun = null, sunDisk = null; const SUN_OFF = new T.Vector3(), SUN_DIR = new T.Vector3(), SUN_R = new T.Vector3(), SUN_U = new T.Vector3(); let SUN_TS = 0;                                       // wave : drapeaux agités par le public
   const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P3 = new T.Vector3(), S1 = new T.Vector3(1, 1, 1);
   const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(20261201);
 
@@ -62,6 +62,12 @@ const Race3D = (() => {
   }
   const place = (im, i, x, y, z, yaw = 0, k = 1) => { E.set(0, yaw, 0); Q.setFromEuler(E); P3.set(x, y, z); M.compose(P3, Q, new T.Vector3(k, k, k)); im.setMatrixAt(i, M); };
 
+  /* assemble plusieurs formes simples en une seule (positions, normales, et couleurs par sommet si elles existent) */
+  const bake = (geo, x = 0, y = 0, z = 0) => { const g = geo.toNonIndexed(); geo.dispose(); g.translate(x, y, z); return g; };
+  const join = list => { const n = list.reduce((a, q) => a + q.attributes.position.count, 0), hasC = !!list[0].attributes.color, Pp = new Float32Array(n * 3), Nn = new Float32Array(n * 3), Cc = hasC ? new Float32Array(n * 3) : null; let o = 0;
+    list.forEach(q => { Pp.set(q.attributes.position.array, o); Nn.set(q.attributes.normal.array, o); if (hasC) Cc.set(q.attributes.color.array, o); o += q.attributes.position.count * 3; q.dispose(); });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(Pp, 3)); g.setAttribute('normal', new T.BufferAttribute(Nn, 3)); if (hasC) g.setAttribute('color', new T.BufferAttribute(Cc, 3)); return g; };
+
   /* ---------- le décor ---------- */
   function dispose() {                                 // libère la mémoire du décor précédent (changement de circuit)
     if (!scene) return;
@@ -73,7 +79,7 @@ const Race3D = (() => {
     if (!SHADOW) return;
     scene.traverse(o => { if (!o.isMesh || !o.material || o.material.isMeshBasicMaterial) return;
       o.receiveShadow = true; const b = o.isInstancedMesh ? (o.geometry.computeBoundingBox(), o.geometry.boundingBox) : new T.Box3().setFromObject(o);
-      o.castShadow = b.max.y - b.min.y > .5 && b.max.y - b.min.y < 200; });                // le sol et la lagune (plats) ne portent pas d'ombre
+      o.castShadow = !o.userData.noShadow && b.max.y - b.min.y > .5 && b.max.y - b.min.y < 200; });                // le sol et la lagune (plats) ne portent pas d'ombre
   }
   function build(P, TAN, HALF, buildings, water, texts) {
     dispose();
@@ -86,9 +92,9 @@ const Race3D = (() => {
     scene.fog = night ? new T.Fog(0x0c1830, 90, 560) : rain ? new T.Fog(0x9ca5ac, 50, 380) : new T.Fog(gold ? 0xf1c696 : 0xd8e8ef, 180, 820);
     scene.add(night ? new T.HemisphereLight(0x6f86b8, 0x141820, .34) : rain ? new T.HemisphereLight(0xd2dbe1, 0x6a675f, .66) : new T.HemisphereLight(gold ? 0xffe0bd : 0xe2efff, gold ? 0x7d6048 : 0xb3a486, gold ? .34 : .4));
     sun = night ? new T.DirectionalLight(0x9fb4ff, .32) : rain ? new T.DirectionalLight(0xdfe6ea, .28) : new T.DirectionalLight(gold ? 0xffb36e : 0xfff1d8, gold ? 1.05 : 1);
-    SUN_OFF.set(gold ? -280 : -230, gold ? 110 : 230, gold ? -40 : -70); SUN_DIR.copy(SUN_OFF).normalize();
+    SUN_OFF.set(gold ? -280 : -230, gold ? 110 : 230, gold ? -40 : -70); SUN_DIR.copy(SUN_OFF).normalize(); SUN_R.set(0, 1, 0).cross(SUN_DIR).normalize(); SUN_U.copy(SUN_DIR).cross(SUN_R); SUN_TS = 0;
     if (SHADOW && !rain) { sun.castShadow = true; const sc = sun.shadow.camera, big = !matchMedia('(pointer: coarse)').matches;
-      sun.shadow.mapSize.set(big ? 2048 : 1024, big ? 2048 : 1024); sc.left = sc.bottom = -75; sc.right = sc.top = 75; sc.near = 10; sc.far = 900; sc.updateProjectionMatrix();
+      sun.shadow.mapSize.set(big ? 2048 : 1024, big ? 2048 : 1024); SUN_TS = 150 / (big ? 2048 : 1024); sc.left = sc.bottom = -75; sc.right = sc.top = 75; sc.near = 10; sc.far = 900; sc.updateProjectionMatrix();
       sun.shadow.bias = -.0012; sun.shadow.normalBias = .45; }
     scene.add(sun, sun.target);
     sunDisk = new T.Sprite(new T.SpriteMaterial({ map: canvasTex(128, 128, (g, w) => { const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
@@ -272,13 +278,20 @@ const Race3D = (() => {
     for (let i = 0; i < N; i++) [-1, 1].forEach((s, si) => [[1.5, 1.4, 1], [3.2, 1.6, .55]].forEach(([o, spread, kk]) => {
       if (fans.length >= FMAX || rnd() >= (i < 70 || i > N - 45 || CURVY[i] ? .85 : .5) * kk) return;
       const off = Math.min(o + rnd() * spread, walkW[si][i] - .4); if (off < 1.3) return;
-      const p = xy(i, s * (HALF + off)); if (!onTrack(p[0], p[1], HALF + 1.2) && dry(p[0], p[1])) fans.push([p[0], p[1], rnd(), hd(i)]); }));
-    const legs = new T.InstancedMesh(new T.CylinderGeometry(.19, .21, .82, 6).translate(0, .41, 0), new T.MeshLambertMaterial(), fans.length);
-    const torsos = new T.InstancedMesh(new T.CylinderGeometry(.2, .27, .64, 6).translate(0, 1.13, 0), new T.MeshLambertMaterial(), fans.length);
-    const heads = new T.InstancedMesh(new T.SphereGeometry(.19, 8, 6).translate(0, 1.62, 0), new T.MeshLambertMaterial(), fans.length);
+      const p = xy(i, s * (HALF + off)); if (!onTrack(p[0], p[1], HALF + 1.2) && dry(p[0], p[1])) { const n = nrm(i); fans.push([p[0], p[1], rnd(), hd(i), Math.atan2(-s * n[0], s * n[1])]); } }));
+    /* spectateurs aux proportions humaines : deux jambes, buste avec manches, tête avec cheveux, avant-bras ; ils regardent la piste */
+    const cyl = (rt, rb, h, seg, x, y, z, open = true, rz = 0, sz = 1) => { const g = new T.CylinderGeometry(rt, rb, h, seg, 1, open); if (sz !== 1) g.scale(1, 1, sz); if (rz) g.rotateZ(rz); return bake(g, x, y, z); };
+    const plain = g => { g.setAttribute('color', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); return g; };
+    const headG = bake(new T.SphereGeometry(.115, 6, 4).scale(1, 1.14, 1), 0, 1.6, 0), hp = headG.attributes.position, hc = new Float32Array(hp.count * 3);
+    for (let k = 0; k < hp.count; k++) hc.fill(hp.getY(k) > 1.645 || (hp.getZ(k) < -.035 && hp.getY(k) > 1.55) ? .14 : 1, k * 3, k * 3 + 3);      // cheveux : dessus et arrière du crâne
+    headG.setAttribute('color', new T.BufferAttribute(hc, 3));
+    const legs = new T.InstancedMesh(join([-1, 1].map(q => cyl(.075, .055, .86, 5, q * .085, .43, 0))), new T.MeshLambertMaterial(), fans.length);
+    const torsos = new T.InstancedMesh(join([cyl(.2, .155, .58, 7, 0, 1.15, 0, false, 0, .6), ...[-1, 1].map(q => cyl(.052, .046, .3, 4, q * .245, 1.26, 0, true, q * .14))]), new T.MeshLambertMaterial(), fans.length);
+    const heads = new T.InstancedMesh(join([headG, plain(cyl(.045, .05, .1, 5, 0, 1.47, 0)), ...[-1, 1].map(q => plain(cyl(.04, .034, .34, 4, q * .29, .97, .03, true, q * .1)))]), new T.MeshLambertMaterial({ vertexColors: true }), fans.length);
+    heads.userData.noShadow = true;                    // tête et avant-bras sans ombre portée : aussi léger qu'avant
     const shirts = [0xf77f00, 0xffffff, 0x009e60, 0xe0b84f, 0x3f8fb5, 0xc0573e, 0x7a6f9b, 0xf77f00, 0x009e60], pants = [0x1f2a33, 0x2b3a55, 0x3b2f2a, 0x4a4f55], skins = [0x5a3a22, 0x7a4f2e, 0x4a2f1c, 0x8b5a34];
     const flagged = [];
-    fans.forEach((f, i) => { const k = .9 + f[2] * .22; [legs, torsos, heads].forEach(im => place(im, i, f[0], KERB, -f[1], 0, k));
+    fans.forEach((f, i) => { const k = .9 + f[2] * .22; [legs, torsos, heads].forEach(im => place(im, i, f[0], KERB, -f[1], f[4] + (f[2] - .5) * .9, k));
       legs.setColorAt(i, col(pants[i % pants.length])); torsos.setColorAt(i, col(shirts[(i * 7) % shirts.length])); heads.setColorAt(i, col(skins[i % skins.length]));
       if ((i * 13) % 10 < 2) flagged.push([f[0] + .22, f[1], KERB + 1.25 * k, -f[3] + (i % 2 ? Math.PI / 2 : -Math.PI / 2), rnd() * 6.28]); });
     scene.add(legs, torsos, heads);
@@ -367,20 +380,11 @@ const Race3D = (() => {
   function envTex() {
     if (envT && envWX === WX) return envT; if (envT) envT.dispose(); envWX = WX;
     const night = WX === 'nuit', rain = WX === 'pluie';
-    envT = canvasTex(512, 256, (g, w, h) => {
-      let s = g.createLinearGradient(0, 0, 0, h / 2);
-      (night ? ['#04060d', '#0c1326', '#1b2742'] : rain ? ['#6f7a82', '#98a2a9', '#c3cacf'] : ['#1f6fd0', '#6fb0ee', '#e6f2fc']).forEach((c, k) => s.addColorStop(k / 2, c));
-      g.fillStyle = s; g.fillRect(0, 0, w, h / 2);
-      if (!night) { g.fillStyle = rain ? 'rgba(225,230,233,.5)' : 'rgba(255,255,255,.85)';
-        for (let k = 0; k < 9; k++) { const x = (k * 61 + 20) % w, y = 28 + (k * 37) % 56; g.beginPath(); g.ellipse(x, y, 34 + (k % 3) * 12, 9 + (k % 2) * 4, 0, 0, 7); g.fill(); } }
-      for (let x = 0, k = 0; x < w; k++) { const bw = 14 + (k * 7) % 22, bh = 8 + (k * 13) % 26;                  // immeubles à l'horizon
-        g.fillStyle = night ? '#0a0d14' : ['#b9a58c', '#8f9aa3', '#c9b79f', '#77818a'][k % 4]; g.fillRect(x, h / 2 - bh, bw, bh);
-        if (night) { g.fillStyle = '#ffd98a'; for (let q = 0; q < 3; q++) g.fillRect(x + 3 + q * 5, h / 2 - bh + 3 + (q * 5) % (bh - 4), 2, 2); }
-        x += bw + (k % 3 ? 0 : 6); }
-      s = g.createLinearGradient(0, h / 2, 0, h);
-      (night ? ['#14171c', '#07080a'] : rain ? ['#5c6063', '#2c2f31'] : ['#74777a', '#33363a']).forEach((c, k) => s.addColorStop(k, c));
-      g.fillStyle = s; g.fillRect(0, h / 2, w, h / 2);
-    });
+    envT = canvasTex(64, 128, (g, w, h) => {              // dégradé doux, sans détail : les reflets ne scintillent pas quand la voiture bouge
+      const q = g.createLinearGradient(0, 0, 0, h);
+      (night ? [[0, '#05070f'], [.46, '#1b2742'], [.5, '#2a3350'], [.54, '#14171c'], [1, '#07080a']] : rain ? [[0, '#6f7a82'], [.46, '#c3cacf'], [.5, '#aab1b6'], [.56, '#5c6063'], [1, '#2c2f31']]
+        : [[0, '#1f6fd0'], [.4, '#9ccbf2'], [.49, '#eef6fc'], [.52, '#b9b4a6'], [.58, '#74777a'], [1, '#33363a']]).forEach(([k, c]) => q.addColorStop(k, c));
+      g.fillStyle = q; g.fillRect(0, 0, w, h); });
     envT.mapping = T.EquirectangularReflectionMapping; return envT;
   }
   function carBodyGeo() {
@@ -406,7 +410,7 @@ const Race3D = (() => {
     for (let i = 0; i < N - 1; i++) { const zm = (zs[i] + zs[i + 1]) / 2;
       for (let k = 0; k < R; k++) { const k2 = (k + 1) % R, a = i * R + k, b = (i + 1) * R + k, c = i * R + k2, d = (i + 1) * R + k2;
         I[matOf(k < 11 ? k : 21 - k, zm)].push(a, c, b, b, c, d); } }
-    const cf = N * R, cr = cf + 1; pos.push(0, (bot(zs[0]) + top(zs[0])) / 2, zs[0] - .02, 0, (bot(zs[N - 1]) + top(zs[N - 1])) / 2, zs[N - 1] + .02);
+    const cf = N * R, cr = cf + 1; pos.push(0, (bot(zs[0]) + top(zs[0])) / 2, zs[0], 0, (bot(zs[N - 1]) + top(zs[N - 1])) / 2, zs[N - 1]);
     for (let k = 0; k < R; k++) { const k2 = (k + 1) % R; I[0].push(cf, k2, k, cr, (N - 1) * R + k, (N - 1) * R + k2); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     let o = 0; I.forEach((ix, m) => { g.addGroup(o, ix.length, m); o += ix.length; }); g.setIndex([].concat(...I)); g.computeVertexNormals();
@@ -415,17 +419,13 @@ const Race3D = (() => {
   /* formes et matières communes à toutes les voitures (créées une seule fois) */
   function carShared() {
     if (carS) return carS;
-    const bake = (geo, x, y, z) => { const g = geo.toNonIndexed(); g.translate(x, y, z); geo.dispose(); return g; };
-    const join = list => { const n = list.reduce((s, q) => s + q.attributes.position.count, 0), P = new Float32Array(n * 3), Nn = new Float32Array(n * 3); let o = 0;
-      list.forEach(q => { P.set(q.attributes.position.array, o); Nn.set(q.attributes.normal.array, o); o += q.attributes.position.count * 3; q.dispose(); });
-      const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(Nn, 3)); return g; };
     const box = (w, h, d, x, y, z) => bake(new T.BoxGeometry(w, h, d), x, y, z), both = f => [f(-1), f(1)];
-    const trim = join([box(.56, .11, .04, 0, .445, -2.09), box(1.36, .025, .22, 0, .245, -1.98),                 // calandre, lame avant
+    const trim = join([box(.56, .11, .04, 0, .445, -2.095), box(1.36, .025, .22, 0, .245, -1.98),                 // calandre, lame avant
       box(1.38, .025, .24, 0, 1.11, 1.88), ...both(s => box(.025, .1, .28, s * .69, 1.08, 1.88)), ...both(s => box(.04, .13, .09, s * .36, 1.04, 1.86)),   // aileron
       ...both(s => bake(new T.CylinderGeometry(.05, .05, .12, 10).rotateX(Math.PI / 2), s * .4, .41, 2.08))]);  // échappements
     const mirrors = join(both(s => box(.1, .075, .15, s * .95, .93, -.5)));
-    const tail = join([box(1.16, .05, .05, 0, .8, 2.085), ...both(s => box(.26, .11, .05, s * .46, .8, 2.087))]);
-    const head = join(both(s => box(.3, .05, .05, s * .4, .53, -2.085)));
+    const tail = join([box(1.16, .07, .05, 0, .8, 2.09), ...both(s => box(.3, .13, .05, s * .44, .8, 2.093))]);
+    const head = join(both(s => box(.3, .07, .05, s * .4, .525, -2.09)));
     /* roue : pneu + jante alliage dessinée (5 branches), une seule matière */
     const wheel = new T.CylinderGeometry(WR, WR, .25, 22).rotateZ(Math.PI / 2), uv = wheel.attributes.uv, nrm = wheel.attributes.normal;
     for (let k = 0; k < uv.count; k++) if (Math.abs(nrm.getX(k)) < .5) uv.setXY(k, .02, .02);                  // bande de roulement : gomme unie
@@ -437,22 +437,25 @@ const Race3D = (() => {
       g.fillStyle = '#5d6369'; g.beginPath(); g.arc(0, 0, 25, 0, 7); g.fill();                                  // disque de frein
       g.fillStyle = sil; for (let k = 0; k < 5; k++) { g.save(); g.rotate(k * Math.PI * .4); g.beginPath(); g.moveTo(-7, -6); g.lineTo(-4.5, -42); g.lineTo(4.5, -42); g.lineTo(7, -6); g.closePath(); g.fill(); g.restore(); }
       g.beginPath(); g.arc(0, 0, 10, 0, 7); g.fill(); g.fillStyle = '#23272b'; g.beginPath(); g.arc(0, 0, 4, 0, 7); g.fill(); });
-    const blobT = canvasTex(64, 64, g => { const r = g.createRadialGradient(32, 32, 6, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,.7)'); r.addColorStop(.6, 'rgba(0,0,0,.45)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+    /* jante vue à grande vitesse : les branches se fondent (sinon elles clignotent) */
+    const blurT = canvasTex(64, 64, g => { g.fillStyle = '#16181b'; g.fillRect(0, 0, 64, 64); const q = g.createRadialGradient(32, 32, 0, 32, 32, 22.5);
+      [[0, '#9aa1a8'], [.2, '#7b8289'], [.5, '#4d5258'], [.82, '#70777e'], [.93, '#c9ced3'], [1, '#8d949b']].forEach(([k, c]) => q.addColorStop(k, c)); g.fillStyle = q; g.beginPath(); g.arc(32, 32, 22.5, 0, 7); g.fill(); });
+    const blobT = canvasTex(64, 64, g => { const r = g.createRadialGradient(32, 32, 4, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,.75)'); r.addColorStop(.55, 'rgba(0,0,0,.6)'); r.addColorStop(.82, 'rgba(0,0,0,.18)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
     return carS = { body: carBodyGeo(), trim, mirrors, tail, head, wheel,
-      blob: new T.PlaneGeometry(2.5, 5).rotateX(-Math.PI / 2), plate: new T.PlaneGeometry(.38, .23),
-      glassM: new T.MeshPhongMaterial({ color: 0x0a1014, specular: 0x666666, shininess: 110, combine: T.MixOperation, reflectivity: .36 }),
-      darkM: new T.MeshLambertMaterial({ color: 0x15181b }), wheelM: new T.MeshLambertMaterial({ map: rimT }),
+      blob: new T.PlaneGeometry(2.25, 4.85).rotateX(-Math.PI / 2), plate: new T.PlaneGeometry(.38, .23),
+      glassM: new T.MeshPhongMaterial({ color: 0x0a1014, specular: 0x3a3a3a, shininess: 50, combine: T.MixOperation, reflectivity: .3 }),
+      darkM: new T.MeshLambertMaterial({ color: 0x15181b }), wheelM: new T.MeshLambertMaterial({ map: rimT }), wheelFastM: new T.MeshLambertMaterial({ map: blurT }),
       tailM: new T.MeshBasicMaterial({ color: 0xb3161b }), headM: new T.MeshBasicMaterial({ color: 0xf3f7ff }),
-      blobM: new T.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false, opacity: .8 }), plateM: new T.MeshBasicMaterial({ map: flagTex() }) };
+      blobM: new T.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false, opacity: .8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), plateM: new T.MeshBasicMaterial({ map: flagTex() }) };
   }
   function kart(p, mine) {
     const S = carShared(), env = envTex(), g = new T.Group(), k = WX === 'nuit' ? .45 : 1;
-    const paint = c => new T.MeshPhongMaterial({ color: new T.Color(c), specular: 0x6e6e6e, shininess: 60, envMap: env, combine: T.AddOperation, reflectivity: .13 * k });
-    if (S.glassM.envMap !== env) { S.glassM.envMap = env; S.glassM.reflectivity = .36 * k; S.glassM.needsUpdate = true; }
+    const paint = c => new T.MeshPhongMaterial({ color: new T.Color(c), specular: 0x505050, shininess: 45, envMap: env, combine: T.AddOperation, reflectivity: .15 * k });
+    if (S.glassM.envMap !== env) { S.glassM.envMap = env; S.glassM.reflectivity = .3 * k; S.glassM.needsUpdate = true; }
     const body = paint(p.body), add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
     add(S.body, [body, S.glassM, S.darkM, paint(p.acc)]); add(S.trim, S.darkM); add(S.mirrors, body); add(S.head, S.headM);
     g.userData.tail = add(S.tail, mine ? S.tailM.clone() : S.tailM);                 // feux arrière : ceux du joueur s'allument au freinage
-    add(S.plate, S.plateM, 0, .6, 2.106);
+    add(S.plate, S.plateM, 0, .6, 2.125);
     const front = [];
     g.userData.wheels = [[-WX0, AXF], [WX0, AXF], [-WX0, AXR], [WX0, AXR]].map(([x, z], i) => { const pv = new T.Group(); pv.position.set(x, WR, z); g.add(pv); if (i < 2) front.push(pv); const w = new T.Mesh(S.wheel, S.wheelM); pv.add(w); return w; });
     g.userData.front = front;
@@ -465,7 +468,7 @@ const Race3D = (() => {
     init(host) {
       if (renderer) return true;
       try { canvas = document.createElement('canvas'); canvas.className = 'r-3d'; canvas.hidden = true; host.prepend(canvas);
-        renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 1.75, devicePixelRatio || 1));
+        renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 1.75, devicePixelRatio || 1)); PR0 = renderer.getPixelRatio();
         renderer.shadowMap.enabled = SHADOW; renderer.shadowMap.type = T.PCFSoftShadowMap;
         // si la carte graphique décroche, on prévient la course (pause) et le décor sera reconstruit
         canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); builtId = null; dispatchEvent(new Event('race3d-lost')); }); }
@@ -489,7 +492,7 @@ const Race3D = (() => {
       const mat = new T.MeshLambertMaterial({ color: 0xffc93c, emissive: 0xb86a00, emissiveIntensity: .55, flatShading: true });
       boxes = boxPos.map(p => { const b = new T.Mesh(new T.BoxGeometry(1.5, 1.5, 1.5), mat); b.position.set(p[0], 1.4, -p[1]); scene.add(b); return b; });
       makeFx();
-      this.resize(); canvas.hidden = false; t0 = performance.now(); lastT = 0; avg = 16; tuneT = t0;
+      this.resize(); canvas.hidden = false; t0 = performance.now(); lastT = 0; tuneT = t0; nFr = nSlow = calm = 0;
     },
     hide() { if (canvas) canvas.hidden = true; },
     /** une image : st = { me:{x,y,h,v,steer,drift,boost}, cam, ai:[{x,y,h,v}], boxes:[visible ?], vmax } */
@@ -497,7 +500,7 @@ const Race3D = (() => {
       const t = (performance.now() - t0) / 1000;
       if (waterTex) { waterTex.offset.x = t * .012; waterTex.offset.y = t * .007; }       // la lagune scintille
       const put = (k, o, roll, i) => { k.position.set(o.x, 0, -o.y); k.rotation.set(0, -o.h, roll || 0);
-        k.userData.wheels.forEach(w => { w.rotation.x -= Math.min(.5, o.v * .045); }); };
+        const wm = o.v > 15 ? carS.wheelFastM : carS.wheelM; k.userData.wheels.forEach(w => { w.rotation.x -= Math.min(.5, o.v * .045); if (w.material !== wm) w.material = wm; }); };
       put(me, st.me, -(st.me.drift ? st.me.drift * .16 : st.me.steer * .07) * Math.min(1, st.me.v / 12), 0);
       me.rotation.y = -st.me.h - (st.me.drift ? st.me.drift * .35 : st.me.steer * .08);
       me.userData.front.forEach(pv => { pv.rotation.y = -st.me.steer * .38; });                    // les roues avant braquent
@@ -534,15 +537,21 @@ const Race3D = (() => {
       cam.lookAt(st.me.x + sx * 12, 0, -(st.me.y + cx * 12));
       const base = pt ? Math.min(100, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / cam.aspect) * 180 / Math.PI) : 64, fov = Math.min(112, base + k * 8 + (st.me.boost > 0 ? 8 : 0));   // portrait : on garde au moins 62° de large
       if (Math.abs(cam.fov - fov) > .2) { cam.fov += (fov - cam.fov) * .12; cam.updateProjectionMatrix(); }
-      if (sun) { sun.position.set(st.me.x + SUN_OFF.x, SUN_OFF.y, -st.me.y + SUN_OFF.z); sun.target.position.set(st.me.x, 0, -st.me.y); sun.target.updateMatrixWorld(); }
+      if (sun) { let tx = st.me.x, ty = 0, tz = -st.me.y;
+        if (SUN_TS) { const r = tx * SUN_R.x + tz * SUN_R.z, u = tx * SUN_U.x + tz * SUN_U.z, dr = Math.round(r / SUN_TS) * SUN_TS - r, du = Math.round(u / SUN_TS) * SUN_TS - u;   // ombres calées sur leur grille : elles ne scintillent plus quand on roule
+          tx += SUN_R.x * dr + SUN_U.x * du; ty = SUN_U.y * du; tz += SUN_R.z * dr + SUN_U.z * du; }
+        sun.position.set(tx + SUN_OFF.x, ty + SUN_OFF.y, tz + SUN_OFF.z); sun.target.position.set(tx, ty, tz); sun.target.updateMatrixWorld(); }
       if (sunDisk) sunDisk.position.copy(cam.position).addScaledVector(SUN_DIR, 1500);
       if (stars) stars.position.copy(cam.position);
       if (drops) { drops.position.set(cam.position.x, cam.position.y - 12, cam.position.z); const a = drops.geometry.attributes.position, d = 38 * Math.min(.05, lastT ? (performance.now() - lastT) / 1000 : .016);
         for (let k = 0; k < a.count; k += 2) { let y = a.getY(k) - d; if (y < 0) y += 40; a.setY(k, y); a.setY(k + 1, y - .9); } a.needsUpdate = true; }
       renderer.render(scene, cam);
-      // qualité adaptative : si les images sont trop lentes, on allège la définition pour rester fluide
-      const now = performance.now(); if (lastT) avg = avg * .94 + (now - lastT) * .06; lastT = now;
-      if (now - tuneT > 2000) { tuneT = now; const pr = renderer.getPixelRatio(); if (avg > 22 && sun && sun.castShadow && !window.AQ_HQ) { sun.castShadow = false; } else if (avg > 22 && pr > .8) { renderer.setPixelRatio(Math.max(.75, pr - .25)); this.resize(); } }
+      // qualité adaptative : part d'images lentes sur 2,5 s (un à-coup isolé ne compte pas). Si l'appareil peine on allège ; s'il a de la marge, la netteté revient.
+      const now = performance.now(), ms = lastT ? now - lastT : 16; lastT = now;
+      if (ms < 250) { nFr++; if (ms > 24) nSlow++; }
+      if (now - tuneT > 2500) { const slow = nFr > 30 && nSlow / nFr > .5, easy = nFr > 100 && nSlow / nFr < .04, pr = renderer.getPixelRatio(); tuneT = now; nFr = nSlow = 0;
+        if (slow) { calm = 0; if (sun && sun.castShadow && !window.AQ_HQ) sun.castShadow = false; else if (pr > .8) { if (raised) locked = true; renderer.setPixelRatio(Math.max(.75, pr - .25)); this.resize(); } }
+        else if (easy && !locked && pr < PR0 - .01 && ++calm >= 3) { calm = 0; raised = true; renderer.setPixelRatio(Math.min(PR0, pr + .25)); this.resize(); } }
     }
   };
 })();
