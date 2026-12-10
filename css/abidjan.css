@@ -902,3 +902,6 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
 .iti-stops button{background:none;border:0;padding:2px 0;color:var(--ink);text-align:left;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer;font:inherit}
 .iti-stops button:hover,.iti-stops button.on{color:var(--accent)}
 .iti-stops small{color:var(--muted)}
+
+.iti-tog{display:flex;align-items:center;gap:8px;font-size:.78rem;font-weight:600;cursor:pointer;padding:6px 2px}
+.iti-tog input{width:16px;height:16px;accent-color:var(--accent);margin:0}

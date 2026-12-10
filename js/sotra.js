@@ -297,10 +297,10 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
       .filter((o, i, all) => i === 0 || i === all.length - 1 || (o.n !== all[i - 1].n && o.n !== all[all.length - 1].n));   // même arrêt des deux côtés de la route : une seule fois
     return list;
   }
-  function stopList(l, x, y) {
+  function stopList(l, x, y, col) {
     const list = stopsBetween(l, x, y); if (list.length < 2) return '';
     return ` <details class="iti-stops"><summary>Voir les ${list.length} arrêts</summary><ol>${list.map((o, i) => { const nm = o.n;
-      return `<li><button data-stop="${o.s[0]},${o.s[1]}" data-nm="${esc(nm)}" data-col="${esc(l.color || '')}">${esc(nm)}</button>${i === 0 ? ' <small>montée</small>' : i === list.length - 1 ? ' <small>descente</small>' : ''}</li>`; }).join('')}</ol></details>`;
+      return `<li><button data-stop="${o.s[0]},${o.s[1]}" data-nm="${esc(nm)}" data-col="${esc(col || l.color || '')}">${esc(nm)}</button>${i === 0 ? ' <small>montée</small>' : i === list.length - 1 ? ' <small>descente</small>' : ''}</li>`; }).join('')}</ol></details>`;
   }
   function nStops(l, x, y) { const sb = stopsBetween(l, x, y); if (sb.length > 1) return sb.length - 1; const a = sOn(l, x.p), b = sOn(l, y.p), lo = Math.min(a, b), hi = Math.max(a, b); let n = 0;
     l.stops.forEach(s => { const v = sOn(l, s); if (v > lo + .02 && v <= hi + .02) n++; }); return Math.max(1, n); }
@@ -317,6 +317,7 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
     mA && mA.remove(); mB && mB.remove(); mA = mB = null; pA = pB = null; pick = 0; opts = []; dim(false);
     window.AQ_PICKING = false; document.body.classList.remove('picking');
     const src = map.getSource('iti'); if (src) src.setData({ type: 'FeatureCollection', features: [] });
+    const ss = map.getSource('iti-stops'); if (ss) ss.setData({ type: 'FeatureCollection', features: [] });
     document.getElementById('spItiRes').innerHTML = ''; ['itA', 'itB'].forEach(id => { document.getElementById(id).value = ''; });
     map.getCanvas().style.cursor = '';
   }
@@ -366,11 +367,11 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
       if (g.k === 'walk' && i === 0) { const gare = gareNear(g.b); out.push(`Marchez ${mn(g.d / WALK * 60)} min (${m(g.d)}) jusqu'${g.to.name ? `à l'arrêt « ${esc(g.to.name)} »` : (n => n ? `à la route, près de « ${esc(n)} »` : 'à la route la plus proche')(nearName(g.to.p))}${gare ? ` (${esc(gare)})` : ''}.`); }
       else if (g.k === 'walk' && g.mid) out.push(`Marchez ${mn(g.d / WALK * 60)} min (${m(g.d)}) jusqu'${g.to.name ? `à l'arrêt « ${esc(g.to.name)} »` : (n => n ? `à la route, près de « ${esc(n)} »` : 'à la route la plus proche')(nearName(g.to.p))}.`);
       else if (g.k === 'bus' && g.l.res) { const nm = RES_NAME[g.l.res], net = g.l.net.replace('Woro-woro', 'Wôrô-wôrô');
-        out.push(`${g.corr ? `<b>Correspondance</b> ${at(g.x)} : prenez` : `${cap(at(g.x))}, prenez`} ${g.l.res === 'bus' ? 'le' : 'un'} <b style="color:${g.l.color}">${esc(nm)}</b> « ${esc(g.l.name)} »${net && !/^monbus$/.test(net) ? ` (${esc(net)})` : ''} · environ ${mn(g.d / g.l.speed * 60)} min.${stopList(g.l, g.x, g.y)}`);
+        out.push(`${g.corr ? `<b>Correspondance</b> ${at(g.x)} : prenez` : `${cap(at(g.x))}, prenez`} ${g.l.res === 'bus' ? 'le' : 'un'} <b style="color:${g.col || g.l.color}">${esc(nm)}</b> « ${esc(g.l.name)} »${net && !/^monbus$/.test(net) ? ` (${esc(net)})` : ''} · environ ${mn(g.d / g.l.speed * 60)} min.${stopList(g.l, g.x, g.y, g.col)}`);
         out.push(`Descendez ${at(g.y)}.`); }
       else if (g.k === 'bus' && g.l.ferry) { out.push(`${g.corr ? '<b>Correspondance</b> : prenez' : 'Prenez'} le <b style="color:#0f8fb8">bateau-bus ${esc(g.l.op)} ${esc(g.l.ref)}</b> (${esc(g.l.name)}) · ${mn(g.d / 20 * 60)} min de traversée.`); out.push(`Descendez au ${esc(g.y.name || 'débarcadère')}.`); }
       else if (g.k === 'bus') { const dir = dirOf(g.l, g.x, g.y), n = nStops(g.l, g.x, g.y);
-        out.push(`${g.corr ? `<b>Correspondance</b> à « ${esc(g.x.name || 'arrêt')} » : prenez` : 'Prenez'} la <b style="color:${g.l.color}">ligne ${esc(g.l.ref)}</b>${dir ? ` direction ${esc(dir)}` : ''} · ${n} arrêt${n > 1 ? 's' : ''} · ${mn(g.d / BUS * 60)} min.${stopList(g.l, g.x, g.y)}`);
+        out.push(`${g.corr ? `<b>Correspondance</b> à « ${esc(g.x.name || 'arrêt')} » : prenez` : 'Prenez'} la <b style="color:${g.col || g.l.color}">ligne ${esc(g.l.ref)}</b>${dir ? ` direction ${esc(dir)}` : ''} · ${n} arrêt${n > 1 ? 's' : ''} · ${mn(g.d / BUS * 60)} min.${stopList(g.l, g.x, g.y, g.col)}`);
         out.push(`Descendez à « ${esc(g.y.name || 'arrêt')} ».`); }
       else if (g.k === 'walk') out.push(`Marchez ${mn(g.d / WALK * 60)} min (${m(g.d)}) jusqu'à votre destination.`);
     });
@@ -432,13 +433,33 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
     else if (!on && dimSaved) { dimSaved.forEach(([l, p, v]) => { if (map.getLayer(l)) map.setPaintProperty(l, p, v === undefined ? null : v); }); dimSaved = null;
       cv.style.display = ''; if (typeof carCanvas !== 'undefined') carCanvas.style.display = ''; document.body.classList.remove('iti-on'); }
   }
+  const LEG_PAL = ['#2a7fc0', '#e4572e', '#2f9d58', '#c99a10', '#8e44ad', '#d6336c'];
+  const hexRgb = c => /^#[0-9a-f]{6}$/i.test(c || '') ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : null;
+  const alike = (a, b) => { const p = hexRgb(a), q = hexRgb(b); return p && q ? Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 90 : a === b; };
+  function legColors(o) { if (o.k !== 'bus' || o.colored) return; const used = [];
+    o.legs.forEach(g => { if (g.k !== 'bus') return; let c = g.l.ferry ? '#0f8fb8' : g.l.color || '#13262f';
+      if (used.some(u => alike(u, c))) c = LEG_PAL.find(p => !used.some(u => alike(u, p))) || c; g.col = c; used.push(c); }); o.colored = true; }
+  /* arrêts du trajet affichés sur la carte (au choix de l'utilisateur, mémorisé) */
+  let showStops = (() => { try { return localStorage.getItem('aq-iti-stops') === '1'; } catch (e) { return false; } })();
+  function drawStops(o) {
+    const sf = [];
+    if (showStops && o && o.k === 'bus') o.legs.forEach(g => { if (g.k !== 'bus' || g.l.ferry) return;
+      stopsBetween(g.l, g.x, g.y).forEach((s, i, all) => sf.push({ type: 'Feature', properties: { c: g.col || g.l.color, n: s.n, e: i === 0 || i === all.length - 1 ? 1 : 0 }, geometry: { type: 'Point', coordinates: [s.s[0], s.s[1]] } })); });
+    if (!map.getSource('iti-stops')) {
+      map.addSource('iti-stops', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.addLayer({ id: 'iti-stop', type: 'circle', source: 'iti-stops', paint: { 'circle-radius': ['case', ['==', ['get', 'e'], 1], 7, 5], 'circle-color': ['get', 'c'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.2 } });
+      map.addLayer({ id: 'iti-stop-lbl', type: 'symbol', source: 'iti-stops', minzoom: 13.5, layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-max-width': 9 },
+        paint: { 'text-color': '#13262f', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } });
+    }
+    map.getSource('iti-stops').setData({ type: 'FeatureCollection', features: sf });
+  }
   function drawIti() { dim(true);
     const res = document.getElementById('spItiRes');
     if (opts[cur] && opts[cur].k === 'none') { const k = opts.findIndex(o => o.k !== 'none'); if (k >= 0) cur = k; }
     if (!opts.length) { res.innerHTML = '<p class="iti-note">Aucun trajet trouvé.</p>'; return; }
-    const o = opts[cur], feats = [];
+    const o = opts[cur], feats = []; legColors(o);
     if (o.k === 'bus') o.legs.forEach(g => { if (g.k === 'walk') feats.push({ type: 'Feature', properties: { k: 'walk', c: '#13262f' }, geometry: { type: 'LineString', coordinates: [g.a, g.b] } });
-      else feats.push({ type: 'Feature', properties: { k: 'bus', c: g.l.color, r: g.l.ferry ? 0 : 2 }, geometry: { type: 'LineString', coordinates: slice(g.l, sOn(g.l, g.x.p), sOn(g.l, g.y.p)) } }); });
+      else feats.push({ type: 'Feature', properties: { k: 'bus', c: g.col || g.l.color, r: g.l.ferry ? 0 : 2 }, geometry: { type: 'LineString', coordinates: slice(g.l, sOn(g.l, g.x.p), sOn(g.l, g.y.p)) } }); });
     else if (o.k === 'car') feats.push({ type: 'Feature', properties: { k: 'bus', c: o.vtc ? '#6a4fb3' : o.same ? '#2f9d58' : '#f77f00' }, geometry: { type: 'LineString', coordinates: o.car.line } });
     else if (o.k === 'gbaka') { feats.push({ type: 'Feature', properties: { k: o.gA.acc.woro ? 'bus' : 'walk', c: o.gA.acc.woro ? '#2f9d58' : '#13262f', r: 1 }, geometry: { type: 'LineString', coordinates: [pA, o.gA.p] } }, { type: 'Feature', properties: { k: 'bus', c: '#c99a10', r: 1 }, geometry: { type: 'LineString', coordinates: [o.gA.p, o.gB.p] } }, { type: 'Feature', properties: { k: o.gB.acc.woro ? 'bus' : 'walk', c: o.gB.acc.woro ? '#2f9d58' : '#13262f', r: 1 }, geometry: { type: 'LineString', coordinates: [o.gB.p, pB] } }); }
     else if (o.k === 'walk') feats.push({ type: 'Feature', properties: { k: 'walk', c: '#13262f' }, geometry: { type: 'LineString', coordinates: [pA, pB] } });
@@ -449,7 +470,7 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
       map.addLayer({ id: 'iti-walk', type: 'line', source: 'iti', filter: ['==', ['get', 'k'], 'walk'], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#13262f', 'line-width': 3, 'line-dasharray': [.5, 1.6] } });
       AQ_GLOW(map, 'iti', ['==', ['get', 'k'], 'bus'], 'iti-bus-halo');
     }
-    map.getSource('iti').setData({ type: 'FeatureCollection', features: feats });
+    map.getSource('iti').setData({ type: 'FeatureCollection', features: feats }); drawStops(o);
     // tronçons à pied : on suit les vraies rues et pistes (itinéraire piéton OpenStreetMap) au lieu de la ligne droite
     // tracés recalés sur les vraies rues : à pied (piéton), gbaka et woro-woro (voiture), bus (suit ses arrêts sur la route) ; le bateau reste sur l'eau
     const todo = feats.filter(f => f.properties.k === 'walk' || f.properties.r), mine = o;
@@ -461,6 +482,7 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
       f.geometry.coordinates = [a, ...r.line, b]; }))
       .then(() => { if (opts[cur] === mine && map.getSource('iti')) map.getSource('iti').setData({ type: 'FeatureCollection', features: feats }); });
     res.innerHTML = `<div class="iti-opts">${opts.map((x, i) => `<button data-o="${i}" class="${i === cur ? 'on' : ''}" ${x.k === 'none' ? 'disabled' : ''}><span>${esc(x.title)}${fare(x) ? `<small class="iti-fare">${fare(x)}</small>` : ''}</span><b>${x.k === 'none' ? '—' : mn(x.t) + ' min'}</b></button>`).join('')}</div>
+      ${o.k === 'bus' ? `<label class="iti-tog"><input type="checkbox" id="itStops"${showStops ? ' checked' : ''}> Afficher les arrêts sur la carte</label>` : ''}
       <ol class="iti-steps">${stepsOf(o).map(t => `<li>${t}</li>`).join('')}</ol>
       <button id="itShare" class="iti-share">Partager sur WhatsApp</button>
       <p class="iti-note">Temps estimés : attente moyenne de ${WAIT} min par bus ; voiture selon un trafic moyen, pas en direct. Prix estimés, à vérifier sur place.</p>`;
@@ -469,6 +491,8 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
     map.fitBounds(bb, { padding: innerWidth > 900 ? { top: 130, bottom: 60, left: 380, right: 320 } : { top: 100, bottom: 360, left: 30, right: 30 }, pitch: 40, duration: 1400 });
   }
   let stopPop = null;
+  panel.addEventListener('change', e => { if (e.target.id !== 'itStops') return; SFX.click(); showStops = e.target.checked;
+    try { localStorage.setItem('aq-iti-stops', showStops ? '1' : '0'); } catch (x) { /* rien */ } drawStops(opts[cur]); });
   panel.addEventListener('click', e => { const b = e.target.closest('button[data-stop]'); if (!b) return; SFX.click();
     const p = b.dataset.stop.split(',').map(Number); stopPop && stopPop.remove();
     map.flyTo({ center: p, zoom: Math.max(map.getZoom(), 16), duration: 900 });
