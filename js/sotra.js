@@ -288,7 +288,21 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
   const gareNear = p => { let best = null, bd = .25; (gares || []).forEach(g => { const d = kmD(p, [g[0], g[1]]); if (d < bd) { bd = d; best = g[3]; } }); return best; };
   const mn = x => Math.max(1, Math.round(x)), m = d => d < 1 ? Math.round(d * 100) * 10 + ' m' : d.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' km';
   function dirOf(l, x, y) { const parts = l.name.split(/\s*[→-]\s*/); if (parts.length < 2) return ''; return sOn(l, y.p) >= sOn(l, x.p) ? parts[parts.length - 1] : parts[0]; }
-  function nStops(l, x, y) { const a = sOn(l, x.p), b = sOn(l, y.p), lo = Math.min(a, b), hi = Math.max(a, b); let n = 0;
+  function stopsBetween(l, x, y) {                 // arrêts parcourus, dans l'ordre, montée et descente comprises
+    if (!l.stops || l.stops.length < 2) return [];
+    const a = sOn(l, x.p), b = sOn(l, y.p), lo = Math.min(a, b) + .03, hi = Math.max(a, b) - .03;
+    const mid = l.stops.map(s => ({ s, v: sOn(l, s) })).filter(o => o.v > lo && o.v < hi).sort((p, q) => (b >= a ? p.v - q.v : q.v - p.v));
+    const nm = (s, i) => s[2] || s.name || nearName(s.p || s) || 'Arrêt ' + (i + 1);
+    const list = [{ s: [x.p[0], x.p[1], x.name] }, ...mid, { s: [y.p[0], y.p[1], y.name] }].map((o, i) => ({ s: o.s, n: nm(o.s, i) }))
+      .filter((o, i, all) => i === 0 || i === all.length - 1 || (o.n !== all[i - 1].n && o.n !== all[all.length - 1].n));   // même arrêt des deux côtés de la route : une seule fois
+    return list;
+  }
+  function stopList(l, x, y) {
+    const list = stopsBetween(l, x, y); if (list.length < 2) return '';
+    return ` <details class="iti-stops"><summary>Voir les ${list.length} arrêts</summary><ol>${list.map((o, i) => { const nm = o.n;
+      return `<li><button data-stop="${o.s[0]},${o.s[1]}" data-nm="${esc(nm)}" data-col="${esc(l.color || '')}">${esc(nm)}</button>${i === 0 ? ' <small>montée</small>' : i === list.length - 1 ? ' <small>descente</small>' : ''}</li>`; }).join('')}</ol></details>`;
+  }
+  function nStops(l, x, y) { const sb = stopsBetween(l, x, y); if (sb.length > 1) return sb.length - 1; const a = sOn(l, x.p), b = sOn(l, y.p), lo = Math.min(a, b), hi = Math.max(a, b); let n = 0;
     l.stops.forEach(s => { const v = sOn(l, s); if (v > lo + .02 && v <= hi + .02) n++; }); return Math.max(1, n); }
 
   let pick = 0, pA = null, pB = null, mA = null, mB = null, opts = [], cur = 0;
@@ -352,11 +366,11 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
       if (g.k === 'walk' && i === 0) { const gare = gareNear(g.b); out.push(`Marchez ${mn(g.d / WALK * 60)} min (${m(g.d)}) jusqu'${g.to.name ? `à l'arrêt « ${esc(g.to.name)} »` : (n => n ? `à la route, près de « ${esc(n)} »` : 'à la route la plus proche')(nearName(g.to.p))}${gare ? ` (${esc(gare)})` : ''}.`); }
       else if (g.k === 'walk' && g.mid) out.push(`Marchez ${mn(g.d / WALK * 60)} min (${m(g.d)}) jusqu'${g.to.name ? `à l'arrêt « ${esc(g.to.name)} »` : (n => n ? `à la route, près de « ${esc(n)} »` : 'à la route la plus proche')(nearName(g.to.p))}.`);
       else if (g.k === 'bus' && g.l.res) { const nm = RES_NAME[g.l.res], net = g.l.net.replace('Woro-woro', 'Wôrô-wôrô');
-        out.push(`${g.corr ? `<b>Correspondance</b> ${at(g.x)} : prenez` : `${cap(at(g.x))}, prenez`} ${g.l.res === 'bus' ? 'le' : 'un'} <b style="color:${g.l.color}">${esc(nm)}</b> « ${esc(g.l.name)} »${net && !/^monbus$/.test(net) ? ` (${esc(net)})` : ''} · environ ${mn(g.d / g.l.speed * 60)} min.`);
+        out.push(`${g.corr ? `<b>Correspondance</b> ${at(g.x)} : prenez` : `${cap(at(g.x))}, prenez`} ${g.l.res === 'bus' ? 'le' : 'un'} <b style="color:${g.l.color}">${esc(nm)}</b> « ${esc(g.l.name)} »${net && !/^monbus$/.test(net) ? ` (${esc(net)})` : ''} · environ ${mn(g.d / g.l.speed * 60)} min.${stopList(g.l, g.x, g.y)}`);
         out.push(`Descendez ${at(g.y)}.`); }
       else if (g.k === 'bus' && g.l.ferry) { out.push(`${g.corr ? '<b>Correspondance</b> : prenez' : 'Prenez'} le <b style="color:#0f8fb8">bateau-bus ${esc(g.l.op)} ${esc(g.l.ref)}</b> (${esc(g.l.name)}) · ${mn(g.d / 20 * 60)} min de traversée.`); out.push(`Descendez au ${esc(g.y.name || 'débarcadère')}.`); }
       else if (g.k === 'bus') { const dir = dirOf(g.l, g.x, g.y), n = nStops(g.l, g.x, g.y);
-        out.push(`${g.corr ? `<b>Correspondance</b> à « ${esc(g.x.name || 'arrêt')} » : prenez` : 'Prenez'} la <b style="color:${g.l.color}">ligne ${esc(g.l.ref)}</b>${dir ? ` direction ${esc(dir)}` : ''} · ${n} arrêt${n > 1 ? 's' : ''} · ${mn(g.d / BUS * 60)} min.`);
+        out.push(`${g.corr ? `<b>Correspondance</b> à « ${esc(g.x.name || 'arrêt')} » : prenez` : 'Prenez'} la <b style="color:${g.l.color}">ligne ${esc(g.l.ref)}</b>${dir ? ` direction ${esc(dir)}` : ''} · ${n} arrêt${n > 1 ? 's' : ''} · ${mn(g.d / BUS * 60)} min.${stopList(g.l, g.x, g.y)}`);
         out.push(`Descendez à « ${esc(g.y.name || 'arrêt')} ».`); }
       else if (g.k === 'walk') out.push(`Marchez ${mn(g.d / WALK * 60)} min (${m(g.d)}) jusqu'à votre destination.`);
     });
@@ -454,6 +468,13 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
     userTouched = true; G.spin = false;
     map.fitBounds(bb, { padding: innerWidth > 900 ? { top: 130, bottom: 60, left: 380, right: 320 } : { top: 100, bottom: 360, left: 30, right: 30 }, pitch: 40, duration: 1400 });
   }
+  let stopPop = null;
+  panel.addEventListener('click', e => { const b = e.target.closest('button[data-stop]'); if (!b) return; SFX.click();
+    const p = b.dataset.stop.split(',').map(Number); stopPop && stopPop.remove();
+    map.flyTo({ center: p, zoom: Math.max(map.getZoom(), 16), duration: 900 });
+    stopPop = new maplibregl.Popup({ className: 'aq-pop', maxWidth: '240px', offset: 8 }).setLngLat(p)
+      .setHTML(`<span class="pop-type"><i style="background:${b.dataset.col || '#13262f'}"></i>Arrêt</span><b>${b.dataset.nm}</b>`).addTo(map);
+    panel.querySelectorAll('button[data-stop].on').forEach(x => x.classList.remove('on')); b.classList.add('on'); });
   panel.addEventListener('click', e => { const b = e.target.closest('button[data-o]'); if (b) { SFX.click(); cur = +b.dataset.o; drawIti(); } });
   /* recherche d'adresse (OpenStreetMap), limitée à Abidjan */
   let searchT = null;

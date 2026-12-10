@@ -892,3 +892,13 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
 /* championnat : podium final */
 .r-champ li.pod1 b{color:#d4a017}.r-champ li.pod2 b{color:#9aa4ad}.r-champ li.pod3 b{color:#b87333}
 #rChamp{display:flex;flex-direction:column;gap:6px}
+
+/* itinéraire : arrêts de la ligne, dépliables et cliquables */
+.iti-stops{margin-top:4px}
+.iti-stops summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:.76rem;list-style:none}
+.iti-stops summary::before{content:'▸ '}
+.iti-stops[open] summary::before{content:'▾ '}
+.iti-stops ol{margin:4px 0 2px;padding-left:18px;font-size:.74rem;display:flex;flex-direction:column;gap:1px}
+.iti-stops button{background:none;border:0;padding:2px 0;color:var(--ink);text-align:left;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer;font:inherit}
+.iti-stops button:hover,.iti-stops button.on{color:var(--accent)}
+.iti-stops small{color:var(--muted)}
