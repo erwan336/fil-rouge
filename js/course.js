@@ -19,7 +19,7 @@ const addJs = src => new Promise(ok => { const s = document.createElement('scrip
 const load3d = () => r3Load || (r3Load = addJs('vendor/three.min.js').then(() => addJs('js/course3d.js')).then(() => { R3 = typeof Race3D !== 'undefined' ? Race3D : null; }));
 
 /* ---------- réglages gardés sur l'appareil ---------- */
-const R = { laps: 2, diff: 'normal', pilot: 0, track: 0, wx: 'jour', ctl: 'boutons' };
+const R = { laps: 2, diff: 'normal', pilot: 0, track: 0, wx: 'jour', ctl: 'boutons', traffic: 0 };
 try { Object.assign(R, JSON.parse(localStorage.getItem('aq-race-set') || '{}')); } catch (e) { /* rien */ }
 const saveSet = () => { try { localStorage.setItem('aq-race-set', JSON.stringify(R)); } catch (e) { /* rien */ } };
 
@@ -137,6 +137,7 @@ ui.innerHTML = `
     <div class="r-seg" id="rLaps" role="group" aria-label="Nombre de tours"><button data-v="1">1 tour</button><button data-v="2">2 tours</button><button data-v="3">3 tours</button></div>
     <div class="r-seg" id="rWx" role="group" aria-label="Ambiance"><button data-v="jour">Jour</button><button data-v="nuit">Nuit</button><button data-v="pluie">Pluie</button></div>
     <div class="r-seg" id="rMode" role="group" aria-label="Mode de jeu"><button data-v="simple">Course simple</button><button data-v="champ">Championnat · ${TRACKS.length} circuits</button></div>
+    <div class="r-seg" id="rTraf" role="group" aria-label="Trafic"><button data-v="0">Sans trafic</button><button data-v="1">Avec gbakas et taxis</button></div>
     <div class="r-seg" id="rCtl" role="group" aria-label="Pilotage" hidden><button data-v="boutons">Boutons</button><button data-v="incliner">Pencher le téléphone</button></div>
     <p class="r-best" id="rBest"></p>
     <button class="r-go" id="rNext">Choisir mon pilote</button>
@@ -333,6 +334,7 @@ function newRace() {
     me: { x: c[0] + t[1] * g.lat, y: c[1] - t[0] * g.lat, h: headOf(t), v: 0, dist: g.dist, idx: wrap(Math.round(g.dist / STEP)), lat: g.lat, steer: 0,
       drift: 0, dDir: 0, charge: 0, boost: 0, slip: false, wrong: 0, item: null, lapT: [], lapStart: 0, fin: 0, moved: false },
     cam: headOf(t) };
+  S.tr = R.traffic && use3d && !CH && !(MP && MP.started) ? [0, 1, 2, 3, 4].map(k => ({ kind: k % 2 ? 'taxi' : 'gbaka', dist: 140 + k * (L - 200) / 5, lat: (k % 2 ? 1 : -1) * (2.2 + Math.random() * 1.8), v: 0, vt: 8 + Math.random() * 5, hitT: 0 })) : [];
   BOXES.forEach(b => { b.back = 0; });
   const sur = q('rPosS') && q('rPosS').nextElementSibling; if (sur) sur.textContent = 'sur ' + (ai.length + 1);
 }
@@ -346,7 +348,7 @@ function speedLines(me) {                                 // traits de vitesse :
 function draw3d() {
   const me = S.me; speedLines(me);
   R3.frame({ me: { x: me.x, y: me.y, h: me.h, v: Math.abs(me.v), steer: me.steer, drift: me.drift ? me.dDir : 0, boost: me.boost, charge: me.drift ? me.charge : 0, brake: !!keys.down && me.v > 1 }, cam: S.cam, vmax: S.D.vmax,
-    ai: S.ai.map(aiXY), boxes: BOXES.map(b => b.back <= 0) });
+    ai: S.ai.map(aiXY), tr: S.tr && S.tr.map(aiXY), boxes: BOXES.map(b => b.back <= 0) });
 }
 /* secours sans 3D : la carte suit le kart, les karts sont des images posées dessus */
 function setupSprites() {
@@ -453,6 +455,11 @@ function step(dt) {
     }
   }
   BOXES.forEach(b => { b.back = Math.max(0, b.back - dt); });
+  /* --- trafic : gbakas et taxis roulent lentement ; les toucher fait perdre de la vitesse --- */
+  (S.tr || []).forEach(t => { t.v += Math.sign(t.vt - t.v) * Math.min(Math.abs(t.vt - t.v), 4 * dt); t.dist += t.v * dt; t.hitT -= dt;
+    const o = aiXY(t), hit = carHit(o, me.x - o.x, me.y - o.y);
+    if (hit) { me.x += hit.px * 1.3; me.y += hit.py * 1.3;
+      if (t.hitT <= 0) { t.hitT = .9; me.v *= .78; thump(Math.min(1, .4 + Math.abs(me.v) / 40)); msg(t.kind === 'gbaka' ? 'Attention au gbaka !' : 'Attention au taxi !', 900); } } });
   /* --- adversaires --- */
   S.ai.forEach(a => {
     if (a.net) { const r = MP && MP.remote[a.uid];
@@ -467,6 +474,7 @@ function step(dt) {
     a.v += Math.sign(vt - a.v) * Math.min(Math.abs(vt - a.v), 11 * dt);
     a.dist += a.v * dt;
     if (Math.random() < dt * .3) a.tlat = (Math.random() * 2 - 1) * 4.5;
+    (S.tr || []).forEach(t => { const dd = (((t.dist - a.dist) % L) + L) % L; if (dd < 22 && Math.abs(t.lat - a.lat) < 3) { a.tlat = Math.max(-5, Math.min(5, t.lat > 0 ? t.lat - 4.4 : t.lat + 4.4)); if (dd < 7) a.v = Math.min(a.v, t.v + 4); } });
     a.lat += (a.tlat - a.lat) * Math.min(1, dt * 1.2);
     const o = aiXY(a), hit = carHit(o, me.x - o.x, me.y - o.y);                                      // bousculade avec le joueur
     a.hitT = (a.hitT || 0) - dt;
@@ -556,6 +564,7 @@ function paintSetup() {
   q('rWx').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === R.wx));
   q('rCtl').hidden = !(TILT_OK && matchMedia('(pointer: coarse)').matches);
   q('rMode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === MODE));
+  q('rTraf').hidden = MODE === 'champ'; q('rTraf').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === +R.traffic));
   q('rCtl').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === R.ctl));
   const b = bestOf(); q('rBest').textContent = b ? `Record sur ce circuit : ${fmtT(b)}` : 'Pas encore de record sur ce circuit';
 }
@@ -637,7 +646,7 @@ function begin() {
   newRace();
   if (!use3d) return go();
   /* décor prêt : on prépare l'affichage petit à petit (barre de progression), puis la course démarre sans à-coup */
-  R3.setup([PILOTS[R.pilot], ...S.ai.map(a => PILOTS[a.p])], BOXES.map(boxXY));
+  R3.setup([PILOTS[R.pilot], ...S.ai.map(a => PILOTS[a.p])], BOXES.map(boxXY), S.tr.map(t => t.kind));
   const race = S, bar = q('rCount').querySelector('b'); busy = true;
   R3.warm(k => { if (bar) bar.style.transform = 'scaleX(' + k.toFixed(3) + ')'; }, () => { if (S !== race) return; busy = false; if (ui.hidden) { q('rCount').className = 'r-count'; return; } go(); });
 }
@@ -768,6 +777,7 @@ q('rQuit').onclick = goHome;
 q('rGrid').onclick = e => { const b = e.target.closest('button[data-i]'); if (!b) return; R.pilot = +b.dataset.i; SFX.click(); paintPilots(); };
 q('rBack').onclick = () => { SFX.click(); show('rSetup'); };
 q('rStart').onclick = () => { SFX.click(); if (R.ctl === 'incliner') tiltAsk(); if (MODE === 'champ') champStart(); else CH = null; launch(); };
+q('rTraf').onclick = e => { const b = e.target.closest('button'); if (!b) return; R.traffic = +b.dataset.v; SFX.click(); saveSet(); paintSetup(); };
 q('rMode').onclick = e => { const b = e.target.closest('button'); if (!b) return; MODE = b.dataset.v; SFX.click(); paintSetup(); };
 q('rPauseBtn').onclick = () => pause(true);
 q('rResetBtn').onclick = () => respawn();

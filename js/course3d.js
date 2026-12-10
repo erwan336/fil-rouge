@@ -11,7 +11,7 @@ const Race3D = (() => {
   if (typeof THREE === 'undefined') return null;
   const T = THREE, CI = [0xf77f00, 0xffffff, 0x009e60];             // orange, blanc, vert
   let renderer, scene, cam, canvas, builtId = null, nbSrc = 0, karts = [], boxes = [], me = null, flame = null, t0 = 0, waterTex = null, lastT = 0, tuneT = 0, nFr = 0, nSlow = 0, calm = 0, raised = false, locked = false, PR0 = 1;
-  let CURVY = [], wave = null, camB = 0, bumpT = 0;
+  let CURVY = [], wave = null, camB = 0, bumpT = 0, trM = [], vanS = null;
   /* lumière réaliste : vraies ombres portées (sauf petits téléphones), soleil visible, ciel selon l'heure d'Abidjan */
   const SHADOW = !matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 4) >= 6;
   let WX = 'jour', stars = null, drops = null, glows = [];      // ambiance : jour, nuit ou pluie
@@ -468,6 +468,25 @@ const Race3D = (() => {
     g.scale.setScalar(1.1); return g;
   }
 
+  /* trafic : gbaka (minibus vert et jaune) et wôrô-wôrô (taxi avec enseigne) ; pièces et matières partagées */
+  function vehicle(kind) {
+    const S = carShared(), v = new T.Group(), add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); v.add(m); return m; };
+    if (!vanS) { const env = envTex(), ph = c => new T.MeshPhongMaterial({ color: c, specular: 0x404040, shininess: 30, envMap: env, combine: T.AddOperation, reflectivity: .12 });
+      vanS = { body: new T.BoxGeometry(2.05, 1.55, 4.9), roof: new T.BoxGeometry(2.0, .5, 4.7), win: new T.BoxGeometry(2.09, .62, 3.4), wind: new T.BoxGeometry(1.86, .7, .06), rack: new T.BoxGeometry(1.7, .14, 3.2), bump: new T.BoxGeometry(2.1, .3, .2),
+        sign: new T.BoxGeometry(.7, .26, .3), green: ph(0x1f8a4c), yellow: ph(0xf2c230), white: ph(0xf3efe6), rackM: new T.MeshLambertMaterial({ color: 0x2b2b2b }), signM: new T.MeshBasicMaterial({ color: 0xffe9a8 }) }; }
+    if (kind === 'gbaka') {
+      add(vanS.body, vanS.green, 0, 1.12, 0); add(vanS.roof, vanS.yellow, 0, 2.12, 0); add(vanS.win, S.glassM, 0, 1.6, .25); add(vanS.wind, S.glassM, 0, 1.62, -2.46);
+      add(vanS.rack, vanS.rackM, 0, 2.44, .2); add(vanS.bump, S.darkM, 0, .45, -2.5); add(vanS.bump, S.darkM, 0, .45, 2.5);
+      v.userData.wheels = [[-.9, -1.6], [.9, -1.6], [-.9, 1.6], [.9, 1.6]].map(([x, z]) => add(S.wheel, S.wheelM, x, WR + .04, z));
+      add(S.blob, S.blobM, 0, .06, 0).scale.set(1.15, 1, 1.15);
+    } else {
+      const c = vanS.taxi || (vanS.taxi = kart({ body: '#f2c230', acc: '#1f8a4c' })); c.children.forEach(o => v.add(o.clone())); v.userData.wheels = [];
+      v.traverse(o => { if (o.isMesh && o.geometry === S.wheel) v.userData.wheels.push(o); });
+      add(vanS.sign, vanS.signM, 0, 1.52, -.1); v.scale.setScalar(1.1);
+    }
+    v.userData.front = []; return v;
+  }
+
   return {
     ok: true,
     init(host) {
@@ -490,10 +509,11 @@ const Race3D = (() => {
         p.vx = (Math.random() - .5) * 9; p.vz = (Math.random() - .5) * 9; p.vy = 2 + Math.random() * 3; } },
     built: id => builtId === id,
     count: () => nbSrc,
-    build(id, P, TAN, HALF, curve, buildings, water, texts) { CURVY = curve.map(c => c > .5); builtId = null; build(P, TAN, HALF, buildings, water, texts); shadows(); builtId = id; },
+    build(id, P, TAN, HALF, curve, buildings, water, texts) { CURVY = curve.map(c => c > .5); builtId = null; trM = []; vanS = null; build(P, TAN, HALF, buildings, water, texts); shadows(); builtId = id; },
     /** place les karts : pilots = [joueur, ...adversaires] ; boxPos = positions [x, y] des bonus */
-    setup(pilots, boxPos) {
-      warmEnd(); const old = karts; old.forEach(k => scene.remove(k)); boxes.forEach(b => scene.remove(b));
+    setup(pilots, boxPos, traffic) {
+      warmEnd(); const old = karts; old.forEach(k => scene.remove(k)); boxes.forEach(b => scene.remove(b)); trM.forEach(v => scene.remove(v));
+      trM = (traffic || []).map(kd => { const v = vehicle(kd); if (SHADOW) v.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = true; }); scene.add(v); return v; });
       karts = pilots.map((p, i) => { const k = kart(p, !i); scene.add(k); return k; }); me = karts[0];
       old.forEach(k => k.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { if ((m.isMeshPhongMaterial && m !== carS.glassM) || (o === k.userData.tail && m !== carS.tailM)) m.dispose(); }); }));
       if (SHADOW) karts.forEach(k => k.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = true; }));
@@ -535,6 +555,7 @@ const Race3D = (() => {
       me.userData.tail.material.color.setHex(st.me.brake ? 0xff3b2e : 0xb3161b);                  // feux stop
       flame.visible = st.me.boost > 0; flame.scale.setScalar(.8 + Math.random() * .5);
       st.ai.forEach((a, i) => put(karts[i + 1], a, 0, i + 1));
+      if (st.tr) st.tr.forEach((o, i) => { if (trM[i]) put(trM[i], o, 0); });
       if (fx) {
         const dt = Math.min(.05, lastT ? (performance.now() - lastT) / 1000 : .016);
         const slide = st.me.v > 4 && (st.me.drift || (Math.abs(st.me.steer) > .6 && st.me.v > st.vmax * .55));
