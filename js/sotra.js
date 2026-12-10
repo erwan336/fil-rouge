@@ -288,6 +288,12 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
   const gareNear = p => { let best = null, bd = .25; (gares || []).forEach(g => { const d = kmD(p, [g[0], g[1]]); if (d < bd) { bd = d; best = g[3]; } }); return best; };
   const mn = x => Math.max(1, Math.round(x)), m = d => d < 1 ? Math.round(d * 100) * 10 + ' m' : d.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' km';
   function dirOf(l, x, y) { const parts = l.name.split(/\s*[→-]\s*/); if (parts.length < 2) return ''; return sOn(l, y.p) >= sOn(l, x.p) ? parts[parts.length - 1] : parts[0]; }
+  /* recherche d'adresse : Photon (komoot), autorise la recherche pendant la frappe ; limitée au Grand Abidjan */
+  async function geoSearch(q) {
+    const r = await (await fetch(`https://photon.komoot.io/api/?limit=5&lang=fr&bbox=-4.25,5.15,-3.75,5.50&q=${encodeURIComponent(q)}`)).json();
+    return (r.features || []).filter(f => (f.properties.countrycode || 'CI') === 'CI').map(f => { const x = f.properties;
+      return { label: [x.name || [x.housenumber, x.street].filter(Boolean).join(' '), x.name ? x.street || x.locality : x.locality, x.district || x.city].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3).join(', '), type: 'Adresse', p: f.geometry.coordinates }; })
+      .filter(x => x.label); }
   function stopsBetween(l, x, y) {                 // arrêts parcourus, dans l'ordre, montée et descente comprises
     if (!l.stops || l.stops.length < 2) return [];
     const a = sOn(l, x.p), b = sOn(l, y.p), lo = Math.min(a, b) + .03, hi = Math.max(a, b) - .03;
@@ -441,14 +447,28 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
       if (used.some(u => alike(u, c))) c = LEG_PAL.find(p => !used.some(u => alike(u, p))) || c; g.col = c; used.push(c); }); o.colored = true; }
   /* arrêts du trajet affichés sur la carte (au choix de l'utilisateur, mémorisé) */
   let showStops = (() => { try { return localStorage.getItem('aq-iti-stops') === '1'; } catch (e) { return false; } })();
+  /* panneau d'arrêt de bus : plaque à la couleur de la ligne, pictogramme de bus blanc, poteau */
+  function stopIcon(c) {
+    const W = 44, H = 64, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    g.fillStyle = '#4a4f55'; g.fillRect(W / 2 - 2, 36, 4, 26);                                       // poteau
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(W / 2, 62, 8, 2, 0, 0, 7); g.fill();      // ombre au sol
+    rr(2, 2, W - 4, 38, 8); g.fillStyle = '#ffffff'; g.fill(); rr(5, 5, W - 10, 32, 6); g.fillStyle = c; g.fill();   // plaque
+    g.fillStyle = '#ffffff'; rr(12, 10, 20, 20, 4); g.fill();                                           // bus vu de face
+    g.fillStyle = c; g.fillRect(14.5, 12.5, 15, 7); g.fillRect(14, 25, 4, 2.5); g.fillRect(26, 25, 4, 2.5);
+    g.fillStyle = '#ffffff'; g.fillRect(13.5, 30, 4, 3); g.fillRect(26.5, 30, 4, 3);                   // roues
+    return g.getImageData(0, 0, W, H);
+  }
   function drawStops(o) {
     const sf = [];
     if (showStops && o && o.k === 'bus') o.legs.forEach(g => { if (g.k !== 'bus' || g.l.ferry) return;
       stopsBetween(g.l, g.x, g.y).forEach((s, i, all) => sf.push({ type: 'Feature', properties: { c: g.col || g.l.color, n: s.n, e: i === 0 || i === all.length - 1 ? 1 : 0 }, geometry: { type: 'Point', coordinates: [s.s[0], s.s[1]] } })); });
+    [...new Set(sf.map(f => f.properties.c))].forEach(c => { if (!map.hasImage('bus-stop-' + c)) map.addImage('bus-stop-' + c, stopIcon(c), { pixelRatio: 2 }); });
     if (!map.getSource('iti-stops')) {
       map.addSource('iti-stops', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      map.addLayer({ id: 'iti-stop', type: 'circle', source: 'iti-stops', paint: { 'circle-radius': ['case', ['==', ['get', 'e'], 1], 7, 5], 'circle-color': ['get', 'c'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.2 } });
-      map.addLayer({ id: 'iti-stop-lbl', type: 'symbol', source: 'iti-stops', minzoom: 13.5, layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-max-width': 9 },
+      map.addLayer({ id: 'iti-stop', type: 'circle', source: 'iti-stops', maxzoom: 14.5, paint: { 'circle-radius': ['case', ['==', ['get', 'e'], 1], 7, 5], 'circle-color': ['get', 'c'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.2 } });
+      map.addLayer({ id: 'iti-stop-lbl', type: 'symbol', source: 'iti-stops', minzoom: 14.5, layout: { 'icon-image': ['concat', 'bus-stop-', ['get', 'c']], 'icon-size': ['case', ['==', ['get', 'e'], 1], 1.6, 1.3], 'icon-anchor': 'bottom', 'icon-allow-overlap': true,
+        'text-field': ['get', 'n'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, .35], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true },
         paint: { 'text-color': '#13262f', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } });
     }
     map.getSource('iti-stops').setData({ type: 'FeatureCollection', features: sf });
@@ -523,8 +543,8 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
     box.innerHTML = locHtml || '<li class="iti-none">Recherche…</li>';
     if (q.length < 3) { if (!locHtml) box.innerHTML = ''; return; }
     try {
-      const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=ci&viewbox=-4.25,5.50,-3.75,5.15&bounded=1&accept-language=fr&q=${encodeURIComponent(q)}`)).json();
-      const osm = r.map(x => `<li><button data-w="${which}" data-ll="${x.lon},${x.lat}"><span class="iti-ty">Adresse</span>${esc(x.display_name.split(',').slice(0, 3).join(','))}</button></li>`).join('');
+      const r = await geoSearch(q);
+      const osm = r.map(x => `<li><button data-w="${which}" data-ll="${x.p[0]},${x.p[1]}"><span class="iti-ty">Adresse</span>${esc(x.label)}</button></li>`).join('');
       box.innerHTML = (locHtml + osm) || '<li class="iti-none">Aucune adresse trouvée</li>';
     } catch (e) { box.innerHTML = locHtml || '<li class="iti-none">Recherche indisponible (connexion ?)</li>'; }
   }
@@ -608,8 +628,7 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
     lines: async () => { await load(); return data.lines; },
     suggest: async q => { await load(); const nq = norm(q);
       const loc = (await knownPlaces()).filter(x => x.n.includes(nq)).sort((a, b) => (a.n.startsWith(nq) ? 0 : 1) - (b.n.startsWith(nq) ? 0 : 1) || a.label.length - b.label.length).slice(0, 6);
-      let osm = []; if (q.length >= 3) try { osm = (await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=ci&viewbox=-4.25,5.50,-3.75,5.15&bounded=1&accept-language=fr&q=${encodeURIComponent(q)}`)).json())
-        .map(x => ({ label: x.display_name.split(',').slice(0, 3).join(','), type: 'Adresse', p: [+x.lon, +x.lat] })); } catch (e) { /* hors ligne */ }
+      let osm = []; if (q.length >= 3) try { osm = await geoSearch(q); } catch (e) { /* hors ligne */ }
       return [...loc.map(x => ({ label: x.label, type: x.type, p: x.p })), ...osm]; },
     route: async (a, b) => { if (!on) await toggle(true); panel.hidden = false; clearIti();
       document.getElementById('itA').value = a.label; document.getElementById('itB').value = b.label; setPoint('A', a.p, a.label); setPoint('B', b.p, b.label);
