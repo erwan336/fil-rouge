@@ -137,7 +137,7 @@
         </form>
         <aside class="pt-author" aria-label="Contacter l'auteur">
           <p class="pt-author-k">L'auteur</p>
-          <p class="pt-author-t">Ce site est un projet personnel, fait à Abidjan. Une collaboration, une question, un retour plus long ? Écrivez-moi directement.</p>
+          <p class="pt-author-t">Ce projet est personnel. Une collaboration, une question, un retour plus long ? Écrivez-moi directement.</p>
           <div class="pt-author-l">${AUTHOR_LINKS}</div>
         </aside>
         </div></section>

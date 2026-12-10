@@ -25,7 +25,7 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
   const KMH = 22, ACCEL = 6;                       // vitesse moyenne d'un bus, et accélération de la simulation
   let data = null, on = false, buses = [], raf = 0, last = 0, popup = null, sel = -1, allStops = null;   // sel : ligne choisie dans la liste (-1 = aucune)
   const picked = new Set();                         // communes cochées (aucune au départ)
-  try { const s = JSON.parse(localStorage.getItem('aq-sotra-com2') || 'null'); if (Array.isArray(s)) { picked.clear(); s.forEach(n => picked.add(n)); } } catch (e) { /* rien */ }
+  try { localStorage.removeItem('aq-sotra-com2'); } catch (e) { /* rien */ }   // pas de mémoire : aucun arrêt affiché tant que l'utilisateur ne coche pas une commune
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d'); cv.className = 'traffic sotra-cv';
   const esc = t => String(t).replace(/[<>&"]/g, '');
 
@@ -71,7 +71,7 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
       document.getElementById('spBack').onclick = () => selectLine(-1); }
     else box.hidden = true;
     paintPanel();
-    try { localStorage.setItem('aq-sotra-com2', JSON.stringify([...picked])); } catch (e) { /* rien */ }
+
   }
   /* choisir une ligne : son itinéraire est tracé, la carte s'y cadre, et seuls ses bus roulent */
   /* mode « itinéraire seul » : quand une ligne est choisie, on masque les routes, la circulation
