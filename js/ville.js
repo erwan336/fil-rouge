@@ -112,11 +112,20 @@
     map.addLayer({ id: 'ville-name', type: 'symbol', source: 'ville', minzoom: 16.4, filter: ['!=', ['get', 'n'], ''],
       layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-offset': [0, 1], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true },
       paint: { 'text-color': '#13262f', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 } }, before);
+    // bouton « Y aller » : itinéraire depuis la position de l'utilisateur
+    const goBtn = (ll, n) => `<button type="button" class="pop-go" data-x="${ll[0]}" data-y="${ll[1]}" data-n="${esc(n)}">Y aller</button>`;
     const pop = (ll, html) => { popup && popup.remove(); popup = new maplibregl.Popup({ className: 'aq-pop', maxWidth: '260px', offset: 8 }).setLngLat(ll).setHTML(html).addTo(map); };
     ['ville-pts', 'ville-ic'].forEach(id => map.on('click', id, e => { if (!on || window.AQ_PICKING) return; const p = e.features[0].properties, c = byK[p.c];
-      pop(e.lngLat, `<span class="pop-type"><i style="background:${c.color}"></i>${esc(c.label)}</span><b>${esc(p.n || 'Sans nom')}</b>`); }));
+      const g = e.features[0].geometry.coordinates;
+      pop(e.lngLat, `<span class="pop-type"><i style="background:${c.color}"></i>${esc(c.label)}</span><b>${esc(p.n || 'Sans nom')}</b>${goBtn(g, p.n || c.label)}`); }));
     map.on('click', 'ville-ferry', e => { if (!on || window.AQ_PICKING) return; const p = e.features[0].properties;
-      pop(e.lngLat, `<span class="pop-type"><i style="background:#0f8fb8"></i>Bateau-bus ${esc(p.op)} ${esc(p.ref)}</span><b>${esc(p.n)}</b><small>Traversée de la lagune</small>`); });
+      pop(e.lngLat, `<span class="pop-type"><i style="background:#0f8fb8"></i>Bateau-bus ${esc(p.op)} ${esc(p.ref)}</span><b>${esc(p.n)}</b><small>Traversée de la lagune</small>${goBtn([e.lngLat.lng, e.lngLat.lat], p.n || 'Débarcadère')}`); });
+    document.addEventListener('click', ev => { const b = ev.target.closest('.pop-go'); if (!b || !window.AQ_SOTRA) return;
+      const dest = { p: [+b.dataset.x, +b.dataset.y], label: b.dataset.n }; b.disabled = true; b.textContent = 'Localisation…';
+      const fail = () => { popup && popup.remove(); AQ_SOTRA.open(dest.label); };   // position refusée : on ouvre l'itinéraire avec la destination
+      if (!navigator.geolocation) return fail();
+      navigator.geolocation.getCurrentPosition(pos => { popup && popup.remove(); AQ_SOTRA.route({ p: [pos.coords.longitude, pos.coords.latitude], label: 'Ma position' }, dest); },
+        fail, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }); });
     ['ville-pts', 'ville-ic', 'ville-ferry'].forEach(id => { map.on('mouseenter', id, () => { if (on) map.getCanvas().style.cursor = 'pointer'; }); map.on('mouseleave', id, () => { if (on) map.getCanvas().style.cursor = ''; }); });
   }
   async function toggle(state, quiet) {
