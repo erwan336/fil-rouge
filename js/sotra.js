@@ -60,7 +60,7 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
     if (!data || !map.getLayer('sotra-line')) return;
     const ids = data.lines.map((l, i) => visible(l) ? i : -1).filter(i => i >= 0);
     map.setFilter('sotra-line', ['in', ['id'], ['literal', ids]]);
-    const stopF = sel >= 0 ? ['in', data.lines[sel].ref, ['get', 'refsA']] : ['any', ...[...picked].map(n => ['in', n, ['get', 'coms']]), ['==', 1, 0]];
+    const stopF = sel >= 0 ? ['in', data.lines[sel].ref, ['get', 'refsA']] : ['any', ...[...picked].map(n => ['in', n, ['get', 'coms']]), ['boolean', false]];
     map.setFilter('sotra-stop', stopF); map.setFilter('sotra-stop-name', ['all', stopF, ['!=', ['get', 'name'], '']]);
     map.setPaintProperty('sotra-line', 'line-width', sel >= 0 ? ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8] : ['interpolate', ['linear'], ['zoom'], 11, 1.4, 16, 4]);
     map.setPaintProperty('sotra-line', 'line-opacity', sel >= 0 ? 1 : .7);
@@ -542,6 +542,7 @@ window.AQ_ROAD = roadLine;   // aussi pour les taxis de Daloa, Yamoussoukro et B
     if (on) {
       try { await load(); } catch (e) { on = false; btn.setAttribute('aria-pressed', false); toast('Lignes SOTRA indisponibles', 'ko', 1400); return; }
       if (!cv.parentNode) map.getContainer().appendChild(cv);
+      applyFilter();   // filtre appliqué tout de suite : aucun arrêt tant qu'aucune commune n'est cochée
       vis(['sotra-line', 'sotra-stop', 'sotra-stop-name'], true); cv.hidden = false; last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(draw);
       panel.hidden = !!quiet; paintPanel();
       (window.requestIdleCallback || setTimeout)(() => loadGares().then(loadRes).then(() => { if (!graph) buildGraph(); }).catch(() => { /* plus tard */ }));
