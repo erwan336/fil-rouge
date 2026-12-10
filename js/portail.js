@@ -61,6 +61,11 @@
     { k: 'ecole', label: 'Écoles', sub: 'Écoles, universités', near: ['ecole', 'univ'], go: () => AQ_VILLE('ecole') },
     { k: 'bateau', label: 'Bateaux-bus', sub: 'Sur la lagune', go: () => AQ_VILLE('port') }
   ];
+  const AU = (typeof CONFIG !== 'undefined' && CONFIG.auteur) || {};
+  const AUTHOR_LINKS = [
+    AU.linkedin && `<a class="pt-author-b pt-li" href="${AU.linkedin}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9 9h3.8v1.7h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.6c0-1.3 0-3-1.9-3s-2.1 1.4-2.1 2.9V21H9z"/></svg>LinkedIn</a>`,
+    AU.portfolio && `<a class="pt-author-b" href="${AU.portfolio}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Portfolio</a>`
+  ].filter(Boolean).join('') || '<span class="pt-author-soon">Liens bientôt disponibles.</span>';
   const GAMES = [
     { m: 'find', k: 'find', t: 'Trouve la commune', s: "Un nom s'affiche : touche la bonne commune.", bg: '#ffe2c4,#ffb877' },
     { m: 'race', k: 'race', t: "Grand Prix d'Abidjan", s: 'Course de karts sur deux circuits, dans les vraies rues.', bg: '#ffd6d1,#ff8f80' },
@@ -117,6 +122,7 @@
         <div class="pt-strip pt-games-s">${GAMES.map(gcard).join('')}</div></section>
 
       <section class="pt-sugg"><div class="pt-row-h"><h2>Une idée, une erreur ?</h2></div>
+        <div class="pt-sugg-row">
         <form id="ptSugg" class="pt-sugg-f">
           <p>Un bug, une idée, un lieu qui manque sur la carte ? Écrivez-nous : on lit tous les messages.</p>
           <textarea name="message" required maxlength="1500" rows="4" placeholder="Votre message…" aria-label="Votre message"></textarea>
@@ -128,7 +134,13 @@
           <p class="pt-sugg-hp" hidden><label>Ne pas remplir <input name="bot-field"></label></p>
           <button type="submit" class="pt-sugg-go">Envoyer</button>
           <p class="pt-sugg-ok" role="status" aria-live="polite"></p>
-        </form></section>
+        </form>
+        <aside class="pt-author" aria-label="Contacter l'auteur">
+          <p class="pt-author-k">L'auteur</p>
+          <p class="pt-author-t">Ce site est un projet personnel, fait à Abidjan. Une collaboration, une question, un retour plus long ? Écrivez-moi directement.</p>
+          <div class="pt-author-l">${AUTHOR_LINKS}</div>
+        </aside>
+        </div></section>
       <p class="pt-copy">© 2026 À la découverte d'Abidjan · Tous droits réservés · <a href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
     </div>
 
