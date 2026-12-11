@@ -68,7 +68,7 @@
   ].filter(Boolean).join('') || '<span class="pt-author-soon">Liens bientôt disponibles.</span>';
   const GAMES = [
     { m: 'find', k: 'find', t: 'Trouve la commune', s: "Un nom s'affiche : touche la bonne commune.", bg: '#ffe2c4,#ffb877' },
-    { m: 'race', k: 'race', t: "Grand Prix d'Abidjan", s: 'Course de voitures sur deux circuits, dans les vraies rues.', bg: '#ffd6d1,#ff8f80' },
+    { m: 'race', k: 'race', t: "Grand Prix d'Abidjan", s: 'Course de voitures sur quatre circuits, dans les vraies rues, jusqu’à la Basilique de Yamoussoukro.', bg: '#ffd6d1,#ff8f80' },
     { m: 'mission', k: 'mission', t: 'Missions', s: "Retrouve un lieu célèbre à l'aide des pistes.", bg: '#fff1c2,#ffd166' },
     { m: 'explore', k: 'explore', t: 'Explorer', s: 'Carte libre, fiches et mesures de distance.', bg: '#dff3d3,#a9dc8c' }
   ];

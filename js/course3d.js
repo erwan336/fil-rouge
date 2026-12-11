@@ -83,6 +83,37 @@ const Race3D = (() => {
       o.receiveShadow = true; const b = o.isInstancedMesh ? (o.geometry.computeBoundingBox(), o.geometry.boundingBox) : new T.Box3().setFromObject(o);
       o.castShadow = !o.userData.noShadow && b.max.y - b.min.y > .5 && b.max.y - b.min.y < 200; });                // le sol et la lagune (plats) ne portent pas d'ombre
   }
+  /* Basilique Notre-Dame de la Paix : tambour, grand dôme côtelé, lanterne et croix dorée ; nef vers l'esplanade ; colonnades en arc autour de la place */
+  function basilica(lm, onTrack, night) {
+    const g = new T.Group(), D = lm.dome, Pz = lm.plaza, dx = Pz[0] - D[0], dy = Pz[1] - D[1], d = Math.hypot(dx, dy);
+    g.position.set(D[0], 0, -D[1]); g.rotation.y = Math.atan2(dx, -dy);           // axe local +z : vers la place
+    const stone = new T.MeshLambertMaterial({ color: 0xeee6d4 }), stone2 = new T.MeshLambertMaterial({ color: 0xd9cfba });
+    const ribs = canvasTex(256, 64, (c, w, h) => { const l = c.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#c9d6de'); l.addColorStop(1, '#8fa3b2'); c.fillStyle = l; c.fillRect(0, 0, w, h);
+      c.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 32; i++) c.fillRect(i * 8, 0, 1.6, h); c.fillStyle = 'rgba(40,60,80,.25)'; for (let y = 6; y < h; y += 9) c.fillRect(0, y, w, 1.2); });
+    const domeM = new T.MeshLambertMaterial({ map: ribs, emissive: night ? 0x22324a : 0x000000 }), gold = new T.MeshLambertMaterial({ color: 0xe2b33c, emissive: 0x4a3608 });
+    const add = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+    add(new T.CylinderGeometry(40, 43, 8, 40), stone2, 0, 4, 0);                           // socle
+    add(new T.CylinderGeometry(36, 38, 34, 40), stone, 0, 25, 0);                           // tambour
+    add(new T.CylinderGeometry(38.5, 38.5, 2.5, 40), stone2, 0, 41, 0);                     // corniche
+    const cols = new T.InstancedMesh(new T.CylinderGeometry(1.3, 1.5, 26, 8), stone, 36), o = new T.Object3D();
+    for (let i = 0; i < 36; i++) { const a = i / 36 * Math.PI * 2; o.position.set(Math.sin(a) * 40.5, 21, Math.cos(a) * 40.5); o.updateMatrix(); cols.setMatrixAt(i, o.matrix); } g.add(cols);
+    const dome = add(new T.SphereGeometry(37, 40, 18, 0, Math.PI * 2, 0, Math.PI / 2), domeM, 0, 42, 0); dome.scale.y = 1.25;
+    add(new T.CylinderGeometry(6, 7, 14, 16), stone, 0, 94, 0);                             // lanterne
+    add(new T.SphereGeometry(6.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), domeM, 0, 101, 0);
+    add(new T.CylinderGeometry(.9, .9, 8, 8), gold, 0, 110, 0);
+    add(new T.BoxGeometry(1.4, 15, 1.4), gold, 0, 120, 0); add(new T.BoxGeometry(8, 1.4, 1.4), gold, 0, 123, 0);   // croix
+    add(new T.BoxGeometry(54, 26, d - 135), stone, 0, 13, 35 + (d - 135) / 2);               // nef
+    add(new T.BoxGeometry(70, 30, 16), stone2, 0, 15, d - 100 + 8);                         // façade
+    for (let i = -1; i <= 1; i += 2) add(new T.BoxGeometry(18, 22, 50), stone, i * 46, 11, 30); // bras du transept
+    const plaza = add(new T.CircleGeometry(86, 48), new T.MeshLambertMaterial({ color: 0xe8dcc4 }), 0, .06, d); plaza.rotation.x = -Math.PI / 2; plaza.userData.noShadow = true;
+    // colonnades : deux arcs qui embrassent la place, côté Basilique
+    const spots = [], wd = new T.Vector3();
+    for (let s = -1; s <= 1; s += 2) for (let a = 35; a <= 118; a += 3.2) { const r = a * Math.PI / 180, lx = s * Math.sin(r) * 80, lz = d - Math.cos(r) * 80;
+      wd.set(lx, 0, lz).applyAxisAngle(new T.Vector3(0, 1, 0), g.rotation.y); if (onTrack(D[0] + wd.x, D[1] - wd.z, 16)) continue; spots.push([lx, lz, s * r]); }
+    const cm = new T.InstancedMesh(new T.CylinderGeometry(1.2, 1.4, 20, 8), stone, spots.length), bm = new T.InstancedMesh(new T.BoxGeometry(5, 3, 5), stone2, spots.length);
+    spots.forEach(([x, z, r], i) => { o.position.set(x, 10, z); o.rotation.set(0, r, 0); o.updateMatrix(); cm.setMatrixAt(i, o.matrix); o.position.y = 21.5; o.updateMatrix(); bm.setMatrixAt(i, o.matrix); });
+    g.add(cm, bm); scene.add(g);
+  }
   function build(P, TAN, HALF, buildings, water, texts) {
     warmRun = null; dispose();
     scene = new T.Scene(); karts = []; boxes = []; nbSrc = buildings.length; shadowOff = false; if (renderer) renderer.shadowMap.autoUpdate = true;
@@ -192,10 +223,12 @@ const Race3D = (() => {
     const SAFE = HALF + 6, near = (x, y) => onTrack(x, y, SAFE);
     const zone = new Set();                           // on ne garde que les immeubles à moins de ~400 m du circuit
     for (let i = 0; i < N; i += 8) { const cx = Math.floor(P[i][0] / 100), cy = Math.floor(P[i][1] / 100); for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) zone.add((cx + a) + ',' + (cy + b)); }
+    const LM = texts && texts.lm;
     const blocked = r => { for (let i = 0; i < r.length; i++) { const a = r[i], q = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - a[0], q[1] - a[1]) / 6));
       for (let k = 0; k < n; k++) if (near(a[0] + (q[0] - a[0]) * k / n, a[1] + (q[1] - a[1]) * k / n)) return true; } return false; };
     buildings.forEach((b, k) => {
       const r = b.ring; if (r.length < 3 || !zone.has(Math.floor(r[0][0] / 100) + ',' + Math.floor(r[0][1] / 100)) || blocked(r)) return;
+      if (LM && r.some(q => Math.hypot(q[0] - LM.dome[0], q[1] - LM.dome[1]) < 190 || Math.hypot(q[0] - LM.plaza[0], q[1] - LM.plaza[1]) < 135 || (b.h > 25 && Math.hypot(q[0] - LM.dome[0], q[1] - LM.dome[1]) < 420))) return;
       const h = Math.max(5, b.h), c = col(PAL[k % PAL.length]), roof = c.clone().multiplyScalar(.8); let u = 0;
       let cx = 0, cy = 0; r.forEach(q => { cx += q[0]; cy += q[1]; }); cx /= r.length; cy /= r.length;
       r.forEach((q, i) => edge(q, r[(i + 1) % r.length], h, cx, cy)); if (rnd() < .55) tanks.push([cx + (rnd() - .5) * 2, cy + (rnd() - .5) * 2, h, 0, 1]);
@@ -209,7 +242,7 @@ const Race3D = (() => {
     const rg = new Set(); buildings.forEach(b => { let x = 0, y = 0; b.ring.forEach(q => { x += q[0]; y += q[1]; }); rg.add(Math.floor(x / b.ring.length / 16) + ',' + Math.floor(y / b.ring.length / 16)); });
     const hasReal = (x, y) => { const cx = Math.floor(x / 16), cy = Math.floor(y / 16); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (rg.has((cx + a) + ',' + (cy + b))) return true; return false; };
     const FAC = [0xf3e3c3, 0xe9c99a, 0xf0b98d, 0xd6e6ea, 0xf6efe0, 0xe5d3b3, 0xcfe0c8, 0xf2d0a4, 0xe8b4a0], AWN = [0xf77f00, 0x009e60, 0xd63c2e, 0x2a7fc0, 0xf2b01e, 0xffffff];
-    for (let i = 0; i < N; i += 6) [-1, 1].forEach((s, si) => {
+    if (!(texts && texts.open)) for (let i = 0; i < N; i += 6) [-1, 1].forEach((s, si) => {
       const w = walkW[si][i]; if (w < 3.6 || rnd() < .18) return;                 // virage serré ou ruelle : pas d'immeuble
       const t = TAN[i], n = nrm(i), o1 = s * (HALF + w + .6), dep = 7 + rnd() * 4, len = 10.5 + rnd() * 2, h = 6 + rnd() * 13;
       const c0 = [P[i][0] + n[0] * o1, P[i][1] + n[1] * o1], u = [n[0] * s, n[1] * s];      // u : vers l'extérieur de la piste
@@ -234,6 +267,7 @@ const Race3D = (() => {
       lit.wrapS = lit.wrapT = T.RepeatWrapping; Object.assign(wallMat, { emissive: new T.Color(0xffffff), emissiveMap: lit, emissiveIntensity: .85 }); }
     scene.add(mesh(walls, wallMat));
     scene.add(mesh(roofs, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })));
+    if (LM) basilica(LM, onTrack, night);
     { const ac = [], bal = [], cap = (l, n) => { while (l.length > n) l.splice(Math.floor(rnd() * l.length), 1); return l; };
       edges.forEach(([a, q, h, nx, ny]) => { const dx = q[0] - a[0], dy = q[1] - a[1], L = Math.hypot(dx, dy), fl = Math.floor(h / 3.4);
         for (let d = 2.5; d < L - 1.5; d += 5) for (let f = 0; f < fl; f++) { const r = rnd(), x = a[0] + dx * d / L, y = a[1] + dy * d / L;
