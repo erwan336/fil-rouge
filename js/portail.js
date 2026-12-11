@@ -141,7 +141,7 @@
           <div class="pt-author-l">${AUTHOR_LINKS}</div>
         </aside>
         </div></section>
-      <p class="pt-copy">© 2026 À la découverte d'Abidjan · Tous droits réservés · Icônes <a href="https://icons8.com" target="_blank" rel="noopener">Icons8</a> · <a href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
+      <p class="pt-copy">© 2026 À la découverte d'Abidjan · Tous droits réservés · <a href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
     </div>
 
     <div class="pt-tab" data-tab="jeux" hidden><div class="pt-grid">${GAMES.map(gcard).join('')}</div></div>
