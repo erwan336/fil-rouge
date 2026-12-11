@@ -3,6 +3,6 @@
       "target": {
         "namespace": "android_app",
         "package_name": "com.erwangeo.abidjan",
-        "sha256_cert_fingerprints": ["74:CB:B0:29:CE:BB:32:72:E7:FD:B0:69:8D:79:AF:66:53:58:68:11:C3:49:A6:26:B8:95:80:7E:D6:7A:6E:26"]
+        "sha256_cert_fingerprints": ["74:CB:B0:29:CE:BB:32:72:E7:FD:B0:69:8D:79:AF:66:53:58:68:11:C3:49:A6:26:B8:95:80:7E:D6:7A:6E:26", "F8:4A:D2:74:AE:D3:EC:A2:C8:6A:65:DF:A8:AF:C1:16:8D:8A:51:BF:CE:D7:09:8F:FF:A4:6B:F3:F4:5B:52:72"]
       }
     }]
