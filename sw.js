@@ -1,7 +1,7 @@
 // Service worker : l'appli se charge depuis le réseau (version à jour) ;
 // hors connexion, on affiche la dernière version enregistrée : pages, scripts, données des lignes
 // et morceaux de carte déjà vus (fond de carte gardé sur l'appareil, 1500 morceaux au plus).
-const CACHE = 'aq-v9-build', MAP = 'aq-carte-v1', MAX = 1500;
+const CACHE = 'aq-v10-build', MAP = 'aq-carte-v1', OFF = 'aq-carte-off', MAX = 1500;
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/img/icon-192.png', '/img/icon-512.png',
   '/css/abidjan.css', '/css/portail.css', '/js/icons.js', '/js/abidjan-communes.js', '/js/contours.js', '/js/daloa-quartiers.js', '/js/daloa.js',
   '/js/villes-zones.js', '/js/villes-centre.js', '/js/config.js', '/js/i18n.js', '/js/abidjan.js', '/js/abidjan-live.js', '/js/visites.js', '/js/iti-glow.js', '/js/sotra.js', '/js/ville.js',
@@ -14,9 +14,12 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== MAP).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== MAP && k !== OFF).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
+// tuile téléchargée avec une ancienne version d'OpenFreeMap : même z/x/y
+async function offTile(u) { const m = u.pathname.match(/^\/planet\/[^/]+(\/\d+\/\d+\/\d+\.pbf)$/); if (!m) return null;
+  const c = await caches.open(OFF), k = (await c.keys()).find(q => q.url.endsWith(m[1])); return k ? c.match(k) : null; }
 async function trim() { const c = await caches.open(MAP), ks = await c.keys(); for (let i = 0; i < ks.length - MAX; i++) await c.delete(ks[i]); }
 
 self.addEventListener('fetch', e => {
@@ -32,6 +35,6 @@ self.addEventListener('fetch', e => {
     e.respondWith(fetch(r).then(res => {
       if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(MAP).then(c => c.put(r, copy)).then(() => Math.random() < .05 && trim()); }
       return res;
-    }).catch(() => caches.match(r).then(m => m || Response.error())));
+    }).catch(() => caches.match(r.url).then(m => m || offTile(u)).then(m => m || Response.error())));
   }
 });

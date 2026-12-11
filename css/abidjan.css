@@ -905,3 +905,12 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
 
 .iti-tog{display:flex;align-items:center;gap:8px;font-size:.78rem;font-weight:600;cursor:pointer;padding:6px 2px}
 .iti-tog input{width:16px;height:16px;accent-color:var(--accent);margin:0}
+
+/* itinéraire : 2 boutons de partage ; carte hors ligne */
+.iti-sh{display:flex;gap:6px}
+.iti-sh .iti-share{flex:1}
+.iti-share2{background:var(--ink)!important;color:var(--paper,#fff)!important}
+.sp-off{margin:10px 0 4px;padding:10px 0;border-top:1px solid var(--rule-strong)}
+.sp-off-b{display:block;width:100%;padding:9px;border:1px solid var(--accent);border-radius:2px;background:none;color:var(--accent);font-weight:600;font-size:.8rem;cursor:pointer}
+.sp-off-b:disabled{opacity:.7;cursor:progress}
+.sp-off-n{margin:6px 0 0;font-size:.72rem;color:var(--muted)}
