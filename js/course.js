@@ -199,7 +199,7 @@ ui.innerHTML = `
     <div class="h-pos"><b id="rPosN">${AI_N + 1}</b><span><i id="rPosS">e</i><small>sur ${AI_N + 1}</small></span></div>
     <div class="h-lap"><small>Tour <b id="rLap">1/2</b></small><div class="h-bar"><i id="rLapBar"></i></div></div>
     <div class="h-time"><b id="rTime">0:00.000</b><small id="rLast"></small></div>
-    <div class="h-btns"><button id="rResetBtn" aria-label="Remise en piste" title="Remise en piste (R)"><i data-ic="replay"></i></button><button id="rPauseBtn" aria-label="Pause" title="Pause (Échap)"><i data-ic="pause"></i></button></div>
+    <div class="h-btns"><button id="rView" type="button" aria-label="Vue capot" aria-pressed="false" title="Vue capot (V)">Vue</button><button id="rResetBtn" aria-label="Remise en piste" title="Remise en piste (R)"><i data-ic="replay"></i></button><button id="rPauseBtn" aria-label="Pause" title="Pause (Échap)"><i data-ic="pause"></i></button></div>
     <div class="h-mini"><svg id="rMini" viewBox="0 0 120 120" aria-label="Plan du circuit"></svg><small id="rMiniName"></small></div>
     <div class="h-gauge" aria-label="Vitesse">
       <svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(135 60 60)" fill="none" stroke-linecap="round">
@@ -308,17 +308,65 @@ let MP = null;                                          // partie en ligne (voir
 let CH = null, MODE = 'simple'; const PTS = [10, 8, 6, 5, 4, 3, 2, 1];
 function champStart() { CH = { k: 0, pts: {}, others: null, done: false }; if (R.track !== 0) selectTrack(0); }
 let S = null, raf = 0, engine = null, use3d = false, busy = false, boxEls = [];
-/* contact entre deux voitures : zone allongée (4,4 m de long, 2,2 m de large) autour de l'autre voiture, pour ne pas se traverser quand on se suit.
-   Renvoie le petit déplacement à appliquer au joueur, ou null s'il n'y a pas de contact. */
-const carHit = (o, dx, dy) => { const s = Math.sin(o.h), k = Math.cos(o.h), al = dx * s + dy * k, la = dx * k - dy * s, de = Math.hypot(al * .5, la);
-  if (de >= 2.2 || de <= 0) return null;
-  const gx = al * .25, gy = la, g = Math.hypot(gx, gy) || 1, push = (2.2 - de) * .6;
-  return { px: (gx * s + gy * k) / g * push, py: (gx * k - gy * s) / g * push, push, al }; };
+function resolveCarContact(me, other) {
+  const car = aiXY(other), dx = me.x - car.x, dy = me.y - car.y;
+  if (dx * dx + dy * dy >= 4.4 * 4.4) return;
+  const forwardX = Math.sin(car.h), forwardY = Math.cos(car.h);
+  const along = dx * forwardX + dy * forwardY, across = dx * forwardY - dy * forwardX;
+  const radius = Math.hypot(along * .5, across);
+  if (radius >= 2.2) return;
+
+  // Normale de l'ellipse et distance à parcourir pour séparer les carrosseries.
+  const length = Math.hypot(along * .25, across);
+  const longitudinal = length ? along * .25 / length : 0;
+  const lateral = length ? across / length : (Math.sign(me.lat - other.lat) || 1);
+  const nx = longitudinal * forwardX + lateral * forwardY;
+  const ny = longitudinal * forwardY - lateral * forwardX;
+  const push = length ? (2.2 - radius) * radius / length : 2.2;
+  me.x += nx * push;
+  me.y += ny * push;
+
+  const playerNormal = Math.sin(me.h) * nx + Math.cos(me.h) * ny;
+  const closing = other.v * longitudinal - me.v * playerNormal;
+  if (closing <= 0) return;
+  const movable = !other.net && !other.kind;
+  const impulse = closing * (movable ? .5 : 1);
+  me.v += impulse * playerNormal;
+  if (movable) other.v = Math.max(0, other.v - impulse * longitudinal);
+
+  const firstContact = S.now - (other.lastTouch ?? -Infinity) > 120;
+  other.lastTouch = S.now;
+  if (firstContact && closing > 2.5) {
+    thump(Math.min(1, closing / 18));
+    if (other.kind) msg(other.kind === 'gbaka' ? 'Attention au gbaka !' : 'Attention au taxi !', 900);
+  }
+}
+
+// Accélération en m/s² : la poussée disponible diminue à l'approche de la pointe.
+function driveAcceleration(speed, topSpeed, boost, wet) {
+  const ratio = Math.max(0, speed) / topSpeed;
+  return (boost ? 11 : wet ? 6.1 : 7.3) * Math.max(0, 1 - ratio * ratio);
+}
 /* position et direction exactes le long de la piste (interpolées entre deux points) : les adversaires avancent sans à-coups */
 const atS = s => { const f = s / STEP, i = Math.floor(f), k = f - i, p = P[wrap(i)], q = P[wrap(i + 1)]; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; };
 const tanS = s => { const f = s / STEP, i = Math.floor(f), k = f - i, p = TAN[wrap(i)], q = TAN[wrap(i + 1)], x = p[0] + (q[0] - p[0]) * k, y = p[1] + (q[1] - p[1]) * k, m = Math.hypot(x, y) || 1; return [x / m, y / m]; };
 const aiXY = a => { const c = atS(a.dist), t = tanS(a.dist); return { x: c[0] + t[1] * a.lat, y: c[1] - t[0] * a.lat, h: headOf(t), v: a.v }; };
 const boxXY = b => { const c = at(b.s), t = tanAt(b.s); return [c[0] + t[1] * b.o, c[1] - t[0] * b.o]; };
+
+// Vitesse en courbe, puis remontée du circuit pour calculer la distance de freinage.
+function cornerSpeeds(topSpeed, wet) {
+  const grip = wet ? 8 : 11.5;
+  const speeds = TAN.map((_, i) => {
+    const turn = Math.abs(norm(headOf(TAN[wrap(i + 3)]) - headOf(TAN[wrap(i - 3)])));
+    return Math.min(topSpeed, Math.sqrt(grip * 6 * STEP / Math.max(.001, turn)));
+  });
+  const braking = wet ? 7.4 : 10.2;
+  for (let i = 2 * N - 1; i >= 0; i--) {
+    const next = speeds[(i + 1) % N];
+    speeds[i % N] = Math.min(speeds[i % N], Math.sqrt(next * next + 2 * braking * STEP));
+  }
+  return speeds;
+}
 
 function newRace() {
   const D = { vmax: DIFF[R.diff].vmax * TRK.speed, k: DIFF[R.diff].k };
@@ -333,11 +381,11 @@ function newRace() {
     g = grid(Math.max(0, order.findIndex(([k]) => k === MP.uid)));
   }
   const c = at(g.dist), t = tanAt(g.dist);
-  S = { D, ai, t0: 0, now: 0, started: false, paused: false, over: false, rank: ai.length + 1, shown: 0,
+  S = { D, ai, cornerSpeeds: cornerSpeeds(D.vmax, R.wx === 'pluie'), t0: 0, now: 0, started: false, paused: false, over: false, rank: ai.length + 1, shown: 0,
     me: { x: c[0] + t[1] * g.lat, y: c[1] - t[0] * g.lat, h: headOf(t), v: 0, dist: g.dist, idx: wrap(Math.round(g.dist / STEP)), lat: g.lat, steer: 0,
       drift: 0, dDir: 0, charge: 0, boost: 0, slip: false, wrong: 0, item: null, lapT: [], lapStart: 0, fin: 0, moved: false },
     cam: headOf(t) };
-  S.tr = R.traffic && use3d && !CH && !(MP && MP.started) ? [0, 1, 2, 3, 4].map(k => ({ kind: k % 2 ? 'taxi' : 'gbaka', dist: 140 + k * (L - 200) / 5, lat: (k % 2 ? 1 : -1) * (2.2 + Math.random() * 1.8), v: 0, vt: 8 + Math.random() * 5, hitT: 0 })) : [];
+  S.tr = R.traffic && use3d && !CH && !(MP && MP.started) ? [0, 1, 2, 3, 4].map(k => ({ kind: k % 2 ? 'taxi' : 'gbaka', dist: 140 + k * (L - 200) / 5, lat: (k % 2 ? 1 : -1) * (2.2 + Math.random() * 1.8), v: 0, vt: 8 + Math.random() * 5 })) : [];
   BOXES.forEach(b => { b.back = 0; });
   const sur = q('rPosS') && q('rPosS').nextElementSibling; if (sur) sur.textContent = 'sur ' + (ai.length + 1);
 }
@@ -350,7 +398,7 @@ function speedLines(me) {                                 // traits de vitesse :
   if (v > 0) el.style.transform = 'rotate(' + (Math.random() * 6).toFixed(1) + 'deg) scale(' + (1 + Math.random() * .04).toFixed(3) + ')'; }
 function draw3d() {
   const me = S.me; speedLines(me);
-  R3.frame({ me: { x: me.x, y: me.y, h: me.h, v: Math.abs(me.v), wheelSpeed: me.v, steer: me.steer, drift: me.drift ? me.dDir : 0, boost: me.boost, charge: me.drift ? me.charge : 0, brake: !!keys.down && me.v > 1 }, cam: S.cam, vmax: S.D.vmax,
+  R3.frame({ me: { x: me.x, y: me.y, h: me.h, v: Math.abs(me.v), wheelSpeed: me.v, steer: me.steer, drift: me.drift ? me.dDir : 0, boost: me.boost, charge: me.drift ? me.charge : 0, brake: !!keys.down && me.v > 1 }, hood: R.hood === true, cam: S.cam, vmax: S.D.vmax,
     ai: S.ai.map(aiXY), tr: S.tr && S.tr.map(aiXY), boxes: BOXES.map(b => b.back <= 0) });
 }
 /* secours sans 3D : la carte suit le kart, les karts sont des images posées dessus */
@@ -373,8 +421,15 @@ function drawSprites() {
 }
 function hudDraw() {
   const me = S.me;
-  q('rMiniDots').innerHTML = S.ai.map(a => { const p = mm(at(a.dist)); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.4" class="mini-ai"/>`; }).join('')
-    + (() => { const p = mm([me.x, me.y]); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4.2" class="mini-me"/>`; })();
+  if (S.now >= (S.nextMiniMap || 0)) {
+    S.nextMiniMap = S.now + 80;
+    const dots = q('rMiniDots').children;
+    for (let i = 0; i < dots.length; i++) {
+      const point = mm(i < S.ai.length ? at(S.ai[i].dist) : [me.x, me.y]);
+      dots[i].setAttribute('cx', point[0].toFixed(1));
+      dots[i].setAttribute('cy', point[1].toFixed(1));
+    }
+  }
   const score = o => o.fin ? 1e9 - o.fin : o.dist, mine = score(me), rank = 1 + S.ai.filter(a => score(a) > mine).length;
   S.rank = rank;
   if (rank !== S.shown) { S.shown = rank; q('rPosN').textContent = rank; q('rPosS').textContent = rank === 1 ? 'er' : 'e'; }
@@ -425,17 +480,19 @@ function step(dt) {
     else { if (me.slipT > .8) { me.boost = Math.max(me.boost, .55); msg('Effet fronde !', 700); beep([660, 990], .06); } me.slipT = 0; me.slipMsg = 0; }
     const vmax = D.vmax * (me.boost > 0 ? 1.28 : me.slip ? 1.12 : 1);
     const wet = R.wx === 'pluie';
-    if (keys.down) me.v = me.v > 0 ? Math.max(0, me.v - (wet ? 17 : 24) * dt) : me.v - 7 * dt;
-    else if (gas) me.v += (me.boost > 0 ? 42 : me.slip ? 30 : 28) * dt * Math.max(0, 1 - me.v / vmax);
-    else me.v -= Math.sign(me.v) * Math.min(Math.abs(me.v), 5 * dt);
-    if (me.v > vmax) me.v -= Math.min(me.v - vmax, 20 * dt);
+    if (keys.down) me.v = me.v > 0 ? Math.max(0, me.v - (wet ? 7.4 : 10.2) * dt) : me.v - 7 * dt;
+    else if (gas) me.v += driveAcceleration(me.v, vmax, me.boost > 0, wet) * dt;
+    else me.v -= Math.sign(me.v) * Math.min(Math.abs(me.v), (.85 + .0013 * me.v * me.v) * dt);
+    if (me.v > vmax) me.v -= Math.min(me.v - vmax, 3.8 * dt);
     if (me.v < -7) me.v = -7;
     // drift : virage plus serré, la jauge se remplit ; quand on relâche, mini-turbo
     if (keys.drift && Math.abs(want) > .3 && me.v > 12) { if (!me.drift) { me.drift = 1; me.dDir = Math.sign(want); } me.charge += dt; me.v *= 1 - .05 * dt; }
     else if (me.drift) { if (me.charge > .7) { me.boost = Math.max(me.boost, me.charge > 1.6 ? 1.1 : .7); msg(me.charge > 1.6 ? 'Super turbo !' : 'Mini-turbo !', 700); } me.drift = 0; me.charge = 0; }
     const grip = Math.min(1, Math.abs(me.v) / 6) * (1 - .18 * Math.min(1, Math.abs(me.v) / D.vmax)) * (R.wx === 'pluie' ? .84 : 1);   // route mouillée : ça glisse
     const turn = me.drift ? (me.dDir * 1.1 + steer * .9) * 1.25 : steer * 1.75;
-    me.h += turn * grip * Math.sign(me.v || 1) * dt;
+    const yawLimit = (wet ? 8 : 11.5) * (me.drift ? 1.35 : 1) / Math.max(1, Math.abs(me.v));
+    const yawRate = Math.max(-yawLimit, Math.min(yawLimit, turn * grip));
+    me.h += yawRate * Math.sign(me.v) * dt;
     me.x += Math.sin(me.h) * me.v * dt; me.y += Math.cos(me.h) * me.v * dt;
     me.boost = Math.max(0, me.boost - dt); me.wallT = (me.wallT || 0) - dt;
     nearest(me);
@@ -460,40 +517,35 @@ function step(dt) {
   }
   BOXES.forEach(b => { b.back = Math.max(0, b.back - dt); });
   /* --- trafic : gbakas et taxis roulent lentement ; les toucher fait perdre de la vitesse --- */
-  (S.tr || []).forEach(t => { t.v += Math.sign(t.vt - t.v) * Math.min(Math.abs(t.vt - t.v), 4 * dt); t.dist += t.v * dt; t.hitT -= dt;
-    const o = aiXY(t), hit = carHit(o, me.x - o.x, me.y - o.y);
-    if (hit) { me.x += hit.px * 1.3; me.y += hit.py * 1.3;
-      if (t.hitT <= 0) { t.hitT = .9; me.v *= .78; thump(Math.min(1, .4 + Math.abs(me.v) / 40)); msg(t.kind === 'gbaka' ? 'Attention au gbaka !' : 'Attention au taxi !', 900); } } });
+  (S.tr || []).forEach(t => { t.v += Math.sign(t.vt - t.v) * Math.min(Math.abs(t.vt - t.v), 4 * dt); t.dist += t.v * dt;
+    resolveCarContact(me, t);
+  });
   /* --- adversaires --- */
   S.ai.forEach(a => {
     if (a.net) { const r = MP && MP.remote[a.uid];
       if (r) { const tgt = r.d + r.v * Math.min(.6, (Date.now() - r.rx) / 1000), k = Math.min(1, dt * 7);
         a.dist += (tgt - a.dist) * k; a.lat += (r.l - a.lat) * k; a.v = r.v; if (r.f && !a.fin) a.fin = S.t0 + r.ft; }
-      const o = aiXY(a), hit = carHit(o, me.x - o.x, me.y - o.y);
-      if (hit) { me.x += hit.px; me.y += hit.py; me.v *= .97; }
+      resolveCarContact(me, a);
       return; }
     if (a.fin) { a.v *= 1 - .8 * dt; a.dist += a.v * dt; return; }
-    let vt = D.vmax * D.k * a.skill * (1 - Math.min(.5, CURVE[wrap(Math.round(a.dist / STEP))] / (Math.PI / 2) * .6));
-    if (R.wx === 'pluie') vt *= 1 - .12 * Math.min(1, CURVE[wrap(Math.round(a.dist / STEP))]);
-    const gap = a.dist - me.dist; if (gap > 140) vt *= .92; if (gap < -160) vt *= 1.07;       // le peloton reste groupé
-    a.v += Math.sign(vt - a.v) * Math.min(Math.abs(vt - a.v), 11 * dt);
+    const gap = a.dist - me.dist, pace = gap > 140 ? .92 : gap < -160 ? 1.07 : 1;
+    const cornerLimit = S.cornerSpeeds[wrap(Math.round(a.dist / STEP))];
+    const vt = Math.min(D.vmax * D.k * pace, cornerLimit) * a.skill;
+    const rate = a.v < vt ? driveAcceleration(a.v, D.vmax * 1.08, false, R.wx === 'pluie') * a.skill : (R.wx === 'pluie' ? 7.4 : 10.2);
+    a.v += Math.sign(vt - a.v) * Math.min(Math.abs(vt - a.v), rate * dt);
     a.dist += a.v * dt;
     if (Math.random() < dt * .3) a.tlat = (Math.random() * 2 - 1) * 4.5;
     (S.tr || []).forEach(t => { const dd = (((t.dist - a.dist) % L) + L) % L; if (dd < 22 && Math.abs(t.lat - a.lat) < 3) { a.tlat = Math.max(-5, Math.min(5, t.lat > 0 ? t.lat - 4.4 : t.lat + 4.4)); if (dd < 7) a.v = Math.min(a.v, t.v + 4); } });
     a.lat += (a.tlat - a.lat) * Math.min(1, dt * 1.2);
-    const o = aiXY(a), hit = carHit(o, me.x - o.x, me.y - o.y);                                      // bousculade avec le joueur
-    a.hitT = (a.hitT || 0) - dt;
-    if (hit) { const push = hit.push, side = Math.sign(me.lat - a.lat) || 1, rear = me.dist < a.dist;
-      me.x += hit.px; me.y += hit.py; a.lat = Math.max(-5.5, Math.min(5.5, a.lat - side * push * 1.4));
-      if (rear && me.v > a.v) { a.v *= .94; me.v *= .95; } else if (hit.al > 2 && a.v > me.v) a.v *= .95;      // il nous rattrape par derrière : c'est lui qui ralentit
-      else { me.v *= .97; a.v *= .985; }                  // on le tamponne par derrière : il ralentit
-      if (a.hitT <= 0) { a.hitT = .5; thump(Math.min(1, .35 + Math.abs(me.v - a.v) / 12)); } }
+    resolveCarContact(me, a);
     if (a.dist >= R.laps * L) a.fin = S.now;
   });
   for (let i = 0; i < S.ai.length; i++) for (let j = i + 1; j < S.ai.length; j++) {                // les adversaires ne se traversent pas
     const a = S.ai[i], b = S.ai[j]; if (!a.net && !b.net && Math.abs(a.dist - b.dist) < 4.5 && Math.abs(a.lat - b.lat) < 2.3) { const s = Math.sign(a.lat - b.lat) || 1; a.lat = Math.max(-5, Math.min(5, a.lat + s * 3 * dt)); b.lat = Math.max(-5, Math.min(5, b.lat - s * 3 * dt)); } }
   const ahead = S.ai.filter(a => a.dist > me.dist).length;
-  if (S.ahead != null && !me.fin && S.started && S.now - S.t0 > 2500) { if (ahead < S.ahead) { msg('Dépassement !', 600); beep([740, 988], .05); } else if (ahead > S.ahead) msg('Dépassé…', 500); }
+  if (S.ahead != null && ahead !== S.ahead && !me.fin && S.now - S.t0 > 2500 && S.now >= (S.nextPassMsg || 0)) {
+    S.nextPassMsg = S.now + 750;
+    if (ahead < S.ahead) { msg('Dépassement !', 600); beep([740, 988], .05); } else msg('Dépassé…', 500); }
   S.ahead = ahead;
   // la caméra suit le kart avec un léger retard (sensation de dérapage)
   S.cam += norm(me.h - S.cam) * Math.min(1, dt * (me.drift ? 3.2 : 6));
@@ -547,7 +599,10 @@ function cheer(dur) {                                   // clameur de la foule (
     b.type = 'bandpass'; b.frequency.value = 1000; b.Q.value = .7; g.gain.value = 0; g.gain.setTargetAtTime(.13, t, .12); g.gain.setTargetAtTime(0, t + dur, .7);
     n.connect(b).connect(g).connect(AC.destination); n.stop(t + dur + 4); } catch (e) { /* pas de son */ }
 }
-function thump(v) { if (use3d && R3 && R3.bump) R3.bump(v); try { if (navigator.vibrate) navigator.vibrate(Math.round(15 + 35 * v)); } catch (x) { /* rien */ }                                     // choc : coup sourd + raclement
+function thump(v) {
+  if (S.now < (S.nextImpactFx || 0)) return;
+  S.nextImpactFx = S.now + 180;
+  if (use3d && R3 && R3.bump) R3.bump(v); try { if (navigator.vibrate) navigator.vibrate(Math.round(15 + 35 * v)); } catch (x) { /* rien */ }                                     // choc : coup sourd + raclement
   if (muted) return;
   try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
     o.type = 'sine'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + .18); g.gain.setValueAtTime(.3 * v, t); g.gain.exponentialRampToValueAtTime(.001, t + .28);
@@ -659,8 +714,10 @@ function go() {
   q('rCount').className = 'r-count';
   document.body.classList.add('driving'); document.body.classList.toggle('r3d', use3d);
   if (!use3d) setupSprites();
-  q('rMini').innerHTML = `<path d="${TRK.path}" class="mini-trk"/><path d="${TRK.path}" class="mini-in"/><g id="rMiniDots"></g>`;
+  q('rMini').innerHTML = `<path d="${TRK.path}" class="mini-trk"/><path d="${TRK.path}" class="mini-in"/><g id="rMiniDots">${'<circle r="2.4" class="mini-ai"/>'.repeat(S.ai.length)}<circle r="4.2" class="mini-me"/></g>`;
   q('rMiniName').textContent = TRK.name; q('rLast').textContent = ''; q('rHelp').classList.remove('hide');
+  q('rView').hidden = !use3d;
+  q('rView').setAttribute('aria-pressed', String(R.hood === true));
   q('rHud').hidden = false; paintItem();
   q('rTouch').hidden = !(matchMedia('(pointer: coarse)').matches || innerWidth < 900);
   tilt.on = !q('rTouch').hidden && R.ctl === 'incliner' && TILT_OK; tilt.ax = 0; tilt.last = 0; document.body.classList.toggle('r-tilt', tilt.on);
@@ -752,6 +809,10 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation();
     if (!q('rPilot').hidden) show('rSetup'); else if (S && !S.over) pause(!S.paused); return; }
   if (!q('rPilot').hidden && e.code === 'Enter') { e.preventDefault(); q('rStart').click(); return; }
+  if (e.code === 'KeyV' && use3d && S && !S.paused && !q('rHud').hidden) {
+    if (!e.repeat) q('rView').click();
+    e.preventDefault(); return;
+  }
   const k = keyOf(e); if (k && S && !S.paused) { e.preventDefault(); keys[k] = 1; }
 }, true);
 addEventListener('keyup', e => { const k = keyOf(e); [KEYMAP[e.code], KEYMAP2[(e.key || '').toLowerCase()]].forEach(x => { if (x && x !== 'item' && x !== 'reset') keys[x] = 0; }); if (k === 'up' || k === 'down') e.preventDefault(); });
@@ -784,6 +845,11 @@ q('rBack').onclick = () => { SFX.click(); show('rSetup'); };
 q('rStart').onclick = () => { SFX.click(); if (R.ctl === 'incliner') tiltAsk(); if (MODE === 'champ') champStart(); else CH = null; launch(); };
 q('rTraf').onclick = e => { const b = e.target.closest('button'); if (!b) return; R.traffic = +b.dataset.v; SFX.click(); saveSet(); paintSetup(); };
 q('rMode').onclick = e => { const b = e.target.closest('button'); if (!b) return; MODE = b.dataset.v; SFX.click(); paintSetup(); };
+q('rView').onclick = () => {
+  R.hood = R.hood !== true;
+  q('rView').setAttribute('aria-pressed', String(R.hood));
+  saveSet();
+};
 q('rPauseBtn').onclick = () => pause(true);
 q('rResetBtn').onclick = () => respawn();
 q('rResume').onclick = () => pause(false);
