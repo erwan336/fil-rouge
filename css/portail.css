@@ -433,3 +433,15 @@
 .pt-author-b:not(.pt-li){background:#fff;border-color:#fff;color:#0f2630}
 .pt-author-b:not(.pt-li) img{width:26px;height:26px}
 @media (hover:hover) and (pointer:fine){.pt-author-b:not(.pt-li):hover{background:#f3ece1}}
+
+/* bandeau cookies, lien « Cookies », suppression du compte */
+#aqCook{position:fixed;z-index:99990;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));width:min(680px,calc(100vw - 24px));box-sizing:border-box;display:flex;align-items:center;gap:16px;padding:14px 16px;border-radius:16px;background:#fffdf8;color:#13262f;border:1px solid #e6dccb;box-shadow:0 12px 34px rgba(10,24,32,.28);font-size:.86rem;line-height:1.4}
+#aqCook p{margin:0;flex:1}#aqCook b{display:block;font-size:.95rem}#aqCook a{color:#a8460a}
+#aqCook div{display:flex;gap:8px;flex:none}
+#aqCook button{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid #13262f;background:#13262f;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+@media (max-width:600px){#aqCook{flex-direction:column;align-items:stretch;gap:10px}#aqCook div button{flex:1}body.pt-on #aqCook{bottom:calc(84px + env(safe-area-inset-bottom))}}
+body.racing #aqCook{display:none}
+.pt-cook{border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
+.pt-del{display:block;margin:14px auto 0}
+.pt-delbox{margin-top:14px}.pt-delbox[hidden]{display:none}.pt-delbox p{margin:0;font-size:.88rem;line-height:1.45}
+.pt-btn.pt-danger{background:#b3261e;border-color:#b3261e;color:#fff!important;font-weight:600}

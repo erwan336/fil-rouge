@@ -7,6 +7,8 @@
   window.AQ_LANG = lang;
 
   const D = {
+    'Cookies de statistiques': 'Statistics cookies', 'Refuser': 'Decline', 'Accepter': 'Accept', 'Supprimer mon compte': 'Delete my account', 'Supprimer définitivement': 'Delete permanently', 'Supprimer définitivement votre compte ?': 'Permanently delete your account?',
+    'Acceptez-vous que Google Analytics compte les visites ? Cela nous aide à améliorer l’application. Tout fonctionne aussi si vous refusez.': 'Do you allow Google Analytics to count visits? It helps us improve the app. Everything also works if you decline.',
     "À la découverte d'": 'Discover ', 'Commune': 'District', 'Toutes les communes': 'All districts', 'Communes': 'Districts', 'Quartiers': 'Areas', 'Tous les quartiers': 'All areas', 'Quartier': 'Area',
     'Fond de carte': 'Base map', 'Imagerie réelle': 'Real imagery', 'Plan clair': 'Light map', "Fond blanc d'atlas": 'White atlas background', 'Atlas ivoirien': 'Ivorian atlas',
     'Carte papier aux couleurs du pays': "Paper map in the country's colours", 'Plan sombre': 'Dark map', 'Nuit lagunaire': 'Lagoon night', 'Lagune de nuit': 'Lagoon by night', 'Routes dorées, ville éclairée': 'Golden roads, city lights',

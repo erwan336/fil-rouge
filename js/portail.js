@@ -141,7 +141,7 @@
           <div class="pt-author-l">${AUTHOR_LINKS}</div>
         </aside>
         </div></section>
-      <p class="pt-copy">© 2026 À la découverte d'Abidjan · Tous droits réservés · <a href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
+      <p class="pt-copy">© 2026 À la découverte d'Abidjan · Tous droits réservés · <a href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a> · <button type="button" class="pt-cook" onclick="window.AQ_COOKIES && AQ_COOKIES()">Cookies</button></p>
     </div>
 
     <div class="pt-tab" data-tab="jeux" hidden><div class="pt-grid">${GAMES.map(gcard).join('')}</div></div>
@@ -381,13 +381,41 @@
     try { await fbInit(); await auth.sendPasswordResetEmail(email); msg.textContent = 'Un email pour changer le mot de passe vient de vous être envoyé.'; }
     catch (e) { msg.textContent = ERR[e.code] || 'Impossible pour le moment, réessayez.'; }
   }
+  /* suppression du compte par l'utilisateur lui-même (exigée par Google Play) : identité confirmée, puis fiche et compte effacés */
+  const byPass = u => (u.providerData[0] || {}).providerId === 'password';
+  async function delAccount(pass) {
+    const msg = $p('#ptMsg'), u = auth && auth.currentUser; if (!u || busy) return;
+    busy = true; msg.textContent = 'Suppression…';
+    try {
+      if (byPass(u)) await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pass));
+      else await u.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+      let fiche = true;                                 // fiche (nom, téléphone) effacée par le visiteur ; sinon l'auteur est prévenu pour le faire
+      try { await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js');
+        await Promise.race([firebase.firestore().collection('users').doc(u.uid).delete(), new Promise((r, no) => setTimeout(() => no(new Error('delai')), 12000))]); }
+      catch (e) { fiche = e.code === 'not-found'; }
+      const uid = u.uid;
+      await u.delete();
+      if (!fiche) fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ 'form-name': 'suggestions', message: 'Suppression de compte : effacer la fiche users/' + uid + ' dans Firestore si elle existe.' }).toString() }).catch(() => { /* rien */ });
+      ['aq-tel', 'aq-pseudo'].forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* rien */ } });
+      user = null; busy = false; paintAcc(); hello(); const m = $p('#ptMsg'); if (m) m.textContent = fiche ? 'Votre compte a été supprimé.' : 'Votre compte a été supprimé. Les informations restantes, s’il y en a, seront effacées sous 30 jours.'; return;
+    } catch (e) { const m = $p('#ptMsg'); if (m) m.textContent = /closed|cancel/.test(e.code || '') ? 'Suppression annulée.' : ERR[e.code] || 'Suppression impossible pour le moment, réessayez plus tard.'; }
+    busy = false;
+  }
   function paintAcc() {
     const box = $p('#ptAcc');
     if (user) {
       box.innerHTML = `<div class="pt-me-card">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer">` : `<b>${esc((user.displayName || '?')[0])}</b>`}
         <div><h2>${esc(user.displayName || 'Mon compte')}</h2><p>${(user.providerData[0] || {}).providerId === 'password' ? esc(user.email || '') : 'Connecté avec Google'}</p></div></div>
-        <button class="pt-btn pt-quiet" id="ptOut">${line(L.out)}Se déconnecter</button><p class="pt-legal"><a href="/confidentialite.html" target="_blank" rel="noopener">Politique de confidentialité</a></p>`;
+        <button class="pt-btn pt-quiet" id="ptOut">${line(L.out)}Se déconnecter</button>
+        <button type="button" class="pt-link pt-del" id="ptDel">Supprimer mon compte</button>
+        <form class="pt-form pt-delbox" id="ptDelBox" hidden><p><b>Supprimer définitivement votre compte ?</b> Votre profil et vos données de compte seront effacés. C'est irréversible.</p>
+          ${byPass(user) ? '<label>Votre mot de passe<input name="pass" type="password" autocomplete="current-password" required></label>' : '<p>Google vous demandera de confirmer votre compte.</p>'}
+          <button class="pt-btn pt-danger" type="submit">Supprimer définitivement</button><button class="pt-btn pt-quiet" type="button" id="ptDelNo">Annuler</button></form>
+        <p class="pt-msg" id="ptMsg" role="status"></p><p class="pt-legal"><a href="/confidentialite.html" target="_blank" rel="noopener">Politique de confidentialité</a></p>`;
       $p('#ptOut').onclick = () => auth && auth.signOut();
+      $p('#ptDel').onclick = () => { $p('#ptDelBox').hidden = false; $p('#ptDel').hidden = true; };
+      $p('#ptDelNo').onclick = () => { $p('#ptDelBox').hidden = true; $p('#ptDel').hidden = false; $p('#ptMsg').textContent = ''; };
+      $p('#ptDelBox').onsubmit = ev => { ev.preventDefault(); delAccount(new FormData(ev.target).get('pass') || ''); };
       return;
     }
     const g = guest();
