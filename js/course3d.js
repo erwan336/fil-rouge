@@ -16,7 +16,7 @@ const Race3D = (() => {
   const SHADOW = !matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 4) >= 6;
   let WX = 'jour', stars = null, drops = null, glows = [];      // ambiance : jour, nuit ou pluie
   let sun = null, sunDisk = null; const SUN_OFF = new T.Vector3(), SUN_DIR = new T.Vector3(), SUN_R = new T.Vector3(), SUN_U = new T.Vector3(); let SUN_TS = 0;                                       // wave : drapeaux agités par le public
-  const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P3 = new T.Vector3(), S1 = new T.Vector3(1, 1, 1);
+  const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P3 = new T.Vector3(), S1 = new T.Vector3(1, 1, 1), instanceScale = new T.Vector3();
   const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(20261201);
 
   /* ---------- effets de conduite : fumée des pneus, traces de gomme sur la route ---------- */
@@ -62,7 +62,7 @@ const Race3D = (() => {
     });
     t.wrapS = t.wrapT = T.RepeatWrapping; return t;
   }
-  const place = (im, i, x, y, z, yaw = 0, k = 1) => { E.set(0, yaw, 0); Q.setFromEuler(E); P3.set(x, y, z); M.compose(P3, Q, new T.Vector3(k, k, k)); im.setMatrixAt(i, M); };
+  const place = (im, i, x, y, z, yaw = 0, k = 1) => { E.set(0, yaw, 0); Q.setFromEuler(E); P3.set(x, y, z); M.compose(P3, Q, instanceScale.setScalar(k)); im.setMatrixAt(i, M); };
 
   /* assemble plusieurs formes simples en une seule (positions, normales, et couleurs par sommet si elles existent) */
   const bake = (geo, x = 0, y = 0, z = 0) => { const g = geo.toNonIndexed(); geo.dispose(); g.translate(x, y, z); return g; };
@@ -184,7 +184,12 @@ const Race3D = (() => {
       quad(road, off(i, -HALF + .35, .05), off(i, -HALF + .7, .05), off(j, -HALF + .7, .05), off(j, -HALF + .35, .05), white);
       quad(road, off(i, HALF - .7, .05), off(i, HALF - .35, .05), off(j, HALF - .35, .05), off(j, HALF - .7, .05), white);
       if (i % 8 < 3) [-HALF / 3, HALF / 3].forEach(o => quad(road, off(i, o - .14, .05), off(i, o + .14, .05), off(j, o + .14, .05), off(j, o - .14, .05), white));
-      if (CURVY[i]) quad(road, off(i, HALF - 1.9, .045), off(i, HALF - .8, .045), off(j, HALF - .8, .045), off(j, HALF - 1.9, .045), i % 4 < 2 ? yellow : white);
+      if (CURVY[i]) {
+        const ahead = TAN[(i + 20) % N];
+        const side = TAN[i][1] * ahead[0] - TAN[i][0] * ahead[1] >= 0 ? 1 : -1;
+        const inner = side * (HALF - 1.9), outer = side * (HALF - .8);
+        quad(road, off(i, inner, .045), off(i, outer, .045), off(j, outer, .045), off(j, inner, .045), i % 4 < 2 ? yellow : white);
+      }
       [-1, 1].forEach((s, si) => { const w1 = walkW[si][i], w2 = walkW[si][j % N]; if (!w1 || !w2) return; const a = s * (HALF + .95), b1 = s * (HALF + w1), b2 = s * (HALF + w2);
         quad(walk, off(i, a, KERB), off(i, b1, KERB), off(j, b2, KERB), off(j, a, KERB), pave, [[a / 2, i], [b1 / 2, i], [b2 / 2, j], [a / 2, j]]);
         quad(walk, off(i, a, .03), off(j, a, .03), off(j, a, KERB), off(i, a, KERB), kerb); });
@@ -210,7 +215,10 @@ const Race3D = (() => {
       for (let x = 0; x < 4; x++) { const X = 12 + x * 64, Y = 15, W = 40, H = 31, kind = [0, 1, 0, 2][x];
         g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(X - 3, Y - 3, W + 6, H + 6);              // embrasure
         if (kind === 1) { g.fillStyle = '#8a5a3a'; g.fillRect(X, Y, W, H); g.fillStyle = 'rgba(0,0,0,.25)'; for (let l = Y + 3; l < Y + H; l += 4) g.fillRect(X, l, W, 1); }   // volets bois
-        else { const gl = g.createLinearGradient(X, Y, X + W, Y + H); gl.addColorStop(0, '#b9d6e8'); gl.addColorStop(.45, '#6f93ad'); gl.addColorStop(1, '#2f4658'); g.fillStyle = gl; g.fillRect(X, Y, W, H);
+        else { const gl = g.createLinearGradient(X, Y, X + W, Y + H); const lit = night && x === 2;
+          gl.addColorStop(0, lit ? '#ffd59b' : night ? '#536079' : rain ? '#abb9bf' : '#b9d6e8');
+          gl.addColorStop(.45, lit ? '#eaba79' : night ? '#30394a' : rain ? '#82929a' : '#6f93ad');
+          gl.addColorStop(1, lit ? '#b88455' : '#2f4658'); g.fillStyle = gl; g.fillRect(X, Y, W, H);
           g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.moveTo(X, Y + 10); g.lineTo(X + 14, Y); g.lineTo(X + 22, Y); g.lineTo(X, Y + 17); g.fill();   // reflet
           if (kind === 2) { g.fillStyle = '#e8d9b0'; g.fillRect(X, Y, 12, H); g.fillRect(X + W - 12, Y, 12, H); }                                                // rideaux
           g.fillStyle = '#f2efe8'; g.fillRect(X + W / 2 - 1, Y, 2, H); g.fillRect(X, Y + 12, W, 2); }                                                            // montants
@@ -330,11 +338,14 @@ const Race3D = (() => {
     heads.userData.noShadow = true;                    // tête et avant-bras sans ombre portée : aussi léger qu'avant
     const shirts = [0xf77f00, 0xffffff, 0x009e60, 0xe0b84f, 0x3f8fb5, 0xc0573e, 0x7a6f9b, 0xf77f00, 0x009e60], pants = [0x1f2a33, 0x2b3a55, 0x3b2f2a, 0x4a4f55], skins = [0x5a3a22, 0x7a4f2e, 0x4a2f1c, 0x8b5a34];
     const flagged = [];
-    fans.forEach((f, i) => { const k = .9 + f[2] * .22; [legs, torsos, heads].forEach(im => place(im, i, f[0], KERB, -f[1], f[4] + (f[2] - .5) * .9, k));
+    fans.forEach((f, i) => { const k = i % 9 === 3 ? .68 + f[2] * .12 : .91 + f[2] * .18; [legs, torsos, heads].forEach(im => place(im, i, f[0], KERB, -f[1], f[4] + (f[2] - .5) * .9, k));
       legs.setColorAt(i, col(pants[i % pants.length])); torsos.setColorAt(i, col(shirts[(i * 7) % shirts.length])); heads.setColorAt(i, col(skins[i % skins.length]));
-      if ((i * 13) % 10 < 2) flagged.push([f[0] + .22, f[1], KERB + 1.25 * k, -f[3] + (i % 2 ? Math.PI / 2 : -Math.PI / 2), rnd() * 6.28]); });
+      if ((i * 13) % 10 < 2) {
+        const yaw = f[4] + (f[2] - .5) * .9;
+        flagged.push([f[0] + .29 * k * Math.cos(yaw), f[1] + .29 * k * Math.sin(yaw), KERB + .84 * k, yaw, rnd() * 6.28]);
+      } });
     scene.add(legs, torsos, heads);
-    wave = { list: flagged, stick: new T.InstancedMesh(new T.CylinderGeometry(.02, .02, 1.15, 5).translate(0, .575, 0), new T.MeshLambertMaterial({ color: 0x3a3026 }), flagged.length),
+    wave = { next: 0, list: flagged, stick: new T.InstancedMesh(new T.CylinderGeometry(.02, .02, 1.15, 5).translate(0, .575, 0), new T.MeshLambertMaterial({ color: 0x3a3026 }), flagged.length),
       flag: new T.InstancedMesh(new T.PlaneGeometry(.66, .44).translate(.35, .93, 0), flagMat(), flagged.length) };
     scene.add(wave.stick, wave.flag);
 
@@ -558,6 +569,7 @@ const Race3D = (() => {
       const mat = new T.MeshLambertMaterial({ color: 0xffc93c, emissive: 0xb86a00, emissiveIntensity: .55, flatShading: true });
       boxes = boxPos.map(p => { const b = new T.Mesh(new T.BoxGeometry(1.5, 1.5, 1.5), mat); b.position.set(p[0], 1.4, -p[1]); scene.add(b); return b; });
       makeFx();
+      if (wave) wave.next = 0;
       this.resize(); t0 = performance.now(); lastT = 0; tuneT = t0; nFr = nSlow = calm = 0;
     },
     hide() { if (canvas) canvas.hidden = true; },
@@ -579,10 +591,12 @@ const Race3D = (() => {
     },
     /** une image : st = { me:{x,y,h,v,steer,drift,boost}, cam, ai:[{x,y,h,v}], boxes:[visible ?], vmax } */
     frame(st) {
-      const t = (performance.now() - t0) / 1000;
+      const frameTime = performance.now();
+      const t = (frameTime - t0) / 1000;
+      const dt = lastT ? Math.min(.05, (frameTime - lastT) / 1000) : 0;
       if (waterTex) { waterTex.offset.x = t * .012; waterTex.offset.y = t * .007; }       // la lagune scintille
       const put = (k, o, roll, i) => { k.position.set(o.x, 0, -o.y); k.rotation.set(0, -o.h, roll || 0);
-        const wm = o.v > 15 ? carS.wheelFastM : carS.wheelM; k.userData.wheels.forEach(w => { w.rotation.x -= Math.min(.5, o.v * .045); if (w.material !== wm) w.material = wm; }); };
+        const wm = o.v > 15 ? carS.wheelFastM : carS.wheelM; k.userData.wheels.forEach(w => { w.rotation.x -= (o.wheelSpeed ?? o.v) * dt / (WR * k.scale.x); if (w.material !== wm) w.material = wm; }); };
       put(me, st.me, -(st.me.drift ? st.me.drift * .16 : st.me.steer * .07) * Math.min(1, st.me.v / 12), 0);
       me.rotation.y = -st.me.h - (st.me.drift ? st.me.drift * .35 : st.me.steer * .08);
       me.userData.front.forEach(pv => { pv.rotation.y = -st.me.steer * .38; });                    // les roues avant braquent
@@ -591,7 +605,6 @@ const Race3D = (() => {
       st.ai.forEach((a, i) => put(karts[i + 1], a, 0, i + 1));
       if (st.tr) st.tr.forEach((o, i) => { if (trM[i]) put(trM[i], o, 0); });
       if (fx) {
-        const dt = Math.min(.05, lastT ? (performance.now() - lastT) / 1000 : .016);
         const slide = st.me.v > 4 && (st.me.drift || (Math.abs(st.me.steer) > .6 && st.me.v > st.vmax * .55));
         me.updateMatrixWorld();
         if (slide) {
@@ -613,7 +626,7 @@ const Race3D = (() => {
       }
       boxes.forEach((b, i) => { b.visible = st.boxes[i]; b.rotation.y = t * 1.6; b.rotation.x = t * .9; b.position.y = 1.4 + Math.sin(t * 3 + i) * .18; });
       // le public agite ses drapeaux
-      if (wave && wave.list.length) { wave.list.forEach((f, i) => { E.set(0, f[3], Math.sin(t * 6 + f[4]) * .5, 'YXZ'); Q.setFromEuler(E); P3.set(f[0], f[2], -f[1]); M.compose(P3, Q, S1); wave.stick.setMatrixAt(i, M); wave.flag.setMatrixAt(i, M); });
+      if (wave && wave.list.length && t >= wave.next) { wave.next = t + 1 / 24; wave.list.forEach((f, i) => { E.set(0, f[3], Math.sin(t * (3 + .35 * f[4]) + f[4]) * .32, 'YXZ'); Q.setFromEuler(E); P3.set(f[0], f[2], -f[1]); M.compose(P3, Q, S1); wave.stick.setMatrixAt(i, M); wave.flag.setMatrixAt(i, M); });
         wave.stick.instanceMatrix.needsUpdate = true; wave.flag.instanceMatrix.needsUpdate = true; }
       // caméra au ras de la route, derrière le kart
       const sx = Math.sin(st.cam), cx = Math.cos(st.cam), k = Math.min(1, st.me.v / st.vmax), pt = cam.aspect < 1, back = (pt ? 10.5 : 9.5) + k * 1.5, up = (pt ? 4.6 : 4.2) + k * .2;
@@ -629,11 +642,11 @@ const Race3D = (() => {
         sun.position.set(tx + SUN_OFF.x, ty + SUN_OFF.y, tz + SUN_OFF.z); sun.target.position.set(tx, ty, tz); sun.target.updateMatrixWorld(); }
       if (sunDisk) sunDisk.position.copy(cam.position).addScaledVector(SUN_DIR, 1500);
       if (stars) stars.position.copy(cam.position);
-      if (drops) { drops.position.set(cam.position.x, cam.position.y - 12, cam.position.z); const a = drops.geometry.attributes.position, d = 38 * Math.min(.05, lastT ? (performance.now() - lastT) / 1000 : .016);
+      if (drops) { drops.position.set(cam.position.x, cam.position.y - 12, cam.position.z); const a = drops.geometry.attributes.position, d = 38 * dt;
         for (let k = 0; k < a.count; k += 2) { let y = a.getY(k) - d; if (y < 0) y += 40; a.setY(k, y); a.setY(k + 1, y - .9); } a.needsUpdate = true; }
       renderer.render(scene, cam); if (canvas.hidden) canvas.hidden = false;
       // qualité adaptative : part d'images lentes sur 2,5 s (un à-coup isolé ne compte pas). Si l'appareil peine on allège ; s'il a de la marge, la netteté revient.
-      const now = performance.now(), ms = lastT ? now - lastT : 16; lastT = now;
+      const now = performance.now(), ms = lastT ? frameTime - lastT : 16; lastT = frameTime;
       if (ms < 250) { nFr++; if (ms > 24) nSlow++; }
       if (now - tuneT > 2500) { const slow = nFr > 30 && nSlow / nFr > .5, easy = nFr > 100 && nSlow / nFr < .04, pr = renderer.getPixelRatio(); tuneT = now; nFr = nSlow = 0;
         if (slow) { calm = 0; if (sun && sun.castShadow && !shadowOff && !window.AQ_HQ) { shadowOff = true; const sc = sun.shadow.camera; sc.near = .1; sc.far = .2; sc.updateProjectionMatrix();   // ombres coupées sans rien recompiler : carte d'ombre vidée une fois, puis figée

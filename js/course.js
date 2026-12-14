@@ -350,7 +350,7 @@ function speedLines(me) {                                 // traits de vitesse :
   if (v > 0) el.style.transform = 'rotate(' + (Math.random() * 6).toFixed(1) + 'deg) scale(' + (1 + Math.random() * .04).toFixed(3) + ')'; }
 function draw3d() {
   const me = S.me; speedLines(me);
-  R3.frame({ me: { x: me.x, y: me.y, h: me.h, v: Math.abs(me.v), steer: me.steer, drift: me.drift ? me.dDir : 0, boost: me.boost, charge: me.drift ? me.charge : 0, brake: !!keys.down && me.v > 1 }, cam: S.cam, vmax: S.D.vmax,
+  R3.frame({ me: { x: me.x, y: me.y, h: me.h, v: Math.abs(me.v), wheelSpeed: me.v, steer: me.steer, drift: me.drift ? me.dDir : 0, boost: me.boost, charge: me.drift ? me.charge : 0, brake: !!keys.down && me.v > 1 }, cam: S.cam, vmax: S.D.vmax,
     ai: S.ai.map(aiXY), tr: S.tr && S.tr.map(aiXY), boxes: BOXES.map(b => b.back <= 0) });
 }
 /* secours sans 3D : la carte suit le kart, les karts sont des images posées dessus */
@@ -424,7 +424,8 @@ function step(dt) {
     if (me.slip) { me.slipT = (me.slipT || 0) + dt; if (me.slipT > .8 && !me.slipMsg) { me.slipMsg = 1; msg('Aspiration…', 700); } }
     else { if (me.slipT > .8) { me.boost = Math.max(me.boost, .55); msg('Effet fronde !', 700); beep([660, 990], .06); } me.slipT = 0; me.slipMsg = 0; }
     const vmax = D.vmax * (me.boost > 0 ? 1.28 : me.slip ? 1.12 : 1);
-    if (keys.down) me.v -= (me.v > 0 ? 24 : 7) * dt;
+    const wet = R.wx === 'pluie';
+    if (keys.down) me.v = me.v > 0 ? Math.max(0, me.v - (wet ? 17 : 24) * dt) : me.v - 7 * dt;
     else if (gas) me.v += (me.boost > 0 ? 42 : me.slip ? 30 : 28) * dt * Math.max(0, 1 - me.v / vmax);
     else me.v -= Math.sign(me.v) * Math.min(Math.abs(me.v), 5 * dt);
     if (me.v > vmax) me.v -= Math.min(me.v - vmax, 20 * dt);
@@ -473,6 +474,7 @@ function step(dt) {
       return; }
     if (a.fin) { a.v *= 1 - .8 * dt; a.dist += a.v * dt; return; }
     let vt = D.vmax * D.k * a.skill * (1 - Math.min(.5, CURVE[wrap(Math.round(a.dist / STEP))] / (Math.PI / 2) * .6));
+    if (R.wx === 'pluie') vt *= 1 - .12 * Math.min(1, CURVE[wrap(Math.round(a.dist / STEP))]);
     const gap = a.dist - me.dist; if (gap > 140) vt *= .92; if (gap < -160) vt *= 1.07;       // le peloton reste groupé
     a.v += Math.sign(vt - a.v) * Math.min(Math.abs(vt - a.v), 11 * dt);
     a.dist += a.v * dt;
