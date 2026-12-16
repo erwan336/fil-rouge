@@ -13,7 +13,7 @@
     [20, 'arbustes', [255, 187, 34], 'Arbustes', 'Broussailles, jachères'],
     [30, 'herbe', [255, 255, 76], 'Savane et herbes', 'Prairies, pelouses'],
     [40, 'cultures', [240, 150, 255], 'Cultures', 'Champs, maraîchage'],
-    [50, 'bati', [85, 90, 105], 'Bâti', 'Maisons, routes, port, zones aménagées'],
+    [50, 'bati', [175, 178, 188], 'Zone bâtie', 'Quartiers, rues, cours, port'],
     [60, 'nu', [215, 160, 90], 'Sol nu', 'Sable, terre, chantiers']
   ];
   const BY = new Map(CL.map((c, i) => [c[0], i]));
@@ -281,9 +281,10 @@
     map.addLayer({ id: 'occsol', type: 'raster', source: 'occsol', paint: { 'raster-opacity': .7, 'raster-fade-duration': 200, 'raster-resampling': 'nearest' } },
       map.getLayer('aeroway') ? 'aeroway' : undefined);
     // contours exacts des bâtiments OSM, en gris, par-dessus les pixels de 10 m (dès qu'on zoome)
-    if (typeof OMT !== 'undefined' && map.getSource(OMT)) map.addLayer({ id: 'occ-bld', type: 'fill', source: OMT, 'source-layer': 'building', minzoom: 14,
-      paint: { 'fill-color': 'rgb(85,90,105)', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14, .5, 16, .92], 'fill-outline-color': 'rgba(20,22,28,.6)' } },
-      map.getLayer('aeroway') ? 'aeroway' : undefined);
+    // au-dessus de tout sauf les noms : sinon les bâtiments du plan (beige) passent devant et inversent la lecture
+    const top = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
+    if (typeof OMT !== 'undefined' && map.getSource(OMT)) map.addLayer({ id: 'occ-bld', type: 'fill', source: OMT, 'source-layer': 'building', minzoom: 13,
+      paint: { 'fill-color': 'rgb(70,74,88)', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13, .55, 15, .95], 'fill-outline-color': 'rgba(20,22,28,.7)' } }, top);
     let tm = 0;                                            // les tuiles OSM arrivent après : on recolore une fois qu'elles sont là
     map.on('sourcedata', e => { if (!on || e.sourceId !== OMT || !e.isSourceLoaded) return; clearTimeout(tm); tm = setTimeout(refresh, 700); });
   }
@@ -299,6 +300,10 @@
     if (on) { ensure(); map.setLayoutProperty('occsol', 'visibility', 'visible'); }
     else if (map.getLayer('occsol')) map.setLayoutProperty('occsol', 'visibility', 'none');
     if (map.getLayer('occ-bld')) map.setLayoutProperty('occ-bld', 'visibility', on && !off.has('bati') ? 'visible' : 'none');
+    // bâtiments en relief du plan : gris foncé eux aussi, sans les couleurs par type, tant que la couche est allumée
+    const bldOn = on && !off.has('bati');
+    if (bldOn) { ['bld', 'bld-hi'].forEach(l => { if (map.getLayer(l)) map.setPaintProperty(l, 'fill-extrusion-color', 'rgb(70,74,88)'); }); if (map.getLayer('bt')) map.setLayoutProperty('bt', 'visibility', 'none'); dark3d = true; }
+    else if (dark3d) { dark3d = false; try { applyTheme(theme); applyBasemap(basemap, true); } catch (e) { /* carte d'une autre version */ } }
     if (ndvi) { ensureNdvi(); map.setLayoutProperty('ndvi', 'visibility', 'visible'); }
     else if (map.getLayer('ndvi')) map.setLayoutProperty('ndvi', 'visibility', 'none');
     if (inond) {
@@ -320,6 +325,7 @@
     } else if (map.getLayer('evol')) map.setLayoutProperty('evol', 'visibility', 'none');
     paint();
   }
+  let dark3d = false;
   function refresh() { ver++; const s = map.getSource('occsol'); if (s && s.setTiles) s.setTiles(tiles()); }
 
   /* ---------- le menu : interrupteurs + une case par classe + légende du NDVI ---------- */
@@ -328,6 +334,7 @@
   box.innerHTML = `<p class="kicker">Classification satellite</p>
     <button type="button" class="occ-tog" role="switch" aria-checked="false"><i class="sw sw-occ"></i><span><b>Occupation du sol</b><small>Dans les limites de ${CITY.name}</small></span></button>
     <div class="occ-list">${CL.map(([, id, c, n, s]) => `<label class="occ-it"><input type="checkbox" data-occ="${id}"><i style="background:rgb(${c})"></i><span>${n}${s ? `<small>${s}</small>` : ''}</span></label>`).join('')}
+    <div class="occ-it occ-note"><i style="background:rgb(70,74,88)"></i><span>Bâtiments<small>Contours exacts OpenStreetMap, en zoomant (avec « Zone bâtie »)</small></span></div>
     <p class="occ-src">ESA WorldCover 2021, mis à jour avec la classification 2024 (Impact Observatory, Esri) et les bâtiments OpenStreetMap · 10 m</p></div>
     ${SC ? `<button type="button" class="occ-tog ndvi-tog" role="switch" aria-checked="false"><i class="sw sw-ndvi"></i><span><b>Indice de végétation</b><small>NDVI : quantité de verdure</small></span></button>
     <div class="ndvi-leg"><i class="ndvi-bar"></i><div class="ndvi-lab"><span>Sol nu, bâti</span><span>Herbes, jardins</span><span>Forêt dense</span></div>
