@@ -456,6 +456,10 @@
     <div class="inond-box"><div class="evol-leg">${FL.map(([n, c]) => `<span><i style="background:rgb(${c})"></i>${n}</span>`).join('')}</div>
     <p class="occ-src">Estimation à partir du relief (Copernicus GLO-30, 30 m) : zones plus basses que leurs alentours, où l'eau de pluie s'accumule${CITY.id === 'abidjan' ? ', et terres très basses au bord de la lagune' : ''}. Indicatif : ne remplace pas un plan officiel de prévention des risques.</p></div>` : ''}`;
   $('baseMenu').appendChild(box);
+  // bouton « Comparer » : rideau à glisser, satellite à gauche, couche active à droite (visible seulement si une couche est allumée)
+  const ctog = document.createElement('button'); ctog.type = 'button'; ctog.className = 'occ-tog cmp-tog'; ctog.setAttribute('role', 'switch'); ctog.hidden = true;
+  ctog.innerHTML = '<i class="sw sw-cmp"></i><span><b>Comparer avec le satellite</b><small>Glisse la barre : satellite à gauche, couche à droite</small></span>';
+  box.querySelector(':scope > .kicker').after(ctog);
   /* menu repliable : « Fond de carte » et « Classification satellite » se plient / déplient d'un toucher (choix gardé) */
   (() => {
     const menu = $('baseMenu'), fold = read('aq-bm-fold', {});
@@ -474,7 +478,7 @@
     const r2 = k2 && make(k2, [...box.children].filter(el => el !== k2), 'sat', () => { const t = box.querySelector('.occ-tog[aria-checked="true"] b'); return t ? t.textContent : ''; });
     $('satBtn').addEventListener('click', () => { r1 && r1(); r2 && r2(); });
   })();
-  const tog = box.querySelector('.occ-tog'), list = box.querySelector('.occ-list'), ntog = box.querySelector('.ndvi-tog'), nleg = box.querySelector('.ndvi-leg'),
+  const tog = box.querySelector('.occ-tog:not(.cmp-tog)'), list = box.querySelector('.occ-list'), ntog = box.querySelector('.ndvi-tog'), nleg = box.querySelector('.ndvi-leg'),
     etog = box.querySelector('.evol-tog'), ebox = box.querySelector('.evol-box'), erange = box.querySelector('.evol-range'),
     itog = box.querySelector('.inond-tog'), ibox = box.querySelector('.inond-box'), ptog = box.querySelector('.pop-tog'), pbox = box.querySelector('.pop-box'), htog = box.querySelector('.heat-tog'), hbox = box.querySelector('.heat-box'), atog = box.querySelector('.acc-tog'), abox = box.querySelector('.acc-box');
   function paint() {
@@ -562,6 +566,47 @@
   box.onclick = e => e.stopPropagation();
   paint();
   if (map.loaded() || map.isStyleLoaded()) apply(); else map.once('load', apply);
+  /* ---------- rideau de comparaison : une 2e carte (satellite seul, sans interaction) créée seulement à la demande ---------- */
+  let cmp = null, cmpX = .5;
+  const anyOn = () => on || ndvi || evol || inond || popOn || heat || acc;
+  const curName = () => { const t = box.querySelector('.occ-tog[aria-checked="true"]:not(.cmp-tog) b'); return t ? t.textContent : ''; };
+  function cmpOff() {
+    if (!cmp) return;
+    map.off('move', cmp.sync); removeEventListener('resize', cmp.place); cmp.m.remove(); cmp.el.remove(); cmp.bar.remove(); cmp = null;
+  }
+  function cmpOn() {
+    if (cmp) return;
+    const el = document.createElement('div'); el.className = 'cmp-map'; $('map').after(el);
+    const m = new maplibregl.Map({ container: el, interactive: false, attributionControl: false, fadeDuration: 0, maxPitch: 85,
+      pixelRatio: Math.min(devicePixelRatio || 1, 1.5), center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(),
+      style: { version: 8, sources: { sat: { type: 'raster', tileSize: 256, maxzoom: 19, tiles: ['esri://{z}/{y}/{x}'] } }, layers: [{ id: 'sat', type: 'raster', source: 'sat' }] } });
+    const sync = () => m.jumpTo({ center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: map.getPadding() });
+    const bar = document.createElement('div'); bar.className = 'cmp-bar';
+    bar.innerHTML = '<span class="cmp-l">Satellite</span><button type="button" class="cmp-h" aria-label="Glisser pour comparer"><i></i></button><span class="cmp-r"></span>';
+    el.after(bar);
+    const place = () => { const x = Math.round(cmpX * innerWidth); el.style.clipPath = `inset(0 ${innerWidth - x}px 0 0)`; bar.style.left = x + 'px'; };
+    const h = bar.querySelector('.cmp-h');
+    h.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation(); h.setPointerCapture(e.pointerId); bar.classList.add('drag');
+      h.onpointermove = ev => { cmpX = Math.min(.97, Math.max(.03, ev.clientX / innerWidth)); place(); };
+      h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; bar.classList.remove('drag'); };
+    });
+    h.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { cmpX = Math.min(.97, Math.max(.03, cmpX + (e.key === 'ArrowLeft' ? -.05 : .05))); place(); } });
+    map.on('move', sync); addEventListener('resize', place);
+    cmp = { m, el, bar, sync, place }; place(); sync();
+  }
+  function cmpPaint() {
+    ctog.hidden = !anyOn(); if (!anyOn()) cmpOff();
+    ctog.setAttribute('aria-checked', !!cmp);
+    if (cmp) cmp.bar.querySelector('.cmp-r').textContent = curName();
+  }
+  const apply0 = apply; apply = function () { apply0(); cmpPaint(); };
+  ctog.addEventListener('click', e => {
+    e.stopPropagation(); if (cmp) cmpOff(); else if (anyOn()) { cmpOn(); $('baseMenu').hidden = true; $('satBtn').setAttribute('aria-expanded', false); }
+    cmpPaint(); click();
+    if (cmp && typeof toast === 'function') toast('Glisse la barre pour comparer', '', 1400);
+  });
+  cmpPaint();
   window.AQ_OCCSOL = { set: v => { on = !!v; if (on) ndvi = false; save('aq-occsol', on); apply(); }, ndvi: v => { ndvi = !!v && !!SC; if (ndvi) on = false; save('aq-ndvi', ndvi); apply(); },
     item: ITEM, bbox: [W, S, E, N], classes: CL.map(c => c[1]), scene: SC && SC[0], acc: (v, c) => { acc = !!v && !!AM; if (c) acat = c; if (acc) { on = false; ndvi = false; evol = false; inond = false; popOn = false; heat = false; } apply(); }, heat: v => { heat = !!v && !!HEAT; if (heat) { on = false; ndvi = false; evol = false; inond = false; popOn = false; } apply(); }, pop: (v, y) => { popOn = !!v && !!PM; if (y) pyear = y; if (popOn) { on = false; ndvi = false; evol = false; inond = false; } apply(); }, inond: v => { inond = !!v && !!DEMB; if (inond) { on = false; ndvi = false; evol = false; } apply(); }, evol: (v, y) => { evol = !!v && !!EV; if (y) year = y; if (evol) { on = false; ndvi = false; } apply(); } };
 })();
