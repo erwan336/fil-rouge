@@ -13,8 +13,8 @@
     [20, 'arbustes', [255, 187, 34], 'Arbustes', 'Broussailles, jachères'],
     [30, 'herbe', [255, 255, 76], 'Savane et herbes', 'Prairies, pelouses'],
     [40, 'cultures', [240, 150, 255], 'Cultures', 'Champs, maraîchage'],
-    [50, 'bati', [250, 0, 0], 'Bâti', 'Maisons, routes, zones urbaines'],
-    [60, 'nu', [180, 180, 180], 'Sol nu', 'Sable, terre, chantiers']
+    [50, 'bati', [85, 90, 105], 'Bâti', 'Maisons, routes, zones urbaines'],
+    [60, 'nu', [215, 160, 90], 'Sol nu', 'Sable, terre, chantiers']
   ];
   const BY = new Map(CL.map((c, i) => [c[0], i]));
   const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
@@ -49,6 +49,24 @@
     return m;
   }
 
+  /* correction de voisinage : en ville, toits en tôle et cours en terre ressemblent à du sol nu.
+     Un pixel « sol nu » entouré à plus de 50 % de bâti (sur ~30 m autour) devient « bâti » ; les grands espaces nus restent nus. */
+  const NU = BY.get(60), BATI = BY.get(50);
+  function unbare(cls, z) {
+    const px = 156543 * Math.cos(cy * Math.PI / 180) / 2 ** z, r = Math.round(30 / px);
+    if (r < 1) return;
+    const n = 257, ii = new Uint32Array(n * n);
+    for (let y = 0; y < 256; y++) { let row = 0; for (let x = 0; x < 256; x++) { row += cls[y * 256 + x] === BATI ? 1 : 0; ii[(y + 1) * n + x + 1] = ii[y * n + x + 1] + row; } }
+    const out = [];
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+      if (cls[y * 256 + x] !== NU) continue;
+      const x0 = Math.max(0, x - r), x1 = Math.min(256, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(256, y + r + 1);
+      const b = ii[y1 * n + x1] - ii[y0 * n + x1] - ii[y1 * n + x0] + ii[y0 * n + x0];
+      if (b * 2 > (x1 - x0) * (y1 - y0)) out.push(y * 256 + x);
+    }
+    out.forEach(j => { cls[j] = BATI; });
+  }
+
   /* tuiles brutes (code de classe par pixel, déjà découpé) gardées en mémoire : cocher / décocher ne retélécharge rien */
   const raw = new Map(), EMPTY = new Uint8Array(65536).fill(255);
   async function rawTile(z, x, y, signal) {
@@ -63,6 +81,7 @@
         const px = g.getImageData(0, 0, 256, 256).data, m = mask(z, x, y);
         cls = new Uint8Array(65536);
         for (let j = 0; j < 65536; j++) { const n = m[j] && px[j * 4 + 3] ? BY.get(px[j * 4]) : undefined; cls[j] = n == null ? 255 : n; }
+        unbare(cls, z);
       } else if (r.status !== 404) throw new Error('occupation du sol ' + r.status);
     }
     raw.set(k, cls); if (raw.size > 400) raw.delete(raw.keys().next().value);

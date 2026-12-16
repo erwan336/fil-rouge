@@ -927,7 +927,7 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
 .basemenu{max-height:calc(100dvh - 76px);overflow-y:auto}
 .occsol{border-top:1px solid var(--rule-strong);margin-top:6px;padding-top:8px;display:flex;flex-direction:column;gap:4px}
 .occsol .occ-tog[aria-checked="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
-.sw-occ{background:linear-gradient(135deg,#0064c8 0 26%,#006400 27% 48%,#fa0000 49% 66%,#ffff4c 67% 82%,#f096ff 83%)}
+.sw-occ{background:linear-gradient(135deg,#0064c8 0 26%,#006400 27% 48%,#555a69 49% 66%,#ffff4c 67% 82%,#d7a05a 83%)}
 .occ-list{display:flex;flex-direction:column;gap:2px;padding:2px 4px 4px}
 .occ-it{display:flex;align-items:center;gap:9px;padding:5px 4px;border-radius:2px;cursor:pointer;color:var(--ink);font-size:.86rem;min-height:36px}
 .occ-it:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
