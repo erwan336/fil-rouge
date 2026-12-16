@@ -520,7 +520,7 @@
       if (ln.lng < w0 || ln.lng > e0 || ln.lat < s0 || ln.lat > n0) return;
       const x = Math.floor((ln.lng - w0) / (e0 - w0) * accPix.w), y = Math.floor((n0 - ln.lat) / (n0 - s0) * accPix.h);
       const d = accPix.g.getImageData(x, y, 1, 1).data, nm = ((ACAT.find(c => c[0] === acat) || [])[1] || '').toLowerCase();
-      const t = !d[3] ? 'plus de 15 min' : d[1] < 170 && d[0] < 80 ? 'moins de 5 min' : d[0] < 200 ? '5 à 10 min' : '10 à 15 min';
+      const t = !d[3] ? 'plus de 15 min' : d[1] < 170 && d[0] < 80 ? 'moins de 5 min' : d[0] < 200 ? 'entre 5 et 10 min' : 'entre 10 et 15 min';
       if (typeof toast === 'function') toast('Ici : ' + nm + ' à ' + t + ' à pied', '', 2200);
     });
   }
