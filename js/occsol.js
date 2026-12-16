@@ -456,6 +456,24 @@
     <div class="inond-box"><div class="evol-leg">${FL.map(([n, c]) => `<span><i style="background:rgb(${c})"></i>${n}</span>`).join('')}</div>
     <p class="occ-src">Estimation à partir du relief (Copernicus GLO-30, 30 m) : zones plus basses que leurs alentours, où l'eau de pluie s'accumule${CITY.id === 'abidjan' ? ', et terres très basses au bord de la lagune' : ''}. Indicatif : ne remplace pas un plan officiel de prévention des risques.</p></div>` : ''}`;
   $('baseMenu').appendChild(box);
+  /* menu repliable : « Fond de carte » et « Classification satellite » se plient / déplient d'un toucher (choix gardé) */
+  (() => {
+    const menu = $('baseMenu'), fold = read('aq-bm-fold', {});
+    const make = (kick, items, key, sub) => {
+      const sec = document.createElement('div'); sec.className = 'bm-sec'; kick.after(sec); items.forEach(el => sec.appendChild(el));
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'bm-head'; b.setAttribute('role', 'button');
+      b.innerHTML = `<span>${kick.textContent}</span><em class="bm-cur"></em><i class="bm-chev" aria-hidden="true"></i>`; kick.replaceWith(b);
+      const set = v => { sec.hidden = v; b.setAttribute('aria-expanded', !v); const c = sub && sub(); b.querySelector('.bm-cur').textContent = v && c ? c : ''; };
+      set(!!fold[key]);
+      b.addEventListener('click', e => { e.stopPropagation(); fold[key] = !sec.hidden; save('aq-bm-fold', fold); set(fold[key]); click(); });
+      return () => set(!!fold[key]);
+    };
+    const k1 = menu.querySelector(':scope > .kicker');
+    const r1 = k1 && make(k1, [...menu.querySelectorAll(':scope > [data-base]')], 'fond', () => { const b = menu.querySelector('[data-base][aria-checked="true"] b'); return b ? b.textContent : ''; });
+    const k2 = box.querySelector(':scope > .kicker');
+    const r2 = k2 && make(k2, [...box.children].filter(el => el !== k2), 'sat', () => { const t = box.querySelector('.occ-tog[aria-checked="true"] b'); return t ? t.textContent : ''; });
+    $('satBtn').addEventListener('click', () => { r1 && r1(); r2 && r2(); });
+  })();
   const tog = box.querySelector('.occ-tog'), list = box.querySelector('.occ-list'), ntog = box.querySelector('.ndvi-tog'), nleg = box.querySelector('.ndvi-leg'),
     etog = box.querySelector('.evol-tog'), ebox = box.querySelector('.evol-box'), erange = box.querySelector('.evol-range'),
     itog = box.querySelector('.inond-tog'), ibox = box.querySelector('.inond-box'), ptog = box.querySelector('.pop-tog'), pbox = box.querySelector('.pop-box'), htog = box.querySelector('.heat-tog'), hbox = box.querySelector('.heat-box'), atog = box.querySelector('.acc-tog'), abox = box.querySelector('.acc-box');

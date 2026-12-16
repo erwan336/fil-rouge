@@ -969,3 +969,17 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
 .sw-acc{background:conic-gradient(#1a9850 0 33%,#91cf60 0 66%,#fee08b 0)}
 .acc-cat{flex-wrap:wrap}
 .acc-cat button{flex:1 1 45%;padding:4px 6px;font-size:12px}
+.basemenu .bm-head{display:flex;align-items:center;gap:8px;width:100%;padding:8px 6px;margin:2px 0;border:0;border-bottom:1px solid var(--rule);border-radius:0;font-family:var(--mono,inherit);font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);min-height:40px}
+.basemenu .bm-head span{flex:none}
+.basemenu .bm-cur{flex:1;min-width:0;font-style:normal;text-transform:none;letter-spacing:0;color:var(--muted);font-size:.8rem;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.basemenu .bm-chev{flex:none;width:9px;height:9px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s cubic-bezier(.23,1,.32,1)}
+.basemenu .bm-head[aria-expanded="false"] .bm-chev{transform:rotate(-45deg)}
+.basemenu .bm-sec{display:flex;flex-direction:column;gap:4px}
+.basemenu .bm-sec[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.basemenu .bm-chev{transition:none}}
+.basemenu .occsol{border-top:0;padding-top:0;margin-top:2px}
+.basemenu .bm-head{flex-wrap:wrap;padding-right:12px;row-gap:2px}
+.basemenu .bm-head span{flex:1;text-align:left}
+.basemenu .bm-cur{order:3;flex:1 0 100%;text-align:left}
+.basemenu .bm-cur:empty{display:none}
+@media (max-width:760px){.hud-tools{-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);padding-right:18px}}
