@@ -167,16 +167,21 @@
   };
   const SC = SCENES[CITY.id];
   const PC = 'https://planetarycomputer.microsoft.com/api/data/v1/mosaic/';
-  let sid = null;
-  function searchId() {                                   // le service demande d'« enregistrer » la sélection d'images (valable 24 h)
-    if (sid) return sid;
-    const k = 'aq-ndvi-' + CITY.id, c = read(k, null);
-    if (c && c.t > Date.now() - 18 * 3600e3) return (sid = Promise.resolve(c.id));
-    return (sid = fetch(PC + 'register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ collections: ['sentinel-2-l2a'], 'filter-lang': 'cql2-json', filter: { op: 'in', args: [{ property: 'id' }, SC[1]] } }) })
-      .then(r => r.json()).then(j => { save(k, { id: j.searchid, t: Date.now() }); return j.searchid; })
-      .catch(e => { sid = null; throw e; }));
+  /* sélection d'images « enregistrée » sur Planetary Computer (valable ~24 h) : gardée 18 h, liée au contenu demandé
+     (un changement d'image n'utilise jamais l'ancienne), et vérifiée une fois par visite (si elle a expiré, on la refait) */
+  const hashStr = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) >>> 0; return h.toString(36); };
+  function pcMosaic(name, body) {
+    let p = null;
+    return () => p || (p = (async () => {
+      const k = 'aq-pc-' + name + '-' + CITY.id + '-' + hashStr(JSON.stringify(body)), c = read(k, null);
+      if (c && c.id && c.t > Date.now() - 18 * 3600e3 && await fetch(PC + c.id + '/info').then(r => r.ok).catch(() => false)) return c.id;
+      const j = await (await fetch(PC + 'register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+      if (!j.searchid) throw new Error('mosaïque ' + name);
+      save(k, { id: j.searchid, t: Date.now() }); return j.searchid;
+    })().catch(e => { p = null; throw e; }));
   }
+  try { Object.keys(localStorage).filter(k => /^aq-(ndvi|dem|heat)-[a-z]/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) { /* rien */ }   // anciens caches
+  const searchId = SC ? pcMosaic('ndvi', { collections: ['sentinel-2-l2a'], 'filter-lang': 'cql2-json', filter: { op: 'in', args: [{ property: 'id' }, SC[1]] } }) : null;
   // dégradé : sol nu / bâti (brun) → végétation faible (jaune) → dense (vert foncé) ; NDVI de −0,2 à 0,9 codé de 0 à 255
   const STOPS = [[0, [150, 95, 55]], [60, [196, 150, 95]], [95, [232, 210, 130]], [125, [200, 220, 110]], [160, [110, 180, 75]], [195, [35, 125, 45]], [255, [5, 70, 30]]];
   const LUT = new Uint8Array(256 * 3);
@@ -214,17 +219,8 @@
      plus bas que leurs alentours, recueillent l'eau de pluie. À Abidjan, les terres très basses au bord de la lagune et de la mer s'ajoutent.
      Les altitudes arrivent codées sur 0-255 à partir d'une altitude de base propre à chaque ville (1 unité = 0,5 m à Abidjan, 1 m ailleurs). */
   const DEMB = { abidjan: [0, .5], daloa: [150, 1], yamoussoukro: [120, 1], bouake: [250, 1] }[CITY.id];
-  let did = null;
-  function demId() {
-    if (did) return did;
-    const k = 'aq-dem-' + CITY.id, c = read(k, null);
-    if (c && c.t > Date.now() - 18 * 3600e3) return (did = Promise.resolve(c.id));
-    const poly = { type: 'Polygon', coordinates: [[[W - .05, S - .05], [E + .05, S - .05], [E + .05, N + .05], [W - .05, N + .05], [W - .05, S - .05]]] };
-    return (did = fetch(PC + 'register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ collections: ['cop-dem-glo-30'], 'filter-lang': 'cql2-json', filter: { op: 's_intersects', args: [{ property: 'geometry' }, poly] } }) })
-      .then(r => r.json()).then(j => { save(k, { id: j.searchid, t: Date.now() }); return j.searchid; })
-      .catch(e => { did = null; throw e; }));
-  }
+  const demId = DEMB ? pcMosaic('dem', { collections: ['cop-dem-glo-30'], 'filter-lang': 'cql2-json', filter: { op: 's_intersects', args: [{ property: 'geometry' },
+    { type: 'Polygon', coordinates: [[[W - .05, S - .05], [E + .05, S - .05], [E + .05, N + .05], [W - .05, N + .05], [W - .05, S - .05]]] }] } }) : null;
   const FL = [['Risque élevé', [20, 60, 170]], ['Risque moyen', [60, 130, 220]], ['Risque faible', [150, 200, 240]]];
   const BUF = 24;
   if (DEMB) maplibregl.addProtocol('inond', async (params, ac) => {
@@ -272,16 +268,7 @@
     bouake: ['19 janvier 2025', ['LC09_L2SP_197054_20250119_02_T1', 'LC09_L2SP_197055_20250119_02_T1']]
   }[CITY.id];
   const [T0, T1] = { abidjan: [28, 44], daloa: [32, 44], yamoussoukro: [34, 45], bouake: [34, 45] }[CITY.id] || [30, 45];   // échelle par ville, d'après les températures mesurées (2 % – 98 %)
-  let hid = null;
-  function heatId() {
-    if (hid) return hid;
-    const k = 'aq-heat-' + CITY.id + '-' + HEAT[1].map(i => i.slice(10, 25)).join('-'), c = read(k, null);   // clé liée aux images : un changement d'image n'utilise pas l'ancien cache
-    if (c && c.t > Date.now() - 18 * 3600e3) return (hid = Promise.resolve(c.id));
-    return (hid = fetch(PC + 'register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ collections: ['landsat-c2-l2'], 'filter-lang': 'cql2-json', filter: { op: 'in', args: [{ property: 'id' }, HEAT[1]] } }) })
-      .then(r => r.json()).then(j => { save(k, { id: j.searchid, t: Date.now() }); return j.searchid; })
-      .catch(e => { hid = null; throw e; }));
-  }
+  const heatId = HEAT ? pcMosaic('heat', { collections: ['landsat-c2-l2'], 'filter-lang': 'cql2-json', filter: { op: 'in', args: [{ property: 'id' }, HEAT[1]] } }) : null;
   const HSTOP = [[0, [49, 54, 149]], [50, [69, 117, 180]], [95, [116, 173, 209]], [130, [254, 224, 144]], [165, [253, 174, 97]], [200, [244, 109, 67]], [230, [215, 48, 39]], [255, [130, 0, 38]]];
   const HLUT = new Uint8Array(256 * 3);
   for (let v = 0; v < 256; v++) {
