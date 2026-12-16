@@ -264,6 +264,54 @@
     return { data: await (await new Promise(ok => c.toBlob(ok, 'image/png'))).arrayBuffer() };
   });
 
+  /* ---------- îlots de chaleur : température de surface Landsat 8 / 9 (bande thermique, 30 m), saison sèche, sans nuages ---------- */
+  const HEAT = {
+    abidjan: ['18 décembre 2023', ['LC09_L2SP_195056_20231218_02_T1']],
+    daloa: ['19 janvier 2025', ['LC09_L2SP_197055_20250119_02_T1']],
+    yamoussoukro: ['19 janvier 2025', ['LC09_L2SP_197055_20250119_02_T1']],
+    bouake: ['19 janvier 2025', ['LC09_L2SP_197054_20250119_02_T1', 'LC09_L2SP_197055_20250119_02_T1']]
+  }[CITY.id];
+  const [T0, T1] = CITY.id === 'abidjan' ? [26, 40] : [30, 46];   // échelle par ville (Abidjan humide en décembre, nord sec en janvier)
+  let hid = null;
+  function heatId() {
+    if (hid) return hid;
+    const k = 'aq-heat-' + CITY.id, c = read(k, null);
+    if (c && c.t > Date.now() - 18 * 3600e3) return (hid = Promise.resolve(c.id));
+    return (hid = fetch(PC + 'register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collections: ['landsat-c2-l2'], 'filter-lang': 'cql2-json', filter: { op: 'in', args: [{ property: 'id' }, HEAT[1]] } }) })
+      .then(r => r.json()).then(j => { save(k, { id: j.searchid, t: Date.now() }); return j.searchid; })
+      .catch(e => { hid = null; throw e; }));
+  }
+  const HSTOP = [[0, [49, 54, 149]], [50, [69, 117, 180]], [95, [116, 173, 209]], [130, [254, 224, 144]], [165, [253, 174, 97]], [200, [244, 109, 67]], [230, [215, 48, 39]], [255, [130, 0, 38]]];
+  const HLUT = new Uint8Array(256 * 3);
+  for (let v = 0; v < 256; v++) {
+    let a = HSTOP[0], b = HSTOP[HSTOP.length - 1];
+    for (let q = 1; q < HSTOP.length; q++) if (v <= HSTOP[q][0]) { a = HSTOP[q - 1]; b = HSTOP[q]; break; }
+    const t = b[0] === a[0] ? 0 : (v - a[0]) / (b[0] - a[0]);
+    for (let q = 0; q < 3; q++) HLUT[v * 3 + q] = Math.round(a[1][q] + (b[1][q] - a[1][q]) * t);
+  }
+  if (HEAT) maplibregl.addProtocol('chaleur', async (params, ac) => {
+    const [z, x, y] = params.url.slice(10).split('?')[0].split('/').map(Number);
+    const c = canvas(), g = c.getContext('2d', { willReadFrequently: true });
+    const cls = await rawTile(z, x, y, ac.signal);
+    if (cls !== EMPTY) {
+      const id = await heatId();
+      const r = await fetch(PC + id + '/tiles/WebMercatorQuad/' + z + '/' + x + '/' + y + '@1x.png?collection=landsat-c2-l2&expression=' +
+        encodeURIComponent('lwir11*0.00341802+149-273.15') + '&asset_as_band=true&rescale=' + T0 + ',' + T1 + '&nodata=0&resampling=bilinear', { signal: ac.signal });
+      if (r.ok) {
+        const bmp = await createImageBitmap(await r.blob()); g.drawImage(bmp, 0, 0, 256, 256); bmp.close && bmp.close();
+        const im = g.getImageData(0, 0, 256, 256), d = im.data, EAU = BY.get(80);
+        for (let j = 0, i = 0; j < 65536; j++, i += 4) {
+          const k = cls[j];
+          if (k === 255 || k === EAU || !d[i + 3]) { d[i + 3] = 0; continue; }
+          const v = d[i]; d[i] = HLUT[v * 3]; d[i + 1] = HLUT[v * 3 + 1]; d[i + 2] = HLUT[v * 3 + 2]; d[i + 3] = 255;
+        }
+        g.putImageData(im, 0, 0);
+      } else if (r.status !== 404) throw new Error('chaleur ' + r.status);
+    }
+    return { data: await (await new Promise(ok => c.toBlob(ok, 'image/png'))).arrayBuffer() };
+  });
+
   /* ---------- densité de population (recensements RGPH 2014 et 2021, INS) ----------
      Cartographie dasymétrique : la population officielle de chaque commune (Abidjan) ou de la ville est répartie
      sur ses zones bâties (GHSL 2015 et 2020, mailles de 100 m) : on voit la densité là où les gens habitent vraiment. */
@@ -283,6 +331,7 @@
   let ndvi = !!SC && read('aq-ndvi', false); if (ndvi && on) on = false; if (evol && (on || ndvi)) evol = false;
   let inond = !!DEMB && read('aq-inond', false); if (inond && (on || ndvi || evol)) inond = false;
   if (popOn && (on || ndvi || evol || inond)) popOn = false;
+  let heat = !!HEAT && read('aq-heat', false); if (heat && (on || ndvi || evol || inond || popOn)) heat = false;
   const tiles = () => ['occsol://{z}/{x}/{y}?v=' + ver];
   function ensure() {
     if (map.getSource('occsol')) return;
@@ -315,6 +364,14 @@
     else if (dark3d) { dark3d = false; try { applyTheme(theme); applyBasemap(basemap, true); } catch (e) { /* carte d'une autre version */ } }
     if (ndvi) { ensureNdvi(); map.setLayoutProperty('ndvi', 'visibility', 'visible'); }
     else if (map.getLayer('ndvi')) map.setLayoutProperty('ndvi', 'visibility', 'none');
+    if (heat) {
+      if (!map.getSource('chaleur')) {
+        map.addSource('chaleur', { type: 'raster', tiles: ['chaleur://{z}/{x}/{y}'], tileSize: 256, minzoom: 9, maxzoom: 14, bounds: [W, S, E, N],
+          attribution: 'Îlots de chaleur : température de surface Landsat 8/9 (USGS, NASA) du ' + HEAT[0] + ', via Microsoft Planetary Computer' });
+        map.addLayer({ id: 'chaleur', type: 'raster', source: 'chaleur', paint: { 'raster-opacity': .78, 'raster-fade-duration': 200 } }, map.getLayer('aeroway') ? 'aeroway' : undefined);
+      }
+      map.setLayoutProperty('chaleur', 'visibility', 'visible');
+    } else if (map.getLayer('chaleur')) map.setLayoutProperty('chaleur', 'visibility', 'none');
     if (popOn) {
       const url = 'img/pop/' + CITY.id + '-' + pyear + '.png';
       if (!map.getSource('pop')) {
@@ -373,6 +430,9 @@
     <input type="range" class="evol-range" min="0" max="5" step="1" aria-label="Année"><div class="evol-ticks">${EP.map(e => `<span>${e}</span>`).join('')}</div>
     <div class="evol-leg">${EVC.map(([n, c], i) => `<span data-i="${i}"><i style="background:${c}"></i>${n}</span>`).join('')}</div>
     <p class="occ-src">GHSL 2023, Commission européenne (Landsat et Sentinel) · 100 m · surface bâtie</p></div>` : ''}
+    ${HEAT ? `<button type="button" class="occ-tog heat-tog" role="switch" aria-checked="false"><i class="sw sw-heat"></i><span><b>Îlots de chaleur</b><small>Température du sol mesurée par satellite</small></span></button>
+    <div class="heat-box"><i class="heat-bar"></i><div class="ndvi-lab"><span>${T0} °C</span><span>${(T0 + T1) / 2} °C</span><span>${T1} °C et plus</span></div>
+    <p class="occ-src">Landsat 8 / 9, image du ${HEAT[0]} vers 10 h 30 (saison sèche, sans nuages) · 30 m · eau masquée. Température de la surface (toits, routes, sol), plus forte que celle de l'air. À comparer avec l'indice de végétation : là où il y a des arbres, il fait plus frais.</p></div>` : ''}
     ${PM ? `<button type="button" class="occ-tog pop-tog" role="switch" aria-checked="false"><i class="sw sw-pop"></i><span><b>Densité de population</b><small>Recensements officiels 2014 et 2021</small></span></button>
     <div class="pop-box"><div class="pop-yr">${PY.map(y => `<button type="button" data-py="${y}">${y}</button>`).join('')}</div>
     <div class="pop-tot"></div>
@@ -385,11 +445,12 @@
   $('baseMenu').appendChild(box);
   const tog = box.querySelector('.occ-tog'), list = box.querySelector('.occ-list'), ntog = box.querySelector('.ndvi-tog'), nleg = box.querySelector('.ndvi-leg'),
     etog = box.querySelector('.evol-tog'), ebox = box.querySelector('.evol-box'), erange = box.querySelector('.evol-range'),
-    itog = box.querySelector('.inond-tog'), ibox = box.querySelector('.inond-box'), ptog = box.querySelector('.pop-tog'), pbox = box.querySelector('.pop-box');
+    itog = box.querySelector('.inond-tog'), ibox = box.querySelector('.inond-box'), ptog = box.querySelector('.pop-tog'), pbox = box.querySelector('.pop-box'), htog = box.querySelector('.heat-tog'), hbox = box.querySelector('.heat-box');
   function paint() {
     tog.setAttribute('aria-checked', on); list.hidden = !on;
     if (ntog) { ntog.setAttribute('aria-checked', ndvi); nleg.hidden = !ndvi; }
     if (itog) { itog.setAttribute('aria-checked', inond); ibox.hidden = !inond; }
+    if (htog) { htog.setAttribute('aria-checked', heat); hbox.hidden = !heat; }
     if (ptog) {
       ptog.setAttribute('aria-checked', popOn); pbox.hidden = !popOn;
       pbox.querySelectorAll('[data-py]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.py === pyear));
@@ -407,29 +468,34 @@
   }
   const click = () => { if (typeof SFX !== 'undefined' && SFX.click) SFX.click(); };
   tog.onclick = e => {
-    e.stopPropagation(); on = !on; if (on) ndvi = false; evol = false; inond = false; popOn = false; save('aq-pop', popOn); save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
+    e.stopPropagation(); on = !on; if (on) ndvi = false; evol = false; inond = false; popOn = false; heat = false; save('aq-heat', heat); save('aq-pop', popOn); save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
     if (typeof toast === 'function') toast(on ? 'Occupation du sol affichée' : 'Occupation du sol masquée', '', 900);
   };
   if (ntog) ntog.onclick = e => {
-    e.stopPropagation(); ndvi = !ndvi; if (ndvi) on = false; evol = false; inond = false; popOn = false; save('aq-pop', popOn); save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
+    e.stopPropagation(); ndvi = !ndvi; if (ndvi) on = false; evol = false; inond = false; popOn = false; heat = false; save('aq-heat', heat); save('aq-pop', popOn); save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
     if (typeof toast === 'function') toast(ndvi ? 'Indice de végétation affiché' : 'Indice de végétation masqué', '', 900);
+  };
+  if (htog) htog.onclick = e => {
+    e.stopPropagation(); heat = !heat; if (heat) { on = false; ndvi = false; evol = false; inond = false; popOn = false; }
+    save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); save('aq-inond', inond); save('aq-pop', popOn); save('aq-heat', heat); apply(); click();
+    if (typeof toast === 'function') toast(heat ? 'Îlots de chaleur affichés' : 'Îlots de chaleur masqués', '', 900);
   };
   if (ptog) {
     ptog.onclick = e => {
-      e.stopPropagation(); popOn = !popOn; if (popOn) { on = false; ndvi = false; evol = false; inond = false; }
+      e.stopPropagation(); popOn = !popOn; if (popOn) { on = false; ndvi = false; evol = false; inond = false; heat = false; save('aq-heat', heat); }
       save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); save('aq-inond', inond); save('aq-pop', popOn); apply(); click();
       if (typeof toast === 'function') toast(popOn ? 'Densité de population affichée' : 'Densité de population masquée', '', 900);
     };
     pbox.onclick = e => { const b = e.target.closest('[data-py]'); if (!b) return; pyear = +b.dataset.py; save('aq-pop-an', pyear); apply(); click(); };
   }
   if (itog) itog.onclick = e => {
-    e.stopPropagation(); inond = !inond; if (inond) { on = false; ndvi = false; evol = false; popOn = false; save('aq-pop', popOn); }
+    e.stopPropagation(); inond = !inond; if (inond) { on = false; ndvi = false; evol = false; popOn = false; heat = false; save('aq-heat', heat); save('aq-pop', popOn); }
     save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); save('aq-inond', inond); apply(); click();
     if (typeof toast === 'function') toast(inond ? 'Zones inondables affichées' : 'Zones inondables masquées', '', 900);
   };
   if (etog) {
     etog.onclick = e => {
-      e.stopPropagation(); evol = !evol; if (evol) { on = false; ndvi = false; inond = false; popOn = false; save('aq-pop', popOn); save('aq-inond', inond); } save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
+      e.stopPropagation(); evol = !evol; if (evol) { on = false; ndvi = false; inond = false; popOn = false; heat = false; save('aq-heat', heat); save('aq-pop', popOn); save('aq-inond', inond); } save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
       if (typeof toast === 'function') toast(evol ? 'Évolution de la ville affichée' : 'Évolution de la ville masquée', '', 900);
     };
     erange.oninput = () => { year = EP[+erange.value]; save('aq-evol-an', year); apply(); };
@@ -443,5 +509,5 @@
   paint();
   if (map.loaded() || map.isStyleLoaded()) apply(); else map.once('load', apply);
   window.AQ_OCCSOL = { set: v => { on = !!v; if (on) ndvi = false; save('aq-occsol', on); apply(); }, ndvi: v => { ndvi = !!v && !!SC; if (ndvi) on = false; save('aq-ndvi', ndvi); apply(); },
-    item: ITEM, bbox: [W, S, E, N], classes: CL.map(c => c[1]), scene: SC && SC[0], pop: (v, y) => { popOn = !!v && !!PM; if (y) pyear = y; if (popOn) { on = false; ndvi = false; evol = false; inond = false; } apply(); }, inond: v => { inond = !!v && !!DEMB; if (inond) { on = false; ndvi = false; evol = false; } apply(); }, evol: (v, y) => { evol = !!v && !!EV; if (y) year = y; if (evol) { on = false; ndvi = false; } apply(); } };
+    item: ITEM, bbox: [W, S, E, N], classes: CL.map(c => c[1]), scene: SC && SC[0], heat: v => { heat = !!v && !!HEAT; if (heat) { on = false; ndvi = false; evol = false; inond = false; popOn = false; } apply(); }, pop: (v, y) => { popOn = !!v && !!PM; if (y) pyear = y; if (popOn) { on = false; ndvi = false; evol = false; inond = false; } apply(); }, inond: v => { inond = !!v && !!DEMB; if (inond) { on = false; ndvi = false; evol = false; } apply(); }, evol: (v, y) => { evol = !!v && !!EV; if (y) year = y; if (evol) { on = false; ndvi = false; } apply(); } };
 })();
