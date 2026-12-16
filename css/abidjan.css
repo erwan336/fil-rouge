@@ -966,3 +966,6 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
 .sw-heat{background:linear-gradient(90deg,#313695,#74add1 30%,#fee090 50%,#f46d43 75%,#820026)}
 .heat-box{padding:4px 6px 6px}
 .heat-bar{display:block;height:12px;border-radius:2px;background:linear-gradient(90deg,#313695,#4575b4 20%,#74add1 37%,#fee090 51%,#fdae61 65%,#f46d43 78%,#d73027 90%,#820026);box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
+.sw-acc{background:conic-gradient(#1a9850 0 33%,#91cf60 0 66%,#fee08b 0)}
+.acc-cat{flex-wrap:wrap}
+.acc-cat button{flex:1 1 45%;padding:4px 6px;font-size:12px}

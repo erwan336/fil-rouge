@@ -331,6 +331,18 @@
   let ndvi = !!SC && read('aq-ndvi', false); if (ndvi && on) on = false; if (evol && (on || ndvi)) evol = false;
   let inond = !!DEMB && read('aq-inond', false); if (inond && (on || ndvi || evol)) inond = false;
   if (popOn && (on || ndvi || evol || inond)) popOn = false;
+  /* ---------- accessibilité à pied : temps de marche par les rues OSM (4,5 km/h), lieux du jeu + arrêts de bus OSM ---------- */
+  const ACCM = {"abidjan":{"coords":[[-4.17131,5.47628],[-3.80864,5.47628],[-3.80864,5.2269],[-4.17131,5.2269]],"st":{"bus":[56,82,90,6527],"ecole":[38,70,83,1173],"sante":[41,72,83,1194],"marche":[12,40,62,241]}},"daloa":{"coords":[[-6.49395,6.92129],[-6.3925,6.92129],[-6.3925,6.83512],[-6.49395,6.83512]],"st":{"bus":[5,16,28,7],"ecole":[46,84,95,167],"sante":[32,70,86,89],"marche":[5,20,38,9]}},"yamoussoukro":{"coords":[[-5.32133,6.87499],[-5.20923,6.87499],[-5.20923,6.74717],[-5.32133,6.74717]],"st":{"bus":[10,32,50,49],"ecole":[17,55,82,69],"sante":[15,42,61,37],"marche":[7,26,48,15]}},"bouake":{"coords":[[-5.07275,7.74229],[-4.9758,7.74229],[-4.9758,7.6556],[-5.07275,7.6556]],"st":{"bus":[9,24,38,43],"ecole":[46,87,96,273],"sante":[35,69,83,192],"marche":[8,32,57,34]}}};
+  const AM = ACCM[CITY.id], ACAT = [['bus', 'Arrêts de bus, gares'], ['ecole', 'Écoles'], ['sante', 'Santé, pharmacies'], ['marche', 'Marchés']].filter(c => AM && AM.st[c[0]]);
+  const ACL = [['moins de 5 min', '#1a9850'], ['5 à 10 min', '#91cf60'], ['10 à 15 min', '#fee08b'], ['plus de 15 min', 'transparent']];
+  let acc = !!AM && read('aq-acc', false), acat = ACAT.some(c => c[0] === read('aq-acc-cat', 'ecole')) ? read('aq-acc-cat', 'ecole') : (ACAT[0] || [])[0];
+  let accPix = null;                                  // image chargée pour lire la classe au toucher
+  function loadPix() {
+    const im = new Image(); accPix = null;
+    im.onload = () => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); accPix = { g, w: im.width, h: im.height, cat: acat }; };
+    im.src = 'img/acces/' + CITY.id + '-' + acat + '.png';
+  }
+  const offAcc = () => { if (acc && (on || ndvi || evol || inond || popOn || heat)) { acc = false; save('aq-acc', false); } };
   let heat = !!HEAT && read('aq-heat', false); if (heat && (on || ndvi || evol || inond || popOn)) heat = false;
   const tiles = () => ['occsol://{z}/{x}/{y}?v=' + ver];
   function ensure() {
@@ -372,6 +384,15 @@
       }
       map.setLayoutProperty('chaleur', 'visibility', 'visible');
     } else if (map.getLayer('chaleur')) map.setLayoutProperty('chaleur', 'visibility', 'none');
+    if (acc) {
+      const url = 'img/acces/' + CITY.id + '-' + acat + '.png';
+      if (!map.getSource('acces')) {
+        map.addSource('acces', { type: 'image', url, coordinates: AM.coords });
+        map.addLayer({ id: 'acces', type: 'raster', source: 'acces', paint: { 'raster-opacity': .8, 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } }, map.getLayer('aeroway') ? 'aeroway' : undefined);
+      } else map.getSource('acces').updateImage({ url, coordinates: AM.coords });
+      map.setLayoutProperty('acces', 'visibility', 'visible');
+      if (!accPix || accPix.cat !== acat) loadPix();
+    } else if (map.getLayer('acces')) map.setLayoutProperty('acces', 'visibility', 'none');
     if (popOn) {
       const url = 'img/pop/' + CITY.id + '-' + pyear + '.png';
       if (!map.getSource('pop')) {
@@ -433,6 +454,11 @@
     ${HEAT ? `<button type="button" class="occ-tog heat-tog" role="switch" aria-checked="false"><i class="sw sw-heat"></i><span><b>Îlots de chaleur</b><small>Température du sol mesurée par satellite</small></span></button>
     <div class="heat-box"><i class="heat-bar"></i><div class="ndvi-lab"><span>${T0} °C</span><span>${(T0 + T1) / 2} °C</span><span>${T1} °C et plus</span></div>
     <p class="occ-src">Landsat 8 / 9, images du ${HEAT[0]} vers 10 h 30 (saison sèche, sans nuages) · 30 m · eau masquée. Température de la surface (toits, routes, sol), plus forte que celle de l'air. À comparer avec l'indice de végétation : là où il y a des arbres, il fait plus frais.</p></div>` : ''}
+    ${AM ? `<button type="button" class="occ-tog acc-tog" role="switch" aria-checked="false"><i class="sw sw-acc"></i><span><b>Accessibilité à pied</b><small>Temps de marche par les rues</small></span></button>
+    <div class="acc-box"><div class="pop-yr acc-cat">${ACAT.map(c => `<button type="button" data-ac="${c[0]}">${c[1]}</button>`).join('')}</div>
+    <div class="pop-tot acc-tot"></div>
+    <div class="evol-leg">${ACL.map(([n, c]) => `<span><i style="background:${c};${c === 'transparent' ? 'box-shadow:inset 0 0 0 1px currentColor' : ''}"></i>${n}</span>`).join('')}</div>
+    <p class="occ-src">Calcul par les rues et chemins OpenStreetMap, à 4,5 km/h, depuis les lieux connus d'OSM (il en manque sûrement). Population : recensement 2021 réparti sur le bâti. Touche la carte pour lire le temps à un endroit.</p></div>` : ''}
     ${PM ? `<button type="button" class="occ-tog pop-tog" role="switch" aria-checked="false"><i class="sw sw-pop"></i><span><b>Densité de population</b><small>Recensements officiels 2014 et 2021</small></span></button>
     <div class="pop-box"><div class="pop-yr">${PY.map(y => `<button type="button" data-py="${y}">${y}</button>`).join('')}</div>
     <div class="pop-tot"></div>
@@ -445,11 +471,17 @@
   $('baseMenu').appendChild(box);
   const tog = box.querySelector('.occ-tog'), list = box.querySelector('.occ-list'), ntog = box.querySelector('.ndvi-tog'), nleg = box.querySelector('.ndvi-leg'),
     etog = box.querySelector('.evol-tog'), ebox = box.querySelector('.evol-box'), erange = box.querySelector('.evol-range'),
-    itog = box.querySelector('.inond-tog'), ibox = box.querySelector('.inond-box'), ptog = box.querySelector('.pop-tog'), pbox = box.querySelector('.pop-box'), htog = box.querySelector('.heat-tog'), hbox = box.querySelector('.heat-box');
+    itog = box.querySelector('.inond-tog'), ibox = box.querySelector('.inond-box'), ptog = box.querySelector('.pop-tog'), pbox = box.querySelector('.pop-box'), htog = box.querySelector('.heat-tog'), hbox = box.querySelector('.heat-box'), atog = box.querySelector('.acc-tog'), abox = box.querySelector('.acc-box');
   function paint() {
     tog.setAttribute('aria-checked', on); list.hidden = !on;
     if (ntog) { ntog.setAttribute('aria-checked', ndvi); nleg.hidden = !ndvi; }
     if (itog) { itog.setAttribute('aria-checked', inond); ibox.hidden = !inond; }
+    if (atog) {
+      atog.setAttribute('aria-checked', acc); abox.hidden = !acc;
+      abox.querySelectorAll('[data-ac]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ac === acat));
+      const st = AM.st[acat], nm = (ACAT.find(c => c[0] === acat) || [])[1] || '';
+      abox.querySelector('.acc-tot').innerHTML = `<b>${st[1]} %</b> des habitants à moins de 10 min à pied <span>(${st[0]} % à 5 min, ${st[2]} % à 15 min · ${fmt(st[3])} lieux)</span>`;
+    }
     if (htog) { htog.setAttribute('aria-checked', heat); hbox.hidden = !heat; }
     if (ptog) {
       ptog.setAttribute('aria-checked', popOn); pbox.hidden = !popOn;
@@ -468,34 +500,51 @@
   }
   const click = () => { if (typeof SFX !== 'undefined' && SFX.click) SFX.click(); };
   tog.onclick = e => {
-    e.stopPropagation(); on = !on; if (on) ndvi = false; evol = false; inond = false; popOn = false; heat = false; save('aq-heat', heat); save('aq-pop', popOn); save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
+    e.stopPropagation(); on = !on; if (on) ndvi = false; evol = false; inond = false; popOn = false; heat = false; save('aq-heat', heat); save('aq-pop', popOn); save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); offAcc(); apply(); click();
     if (typeof toast === 'function') toast(on ? 'Occupation du sol affichée' : 'Occupation du sol masquée', '', 900);
   };
   if (ntog) ntog.onclick = e => {
-    e.stopPropagation(); ndvi = !ndvi; if (ndvi) on = false; evol = false; inond = false; popOn = false; heat = false; save('aq-heat', heat); save('aq-pop', popOn); save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
+    e.stopPropagation(); ndvi = !ndvi; if (ndvi) on = false; evol = false; inond = false; popOn = false; heat = false; save('aq-heat', heat); save('aq-pop', popOn); save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); offAcc(); apply(); click();
     if (typeof toast === 'function') toast(ndvi ? 'Indice de végétation affiché' : 'Indice de végétation masqué', '', 900);
   };
+  if (atog) {
+    atog.onclick = e => {
+      e.stopPropagation(); acc = !acc; if (acc) { on = false; ndvi = false; evol = false; inond = false; popOn = false; heat = false; }
+      save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); save('aq-inond', inond); save('aq-pop', popOn); save('aq-heat', heat); save('aq-acc', acc); apply(); click();
+      if (typeof toast === 'function') toast(acc ? 'Accessibilité à pied affichée' : 'Accessibilité à pied masquée', '', 900);
+    };
+    abox.onclick = e => { e.stopPropagation(); const b = e.target.closest('[data-ac]'); if (!b) return; acat = b.dataset.ac; save('aq-acc-cat', acat); apply(); click(); };
+    map.on('click', e => {
+      if (!acc || !accPix || accPix.cat !== acat) return;
+      const [[w0, n0], , [e0, s0]] = AM.coords, ln = e.lngLat;
+      if (ln.lng < w0 || ln.lng > e0 || ln.lat < s0 || ln.lat > n0) return;
+      const x = Math.floor((ln.lng - w0) / (e0 - w0) * accPix.w), y = Math.floor((n0 - ln.lat) / (n0 - s0) * accPix.h);
+      const d = accPix.g.getImageData(x, y, 1, 1).data, nm = ((ACAT.find(c => c[0] === acat) || [])[1] || '').toLowerCase();
+      const t = !d[3] ? 'plus de 15 min' : d[1] < 170 && d[0] < 80 ? 'moins de 5 min' : d[0] < 200 ? '5 à 10 min' : '10 à 15 min';
+      if (typeof toast === 'function') toast('Ici : ' + nm + ' à ' + t + ' à pied', '', 2200);
+    });
+  }
   if (htog) htog.onclick = e => {
     e.stopPropagation(); heat = !heat; if (heat) { on = false; ndvi = false; evol = false; inond = false; popOn = false; }
-    save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); save('aq-inond', inond); save('aq-pop', popOn); save('aq-heat', heat); apply(); click();
+    save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); save('aq-inond', inond); save('aq-pop', popOn); save('aq-heat', heat); offAcc(); apply(); click();
     if (typeof toast === 'function') toast(heat ? 'Îlots de chaleur affichés' : 'Îlots de chaleur masqués', '', 900);
   };
   if (ptog) {
     ptog.onclick = e => {
       e.stopPropagation(); popOn = !popOn; if (popOn) { on = false; ndvi = false; evol = false; inond = false; heat = false; save('aq-heat', heat); }
-      save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); save('aq-inond', inond); save('aq-pop', popOn); apply(); click();
+      save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); save('aq-inond', inond); save('aq-pop', popOn); offAcc(); apply(); click();
       if (typeof toast === 'function') toast(popOn ? 'Densité de population affichée' : 'Densité de population masquée', '', 900);
     };
-    pbox.onclick = e => { const b = e.target.closest('[data-py]'); if (!b) return; pyear = +b.dataset.py; save('aq-pop-an', pyear); apply(); click(); };
+    pbox.onclick = e => { const b = e.target.closest('[data-py]'); if (!b) return; pyear = +b.dataset.py; save('aq-pop-an', pyear); offAcc(); apply(); click(); };
   }
   if (itog) itog.onclick = e => {
     e.stopPropagation(); inond = !inond; if (inond) { on = false; ndvi = false; evol = false; popOn = false; heat = false; save('aq-heat', heat); save('aq-pop', popOn); }
-    save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); save('aq-inond', inond); apply(); click();
+    save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); save('aq-inond', inond); offAcc(); apply(); click();
     if (typeof toast === 'function') toast(inond ? 'Zones inondables affichées' : 'Zones inondables masquées', '', 900);
   };
   if (etog) {
     etog.onclick = e => {
-      e.stopPropagation(); evol = !evol; if (evol) { on = false; ndvi = false; inond = false; popOn = false; heat = false; save('aq-heat', heat); save('aq-pop', popOn); save('aq-inond', inond); } save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
+      e.stopPropagation(); evol = !evol; if (evol) { on = false; ndvi = false; inond = false; popOn = false; heat = false; save('aq-heat', heat); save('aq-pop', popOn); save('aq-inond', inond); } save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); offAcc(); apply(); click();
       if (typeof toast === 'function') toast(evol ? 'Évolution de la ville affichée' : 'Évolution de la ville masquée', '', 900);
     };
     erange.oninput = () => { year = EP[+erange.value]; save('aq-evol-an', year); apply(); };
@@ -509,5 +558,5 @@
   paint();
   if (map.loaded() || map.isStyleLoaded()) apply(); else map.once('load', apply);
   window.AQ_OCCSOL = { set: v => { on = !!v; if (on) ndvi = false; save('aq-occsol', on); apply(); }, ndvi: v => { ndvi = !!v && !!SC; if (ndvi) on = false; save('aq-ndvi', ndvi); apply(); },
-    item: ITEM, bbox: [W, S, E, N], classes: CL.map(c => c[1]), scene: SC && SC[0], heat: v => { heat = !!v && !!HEAT; if (heat) { on = false; ndvi = false; evol = false; inond = false; popOn = false; } apply(); }, pop: (v, y) => { popOn = !!v && !!PM; if (y) pyear = y; if (popOn) { on = false; ndvi = false; evol = false; inond = false; } apply(); }, inond: v => { inond = !!v && !!DEMB; if (inond) { on = false; ndvi = false; evol = false; } apply(); }, evol: (v, y) => { evol = !!v && !!EV; if (y) year = y; if (evol) { on = false; ndvi = false; } apply(); } };
+    item: ITEM, bbox: [W, S, E, N], classes: CL.map(c => c[1]), scene: SC && SC[0], acc: (v, c) => { acc = !!v && !!AM; if (c) acat = c; if (acc) { on = false; ndvi = false; evol = false; inond = false; popOn = false; heat = false; } apply(); }, heat: v => { heat = !!v && !!HEAT; if (heat) { on = false; ndvi = false; evol = false; inond = false; popOn = false; } apply(); }, pop: (v, y) => { popOn = !!v && !!PM; if (y) pyear = y; if (popOn) { on = false; ndvi = false; evol = false; inond = false; } apply(); }, inond: v => { inond = !!v && !!DEMB; if (inond) { on = false; ndvi = false; evol = false; } apply(); }, evol: (v, y) => { evol = !!v && !!EV; if (y) year = y; if (evol) { on = false; ndvi = false; } apply(); } };
 })();
