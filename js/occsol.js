@@ -264,6 +264,15 @@
     return { data: await (await new Promise(ok => c.toBlob(ok, 'image/png'))).arrayBuffer() };
   });
 
+  /* ---------- densité de population (recensements RGPH 2014 et 2021, INS) ----------
+     Cartographie dasymétrique : la population officielle de chaque commune (Abidjan) ou de la ville est répartie
+     sur ses zones bâties (GHSL 2015 et 2020, mailles de 100 m) : on voit la densité là où les gens habitent vraiment. */
+  const POPM = {"abidjan":{"coords":[[-4.172083,5.477084],[-3.807917,5.477084],[-3.807917,5.22625],[-4.172083,5.22625]],"pop":{"2014":4395243,"2021":5616634},"zones":{"Abobo":{"2014":[1030658,7876],"2021":[1340083,10241]},"Adjamé":{"2014":[372978,31774],"2021":[340892,29041]},"Attécoubé":{"2014":[260911,5435],"2021":[313135,6523]},"Cocody":{"2014":[447055,3648],"2021":[692583,5652]},"Koumassi":{"2014":[433139,19346],"2021":[412282,18415]},"Marcory":{"2014":[249858,13906],"2021":[214061,11914]},"Plateau":{"2014":[7488,1194],"2021":[7186,1146]},"Port-Bouët":{"2014":[419033,3566],"2021":[618795,5267]},"Treichville":{"2014":[102580,6932],"2021":[106552,7201]},"Yopougon":{"2014":[1071543,7100],"2021":[1571065,10409]}}},"daloa":{"coords":[[-6.495417,6.922084],[-6.392083,6.922084],[-6.392083,6.834584],[-6.495417,6.834584]],"pop":{"2014":319427,"2021":421879},"zones":{}},"yamoussoukro":{"coords":[[-5.322083,6.87625],[-5.207917,6.87625],[-5.207917,6.747084],[-5.322083,6.747084]],"pop":{"2014":281735,"2021":340234},"zones":{}},"bouake":{"coords":[[-5.07375,7.74375],[-4.975417,7.74375],[-4.975417,7.655417],[-5.07375,7.655417]],"pop":{"2014":608138,"2021":832371},"zones":{}}};
+  const PM = POPM[CITY.id], PY = [2014, 2021];
+  const PCL = [['moins de 2 000', '#ffeda0'], ['2 000 – 5 000', '#fec45a'], ['5 000 – 10 000', '#fd8d3c'], ['10 000 – 20 000', '#e31a1c'], ['20 000 – 40 000', '#b10026'], ['plus de 40 000', '#6e0028']];
+  let popOn = !!PM && read('aq-pop', false), pyear = PY.includes(read('aq-pop-an', 2021)) ? read('aq-pop-an', 2021) : 2021;
+  const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');
+
   /* ---------- évolution de la ville 2000 → 2025 (GHSL, Commission européenne) : une image par ville et par date, dans img/evol ---------- */
   const EVOL = {"abidjan":{"coords":[[-4.172083,5.477084],[-3.807917,5.477084],[-3.807917,5.22625],[-4.172083,5.22625]],"km2":{"2000":106.7,"2005":110.9,"2010":116.5,"2015":123.3,"2020":130.4,"2025":131.9}},"daloa":{"coords":[[-6.495417,6.922084],[-6.392083,6.922084],[-6.392083,6.834584],[-6.495417,6.834584]],"km2":{"2000":10.2,"2005":11.0,"2010":12.1,"2015":13.3,"2020":14.3,"2025":14.4}},"yamoussoukro":{"coords":[[-5.322083,6.87625],[-5.207917,6.87625],[-5.207917,6.747084],[-5.322083,6.747084]],"km2":{"2000":7.5,"2005":8.0,"2010":8.6,"2015":9.5,"2020":10.5,"2025":10.7}},"bouake":{"coords":[[-5.07375,7.74375],[-4.975417,7.74375],[-4.975417,7.655417],[-5.07375,7.655417]],"km2":{"2000":19.0,"2005":19.5,"2010":20.1,"2015":20.8,"2020":21.9,"2025":22.0}}};
   const EV = EVOL[CITY.id], EP = [2000, 2005, 2010, 2015, 2020, 2025];
@@ -273,6 +282,7 @@
   /* ---------- les couches sur la carte (une seule à la fois) ---------- */
   let ndvi = !!SC && read('aq-ndvi', false); if (ndvi && on) on = false; if (evol && (on || ndvi)) evol = false;
   let inond = !!DEMB && read('aq-inond', false); if (inond && (on || ndvi || evol)) inond = false;
+  if (popOn && (on || ndvi || evol || inond)) popOn = false;
   const tiles = () => ['occsol://{z}/{x}/{y}?v=' + ver];
   function ensure() {
     if (map.getSource('occsol')) return;
@@ -305,6 +315,14 @@
     else if (dark3d) { dark3d = false; try { applyTheme(theme); applyBasemap(basemap, true); } catch (e) { /* carte d'une autre version */ } }
     if (ndvi) { ensureNdvi(); map.setLayoutProperty('ndvi', 'visibility', 'visible'); }
     else if (map.getLayer('ndvi')) map.setLayoutProperty('ndvi', 'visibility', 'none');
+    if (popOn) {
+      const url = 'img/pop/' + CITY.id + '-' + pyear + '.png';
+      if (!map.getSource('pop')) {
+        map.addSource('pop', { type: 'image', url, coordinates: PM.coords });
+        map.addLayer({ id: 'pop', type: 'raster', source: 'pop', paint: { 'raster-opacity': .8, 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } }, map.getLayer('aeroway') ? 'aeroway' : undefined);
+      } else map.getSource('pop').updateImage({ url, coordinates: PM.coords });
+      map.setLayoutProperty('pop', 'visibility', 'visible');
+    } else if (map.getLayer('pop')) map.setLayoutProperty('pop', 'visibility', 'none');
     if (inond) {
       if (!map.getSource('inond')) {
         map.addSource('inond', { type: 'raster', tiles: ['inond://{z}/{x}/{y}'], tileSize: 256, minzoom: 11, maxzoom: 15, bounds: [W, S, E, N],
@@ -355,17 +373,29 @@
     <input type="range" class="evol-range" min="0" max="5" step="1" aria-label="Année"><div class="evol-ticks">${EP.map(e => `<span>${e}</span>`).join('')}</div>
     <div class="evol-leg">${EVC.map(([n, c], i) => `<span data-i="${i}"><i style="background:${c}"></i>${n}</span>`).join('')}</div>
     <p class="occ-src">GHSL 2023, Commission européenne (Landsat et Sentinel) · 100 m · surface bâtie</p></div>` : ''}
+    ${PM ? `<button type="button" class="occ-tog pop-tog" role="switch" aria-checked="false"><i class="sw sw-pop"></i><span><b>Densité de population</b><small>Recensements officiels 2014 et 2021</small></span></button>
+    <div class="pop-box"><div class="pop-yr">${PY.map(y => `<button type="button" data-py="${y}">${y}</button>`).join('')}</div>
+    <div class="pop-tot"></div>
+    <div class="evol-leg pop-leg">${PCL.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div><p class="occ-src pop-unit">habitants par km² de zone bâtie</p>
+    ${PM.zones && Object.keys(PM.zones).length ? `<table class="pop-tab"><thead><tr><th>Commune</th><th>2014</th><th>2021</th></tr></thead><tbody>${Object.entries(PM.zones).sort((a, b) => b[1][2021][0] - a[1][2021][0]).map(([n, v]) => `<tr><td>${n}</td><td>${fmt(v[2014][0])}</td><td>${fmt(v[2021][0])}</td></tr>`).join('')}</tbody></table>` : ''}
+    <p class="occ-src">Population : RGPH 2014 et 2021 (Institut national de la statistique)${CITY.id === 'abidjan' ? ', par commune' : ', total de la commune'}. Répartition sur le bâti GHSL (100 m) par le site : estimation.</p></div>` : ''}
     ${DEMB ? `<button type="button" class="occ-tog inond-tog" role="switch" aria-checked="false"><i class="sw sw-inond"></i><span><b>Zones inondables</b><small>Fonds de vallée et terres basses</small></span></button>
     <div class="inond-box"><div class="evol-leg">${FL.map(([n, c]) => `<span><i style="background:rgb(${c})"></i>${n}</span>`).join('')}</div>
     <p class="occ-src">Estimation à partir du relief (Copernicus GLO-30, 30 m) : zones plus basses que leurs alentours, où l'eau de pluie s'accumule${CITY.id === 'abidjan' ? ', et terres très basses au bord de la lagune' : ''}. Indicatif : ne remplace pas un plan officiel de prévention des risques.</p></div>` : ''}`;
   $('baseMenu').appendChild(box);
   const tog = box.querySelector('.occ-tog'), list = box.querySelector('.occ-list'), ntog = box.querySelector('.ndvi-tog'), nleg = box.querySelector('.ndvi-leg'),
     etog = box.querySelector('.evol-tog'), ebox = box.querySelector('.evol-box'), erange = box.querySelector('.evol-range'),
-    itog = box.querySelector('.inond-tog'), ibox = box.querySelector('.inond-box');
+    itog = box.querySelector('.inond-tog'), ibox = box.querySelector('.inond-box'), ptog = box.querySelector('.pop-tog'), pbox = box.querySelector('.pop-box');
   function paint() {
     tog.setAttribute('aria-checked', on); list.hidden = !on;
     if (ntog) { ntog.setAttribute('aria-checked', ndvi); nleg.hidden = !ndvi; }
     if (itog) { itog.setAttribute('aria-checked', inond); ibox.hidden = !inond; }
+    if (ptog) {
+      ptog.setAttribute('aria-checked', popOn); pbox.hidden = !popOn;
+      pbox.querySelectorAll('[data-py]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.py === pyear));
+      const a = PM.pop[2014], b = PM.pop[2021];
+      pbox.querySelector('.pop-tot').innerHTML = `<b>${fmt(PM.pop[pyear])}</b> habitants en ${pyear}` + (pyear === 2021 ? ` <span>(+${Math.round((b - a) / a * 100)} % depuis 2014)</span>` : '');
+    }
     if (etog) {
       etog.setAttribute('aria-checked', evol); ebox.hidden = !evol;
       const i = EP.indexOf(year); erange.value = i; box.querySelector('.evol-an').textContent = year;
@@ -377,21 +407,29 @@
   }
   const click = () => { if (typeof SFX !== 'undefined' && SFX.click) SFX.click(); };
   tog.onclick = e => {
-    e.stopPropagation(); on = !on; if (on) ndvi = false; evol = false; inond = false; save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
+    e.stopPropagation(); on = !on; if (on) ndvi = false; evol = false; inond = false; popOn = false; save('aq-pop', popOn); save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
     if (typeof toast === 'function') toast(on ? 'Occupation du sol affichée' : 'Occupation du sol masquée', '', 900);
   };
   if (ntog) ntog.onclick = e => {
-    e.stopPropagation(); ndvi = !ndvi; if (ndvi) on = false; evol = false; inond = false; save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
+    e.stopPropagation(); ndvi = !ndvi; if (ndvi) on = false; evol = false; inond = false; popOn = false; save('aq-pop', popOn); save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
     if (typeof toast === 'function') toast(ndvi ? 'Indice de végétation affiché' : 'Indice de végétation masqué', '', 900);
   };
+  if (ptog) {
+    ptog.onclick = e => {
+      e.stopPropagation(); popOn = !popOn; if (popOn) { on = false; ndvi = false; evol = false; inond = false; }
+      save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); save('aq-inond', inond); save('aq-pop', popOn); apply(); click();
+      if (typeof toast === 'function') toast(popOn ? 'Densité de population affichée' : 'Densité de population masquée', '', 900);
+    };
+    pbox.onclick = e => { const b = e.target.closest('[data-py]'); if (!b) return; pyear = +b.dataset.py; save('aq-pop-an', pyear); apply(); click(); };
+  }
   if (itog) itog.onclick = e => {
-    e.stopPropagation(); inond = !inond; if (inond) { on = false; ndvi = false; evol = false; }
+    e.stopPropagation(); inond = !inond; if (inond) { on = false; ndvi = false; evol = false; popOn = false; save('aq-pop', popOn); }
     save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); save('aq-inond', inond); apply(); click();
     if (typeof toast === 'function') toast(inond ? 'Zones inondables affichées' : 'Zones inondables masquées', '', 900);
   };
   if (etog) {
     etog.onclick = e => {
-      e.stopPropagation(); evol = !evol; if (evol) { on = false; ndvi = false; inond = false; save('aq-inond', inond); } save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
+      e.stopPropagation(); evol = !evol; if (evol) { on = false; ndvi = false; inond = false; popOn = false; save('aq-pop', popOn); save('aq-inond', inond); } save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
       if (typeof toast === 'function') toast(evol ? 'Évolution de la ville affichée' : 'Évolution de la ville masquée', '', 900);
     };
     erange.oninput = () => { year = EP[+erange.value]; save('aq-evol-an', year); apply(); };
@@ -405,5 +443,5 @@
   paint();
   if (map.loaded() || map.isStyleLoaded()) apply(); else map.once('load', apply);
   window.AQ_OCCSOL = { set: v => { on = !!v; if (on) ndvi = false; save('aq-occsol', on); apply(); }, ndvi: v => { ndvi = !!v && !!SC; if (ndvi) on = false; save('aq-ndvi', ndvi); apply(); },
-    item: ITEM, bbox: [W, S, E, N], classes: CL.map(c => c[1]), scene: SC && SC[0], inond: v => { inond = !!v && !!DEMB; if (inond) { on = false; ndvi = false; evol = false; } apply(); }, evol: (v, y) => { evol = !!v && !!EV; if (y) year = y; if (evol) { on = false; ndvi = false; } apply(); } };
+    item: ITEM, bbox: [W, S, E, N], classes: CL.map(c => c[1]), scene: SC && SC[0], pop: (v, y) => { popOn = !!v && !!PM; if (y) pyear = y; if (popOn) { on = false; ndvi = false; evol = false; inond = false; } apply(); }, inond: v => { inond = !!v && !!DEMB; if (inond) { on = false; ndvi = false; evol = false; } apply(); }, evol: (v, y) => { evol = !!v && !!EV; if (y) year = y; if (evol) { on = false; ndvi = false; } apply(); } };
 })();

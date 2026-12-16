@@ -953,3 +953,13 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
 .inond-box{padding:4px 6px 6px}
 .inond-box .evol-leg{grid-template-columns:1fr;margin-top:2px}
 .occ-note{cursor:default;padding-left:31px}
+.sw-pop{background:linear-gradient(90deg,#ffeda0,#fec45a 25%,#fd8d3c 45%,#e31a1c 65%,#b10026 82%,#6e0028)}
+.pop-box{padding:4px 6px 6px}
+.pop-yr{display:flex;gap:6px;margin-bottom:6px}
+.pop-yr button{flex:1;padding:6px 0;border:1px solid var(--rule-strong);border-radius:2px;background:none;color:var(--ink);font-weight:600;min-height:34px}
+.pop-yr button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.pop-tot{font-size:.8rem;color:var(--ink);margin-bottom:6px}.pop-tot b{font-family:var(--display);font-size:1.1rem}.pop-tot span{color:var(--muted);font-size:.72rem}
+.pop-unit{margin-top:2px}
+.pop-tab{width:100%;border-collapse:collapse;font-size:.72rem;margin-top:6px;color:var(--ink)}
+.pop-tab th{text-align:right;color:var(--muted);font-weight:500;padding:2px 0;border-bottom:1px solid var(--rule-strong)}.pop-tab th:first-child,.pop-tab td:first-child{text-align:left}
+.pop-tab td{text-align:right;padding:2px 0;font-variant-numeric:tabular-nums}
