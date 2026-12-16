@@ -266,12 +266,12 @@
 
   /* ---------- îlots de chaleur : température de surface Landsat 8 / 9 (bande thermique, 30 m), saison sèche, sans nuages ---------- */
   const HEAT = {
-    abidjan: ['18 décembre 2023', ['LC09_L2SP_195056_20231218_02_T1']],
+    abidjan: ['12 et 13 mars 2026', ['LC08_L2SP_196056_20260312_02_T1', 'LC09_L2SP_195057_20260313_02_T1']],
     daloa: ['19 janvier 2025', ['LC09_L2SP_197055_20250119_02_T1']],
     yamoussoukro: ['19 janvier 2025', ['LC09_L2SP_197055_20250119_02_T1']],
     bouake: ['19 janvier 2025', ['LC09_L2SP_197054_20250119_02_T1', 'LC09_L2SP_197055_20250119_02_T1']]
   }[CITY.id];
-  const [T0, T1] = CITY.id === 'abidjan' ? [26, 40] : [30, 46];   // échelle par ville (Abidjan humide en décembre, nord sec en janvier)
+  const [T0, T1] = { abidjan: [28, 44], daloa: [32, 44], yamoussoukro: [34, 45], bouake: [34, 45] }[CITY.id] || [30, 45];   // échelle par ville, d'après les températures mesurées (2 % – 98 %)
   let hid = null;
   function heatId() {
     if (hid) return hid;
@@ -432,7 +432,7 @@
     <p class="occ-src">GHSL 2023, Commission européenne (Landsat et Sentinel) · 100 m · surface bâtie</p></div>` : ''}
     ${HEAT ? `<button type="button" class="occ-tog heat-tog" role="switch" aria-checked="false"><i class="sw sw-heat"></i><span><b>Îlots de chaleur</b><small>Température du sol mesurée par satellite</small></span></button>
     <div class="heat-box"><i class="heat-bar"></i><div class="ndvi-lab"><span>${T0} °C</span><span>${(T0 + T1) / 2} °C</span><span>${T1} °C et plus</span></div>
-    <p class="occ-src">Landsat 8 / 9, image du ${HEAT[0]} vers 10 h 30 (saison sèche, sans nuages) · 30 m · eau masquée. Température de la surface (toits, routes, sol), plus forte que celle de l'air. À comparer avec l'indice de végétation : là où il y a des arbres, il fait plus frais.</p></div>` : ''}
+    <p class="occ-src">Landsat 8 / 9, images du ${HEAT[0]} vers 10 h 30 (saison sèche, sans nuages) · 30 m · eau masquée. Température de la surface (toits, routes, sol), plus forte que celle de l'air. À comparer avec l'indice de végétation : là où il y a des arbres, il fait plus frais.</p></div>` : ''}
     ${PM ? `<button type="button" class="occ-tog pop-tog" role="switch" aria-checked="false"><i class="sw sw-pop"></i><span><b>Densité de population</b><small>Recensements officiels 2014 et 2021</small></span></button>
     <div class="pop-box"><div class="pop-yr">${PY.map(y => `<button type="button" data-py="${y}">${y}</button>`).join('')}</div>
     <div class="pop-tot"></div>
