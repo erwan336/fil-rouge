@@ -493,7 +493,7 @@ function applyTheme(t) {
 if (theme === 'light') THEME_PAINT.forEach(([l, p, , li]) => { const L = STYLE.layers.find(x => x.id === l); if (L) (L.paint = L.paint || {})[p] = li; });
 const map = new maplibregl.Map({
   container: 'map', style: STYLE, bounds: ALL_BBOX, fitBoundsOptions: { padding: 40 },
-  pitch: 0, bearing: 0, maxPitch: 75, antialias: true, attributionControl: { compact: true },
+  pitch: 0, bearing: 0, maxPitch: 75, antialias: !matchMedia('(pointer: coarse)').matches, attributionControl: { compact: true },
   pixelRatio: Math.min(devicePixelRatio || 1, 1.5), fadeDuration: 0                  // fluidité : moins de pixels à dessiner sur les écrans très fins
 });
 /* marges réelles autour de la carte visible : barres du haut et du bas, panneaux ouverts (Vie quotidienne, transports, fiche…) ; la ville ou la commune n'est jamais cachée */
