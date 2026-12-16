@@ -301,8 +301,7 @@
     else if (map.getLayer('occsol')) map.setLayoutProperty('occsol', 'visibility', 'none');
     if (map.getLayer('occ-bld')) map.setLayoutProperty('occ-bld', 'visibility', on && !off.has('bati') ? 'visible' : 'none');
     // bâtiments en relief du plan : gris foncé eux aussi, sans les couleurs par type, tant que la couche est allumée
-    const bldOn = on && !off.has('bati');
-    if (bldOn) { ['bld', 'bld-hi'].forEach(l => { if (map.getLayer(l)) map.setPaintProperty(l, 'fill-extrusion-color', 'rgb(70,74,88)'); }); if (map.getLayer('bt')) map.setLayoutProperty('bt', 'visibility', 'none'); dark3d = true; }
+    if (occActive()) { darken(); dark3d = true; }
     else if (dark3d) { dark3d = false; try { applyTheme(theme); applyBasemap(basemap, true); } catch (e) { /* carte d'une autre version */ } }
     if (ndvi) { ensureNdvi(); map.setLayoutProperty('ndvi', 'visibility', 'visible'); }
     else if (map.getLayer('ndvi')) map.setLayoutProperty('ndvi', 'visibility', 'none');
@@ -326,6 +325,18 @@
     paint();
   }
   let dark3d = false;
+  const occActive = () => on && !off.has('bati');
+  function darken() {
+    ['bld', 'bld-hi'].forEach(l => { if (map.getLayer(l)) map.setPaintProperty(l, 'fill-extrusion-color', 'rgb(70,74,88)'); });
+    if (map.getLayer('bt')) map.setLayoutProperty('bt', 'visibility', 'none');
+    if ($('legend') && !$('legend').hidden && typeof showLegend === 'function') showLegend(false);
+  }
+  // le plan réapplique ses couleurs (thème, fond, 3D, légende des bâtiments) : on les recoupe aussitôt tant que la couche est allumée
+  ['applyTheme', 'applyLegend'].forEach(fn => {
+    const orig = window[fn]; if (typeof orig !== 'function') return;
+    window[fn] = function () { const r = orig.apply(this, arguments); if (occActive() && map.getStyle()) darken(); return r; };
+  });
+  if ($('legendBtn')) $('legendBtn').addEventListener('click', () => { if (occActive()) { showLegend(false); if (typeof toast === 'function') toast('Éteins « Occupation du sol » pour voir les types de bâtiments', '', 1600); } });
   function refresh() { ver++; const s = map.getSource('occsol'); if (s && s.setTiles) s.setTiles(tiles()); }
 
   /* ---------- le menu : interrupteurs + une case par classe + légende du NDVI ---------- */
