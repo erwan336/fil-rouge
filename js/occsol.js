@@ -133,8 +133,14 @@
     return { data: await (await new Promise(ok => c.toBlob(ok, 'image/png'))).arrayBuffer() };
   });
 
-  /* ---------- les deux couches sur la carte (une seule à la fois) ---------- */
-  let ndvi = !!SC && read('aq-ndvi', false); if (ndvi && on) on = false;
+  /* ---------- évolution de la ville 2000 → 2025 (GHSL, Commission européenne) : une image par ville et par date, dans img/evol ---------- */
+  const EVOL = {"abidjan":{"coords":[[-4.172083,5.477084],[-3.807917,5.477084],[-3.807917,5.22625],[-4.172083,5.22625]],"km2":{"2000":106.7,"2005":110.9,"2010":116.5,"2015":123.3,"2020":130.4,"2025":131.9}},"daloa":{"coords":[[-6.495417,6.922084],[-6.392083,6.922084],[-6.392083,6.834584],[-6.495417,6.834584]],"km2":{"2000":10.2,"2005":11.0,"2010":12.1,"2015":13.3,"2020":14.3,"2025":14.4}},"yamoussoukro":{"coords":[[-5.322083,6.87625],[-5.207917,6.87625],[-5.207917,6.747084],[-5.322083,6.747084]],"km2":{"2000":7.5,"2005":8.0,"2010":8.6,"2015":9.5,"2020":10.5,"2025":10.7}},"bouake":{"coords":[[-5.07375,7.74375],[-4.975417,7.74375],[-4.975417,7.655417],[-5.07375,7.655417]],"km2":{"2000":19.0,"2005":19.5,"2010":20.1,"2015":20.8,"2020":21.9,"2025":22.0}}};
+  const EV = EVOL[CITY.id], EP = [2000, 2005, 2010, 2015, 2020, 2025];
+  const EVC = [['Déjà bâti en 2000', '#606e82'], ['2000 → 2005', '#ffd650'], ['2005 → 2010', '#ffa028'], ['2010 → 2015', '#f05f1e'], ['2015 → 2020', '#c81e28'], ['2020 → 2025', '#78003c']];
+  let evol = !!EV && read('aq-evol', false), year = EP.includes(read('aq-evol-an', 2025)) ? read('aq-evol-an', 2025) : 2025;
+
+  /* ---------- les couches sur la carte (une seule à la fois) ---------- */
+  let ndvi = !!SC && read('aq-ndvi', false); if (ndvi && on) on = false; if (evol && (on || ndvi)) evol = false;
   const tiles = () => ['occsol://{z}/{x}/{y}?v=' + ver];
   function ensure() {
     if (map.getSource('occsol')) return;
@@ -156,6 +162,15 @@
     else if (map.getLayer('occsol')) map.setLayoutProperty('occsol', 'visibility', 'none');
     if (ndvi) { ensureNdvi(); map.setLayoutProperty('ndvi', 'visibility', 'visible'); }
     else if (map.getLayer('ndvi')) map.setLayoutProperty('ndvi', 'visibility', 'none');
+    if (evol) {
+      const url = 'img/evol/' + CITY.id + '-' + year + '.png';
+      if (!map.getSource('evol')) {
+        map.addSource('evol', { type: 'image', url, coordinates: EV.coords });
+        map.addLayer({ id: 'evol', type: 'raster', source: 'evol', paint: { 'raster-opacity': .82, 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } },
+          map.getLayer('aeroway') ? 'aeroway' : undefined);
+      } else map.getSource('evol').updateImage({ url, coordinates: EV.coords });
+      map.setLayoutProperty('evol', 'visibility', 'visible');
+    } else if (map.getLayer('evol')) map.setLayoutProperty('evol', 'visibility', 'none');
     paint();
   }
   function refresh() { ver++; const s = map.getSource('occsol'); if (s && s.setTiles) s.setTiles(tiles()); }
@@ -169,23 +184,43 @@
     <p class="occ-src">ESA WorldCover 2021 · satellites Sentinel · 10 m</p></div>
     ${SC ? `<button type="button" class="occ-tog ndvi-tog" role="switch" aria-checked="false"><i class="sw sw-ndvi"></i><span><b>Indice de végétation</b><small>NDVI : quantité de verdure</small></span></button>
     <div class="ndvi-leg"><i class="ndvi-bar"></i><div class="ndvi-lab"><span>Sol nu, bâti</span><span>Herbes, jardins</span><span>Forêt dense</span></div>
-    <p class="occ-src">Image Sentinel-2 du ${SC[0]} (saison sèche, sans nuages) · 10 m · eau masquée</p></div>` : ''}`;
+    <p class="occ-src">Image Sentinel-2 du ${SC[0]} (saison sèche, sans nuages) · 10 m · eau masquée</p></div>` : ''}
+    ${EV ? `<button type="button" class="occ-tog evol-tog" role="switch" aria-checked="false"><i class="sw sw-evol"></i><span><b>Évolution de la ville</b><small>Le bâti de 2000 à 2025, tous les 5 ans</small></span></button>
+    <div class="evol-box"><div class="evol-head"><b class="evol-an"></b><span class="evol-km"></span></div>
+    <input type="range" class="evol-range" min="0" max="5" step="1" aria-label="Année"><div class="evol-ticks">${EP.map(e => `<span>${e}</span>`).join('')}</div>
+    <div class="evol-leg">${EVC.map(([n, c], i) => `<span data-i="${i}"><i style="background:${c}"></i>${n}</span>`).join('')}</div>
+    <p class="occ-src">GHSL 2023, Commission européenne (Landsat et Sentinel) · 100 m · surface bâtie</p></div>` : ''}`;
   $('baseMenu').appendChild(box);
-  const tog = box.querySelector('.occ-tog'), list = box.querySelector('.occ-list'), ntog = box.querySelector('.ndvi-tog'), nleg = box.querySelector('.ndvi-leg');
+  const tog = box.querySelector('.occ-tog'), list = box.querySelector('.occ-list'), ntog = box.querySelector('.ndvi-tog'), nleg = box.querySelector('.ndvi-leg'),
+    etog = box.querySelector('.evol-tog'), ebox = box.querySelector('.evol-box'), erange = box.querySelector('.evol-range');
   function paint() {
     tog.setAttribute('aria-checked', on); list.hidden = !on;
     if (ntog) { ntog.setAttribute('aria-checked', ndvi); nleg.hidden = !ndvi; }
+    if (etog) {
+      etog.setAttribute('aria-checked', evol); ebox.hidden = !evol;
+      const i = EP.indexOf(year); erange.value = i; box.querySelector('.evol-an').textContent = year;
+      const k = EV.km2[year], k0 = EV.km2[2000];
+      box.querySelector('.evol-km').textContent = k + ' km² bâtis' + (year > 2000 ? ' (+' + Math.round((k - k0) / k0 * 100) + ' % depuis 2000)' : '');
+      box.querySelectorAll('.evol-leg [data-i]').forEach(x => { x.style.opacity = +x.dataset.i <= i ? 1 : .35; });
+    }
     box.querySelectorAll('[data-occ]').forEach(i => { i.checked = !off.has(i.dataset.occ); });
   }
   const click = () => { if (typeof SFX !== 'undefined' && SFX.click) SFX.click(); };
   tog.onclick = e => {
-    e.stopPropagation(); on = !on; if (on) ndvi = false; save('aq-occsol', on); save('aq-ndvi', ndvi); apply(); click();
+    e.stopPropagation(); on = !on; if (on) ndvi = false; evol = false; save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
     if (typeof toast === 'function') toast(on ? 'Occupation du sol affichée' : 'Occupation du sol masquée', '', 900);
   };
   if (ntog) ntog.onclick = e => {
-    e.stopPropagation(); ndvi = !ndvi; if (ndvi) on = false; save('aq-occsol', on); save('aq-ndvi', ndvi); apply(); click();
+    e.stopPropagation(); ndvi = !ndvi; if (ndvi) on = false; evol = false; save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
     if (typeof toast === 'function') toast(ndvi ? 'Indice de végétation affiché' : 'Indice de végétation masqué', '', 900);
   };
+  if (etog) {
+    etog.onclick = e => {
+      e.stopPropagation(); evol = !evol; if (evol) { on = false; ndvi = false; } save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
+      if (typeof toast === 'function') toast(evol ? 'Évolution de la ville affichée' : 'Évolution de la ville masquée', '', 900);
+    };
+    erange.oninput = () => { year = EP[+erange.value]; save('aq-evol-an', year); apply(); };
+  }
   list.onchange = e => {
     const i = e.target.closest('[data-occ]'); if (!i) return;
     if (i.checked) off.delete(i.dataset.occ); else off.add(i.dataset.occ);
@@ -195,5 +230,5 @@
   paint();
   if (map.loaded() || map.isStyleLoaded()) apply(); else map.once('load', apply);
   window.AQ_OCCSOL = { set: v => { on = !!v; if (on) ndvi = false; save('aq-occsol', on); apply(); }, ndvi: v => { ndvi = !!v && !!SC; if (ndvi) on = false; save('aq-ndvi', ndvi); apply(); },
-    item: ITEM, bbox: [W, S, E, N], classes: CL.map(c => c[1]), scene: SC && SC[0] };
+    item: ITEM, bbox: [W, S, E, N], classes: CL.map(c => c[1]), scene: SC && SC[0], evol: (v, y) => { evol = !!v && !!EV; if (y) year = y; if (evol) { on = false; ndvi = false; } apply(); } };
 })();
