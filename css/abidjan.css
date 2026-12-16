@@ -922,3 +922,16 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
   .r-seg button{padding:7px 8px;line-height:1.15}
   #rSetup #rNext{position:sticky;bottom:-12px;z-index:2;box-shadow:0 -10px 16px -6px var(--surface,rgba(10,24,32,.9))}
 }
+
+/* ---------- classification satellite (occupation du sol) ---------- */
+.basemenu{max-height:calc(100dvh - 76px);overflow-y:auto}
+.occsol{border-top:1px solid var(--rule-strong);margin-top:6px;padding-top:8px;display:flex;flex-direction:column;gap:4px}
+.occsol .occ-tog[aria-checked="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.sw-occ{background:linear-gradient(135deg,#1a5bab 0 28%,#358221 29% 52%,#ed022a 53% 70%,#ffdb5c 71% 84%,#efcfa8 85%)}
+.occ-list{display:flex;flex-direction:column;gap:2px;padding:2px 4px 4px}
+.occ-it{display:flex;align-items:center;gap:9px;padding:5px 4px;border-radius:2px;cursor:pointer;color:var(--ink);font-size:.86rem;min-height:36px}
+.occ-it:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.occ-it input{width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none}
+.occ-it i{width:16px;height:16px;border-radius:3px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.occ-it small{display:block;color:var(--muted);font-size:.72rem}
+.occ-src{margin:4px 0 0;font-size:.68rem;color:var(--muted)}
