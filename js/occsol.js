@@ -209,6 +209,61 @@
     return { data: await (await new Promise(ok => c.toBlob(ok, 'image/png'))).arrayBuffer() };
   });
 
+  /* ---------- zones inondables (estimation à partir du relief Copernicus GLO-30, 30 m) ----------
+     Méthode : on compare l'altitude de chaque point à la moyenne de son voisinage (~300 m) : les fonds de vallée et cuvettes,
+     plus bas que leurs alentours, recueillent l'eau de pluie. À Abidjan, les terres très basses au bord de la lagune et de la mer s'ajoutent.
+     Les altitudes arrivent codées sur 0-255 à partir d'une altitude de base propre à chaque ville (1 unité = 0,5 m à Abidjan, 1 m ailleurs). */
+  const DEMB = { abidjan: [0, .5], daloa: [150, 1], yamoussoukro: [120, 1], bouake: [250, 1] }[CITY.id];
+  let did = null;
+  function demId() {
+    if (did) return did;
+    const k = 'aq-dem-' + CITY.id, c = read(k, null);
+    if (c && c.t > Date.now() - 18 * 3600e3) return (did = Promise.resolve(c.id));
+    const poly = { type: 'Polygon', coordinates: [[[W - .05, S - .05], [E + .05, S - .05], [E + .05, N + .05], [W - .05, N + .05], [W - .05, S - .05]]] };
+    return (did = fetch(PC + 'register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collections: ['cop-dem-glo-30'], 'filter-lang': 'cql2-json', filter: { op: 's_intersects', args: [{ property: 'geometry' }, poly] } }) })
+      .then(r => r.json()).then(j => { save(k, { id: j.searchid, t: Date.now() }); return j.searchid; })
+      .catch(e => { did = null; throw e; }));
+  }
+  const FL = [['Risque élevé', [20, 60, 170]], ['Risque moyen', [60, 130, 220]], ['Risque faible', [150, 200, 240]]];
+  const BUF = 24;
+  if (DEMB) maplibregl.addProtocol('inond', async (params, ac) => {
+    const [z, x, y] = params.url.slice(8).split('?')[0].split('/').map(Number);
+    const c = canvas(), g = c.getContext('2d');
+    const cls = await rawTile(z, x, y, ac.signal);
+    if (cls !== EMPTY) {
+      const id = await demId(), [b0, st] = DEMB;
+      const r = await fetch(PC + id + '/tiles/WebMercatorQuad/' + z + '/' + x + '/' + y + '@1x.png?collection=cop-dem-glo-30&assets=data&buffer=' + BUF +
+        '&rescale=' + b0 + ',' + (b0 + 255 * st) + '&resampling=bilinear', { signal: ac.signal });
+      if (r.ok) {
+        const bmp = await createImageBitmap(await r.blob()), N2 = 256 + 2 * BUF, cc = document.createElement('canvas'); cc.width = cc.height = N2;
+        const gg = cc.getContext('2d', { willReadFrequently: true }); gg.drawImage(bmp, 0, 0, N2, N2); bmp.close && bmp.close();
+        const px = gg.getImageData(0, 0, N2, N2).data, el = new Float32Array(N2 * N2);
+        for (let j = 0; j < N2 * N2; j++) el[j] = b0 + px[j * 4] * st;
+        // moyenne du voisinage (image intégrale), rayon ~300 m
+        const mpp = 156543 * Math.cos(cy * Math.PI / 180) / 2 ** z, R = Math.max(2, Math.min(BUF, Math.round(300 / mpp))), n1 = N2 + 1;
+        const ii = new Float64Array(n1 * n1);
+        for (let yy = 0; yy < N2; yy++) { let row = 0; for (let xx = 0; xx < N2; xx++) { row += el[yy * N2 + xx]; ii[(yy + 1) * n1 + xx + 1] = ii[yy * n1 + xx + 1] + row; } }
+        const rs = Math.max(1, Math.round(45 / mpp));    // léger lissage (~45 m) : on gomme le bruit des toits et des arbres
+        const im = g.createImageData(256, 256), d = im.data, EAU = BY.get(80);
+        const box = (xx, yy, r) => { const x0 = Math.max(0, xx - r), x1 = Math.min(N2, xx + r + 1), y0 = Math.max(0, yy - r), y1 = Math.min(N2, yy + r + 1);
+          return (ii[y1 * n1 + x1] - ii[y0 * n1 + x1] - ii[y1 * n1 + x0] + ii[y0 * n1 + x0]) / ((x1 - x0) * (y1 - y0)); };
+        for (let yy = 0; yy < 256; yy++) for (let xx = 0; xx < 256; xx++) {
+          const j = yy * 256 + xx, k = cls[j]; if (k === 255 || k === EAU) continue;
+          const e = box(xx + BUF, yy + BUF, rs), dd = e - box(xx + BUF, yy + BUF, R);
+          let lv = -1;
+          if (dd <= -6 || (CITY.id === 'abidjan' && e <= 3.5)) lv = 0;
+          else if (dd <= -3.5 || (CITY.id === 'abidjan' && e <= 6)) lv = 1;
+          else if (dd <= -2) lv = 2;
+          if (lv < 0) continue;
+          const col = FL[lv][1], i = j * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
+        }
+        g.putImageData(im, 0, 0);
+      } else if (r.status !== 404) throw new Error('relief ' + r.status);
+    }
+    return { data: await (await new Promise(ok => c.toBlob(ok, 'image/png'))).arrayBuffer() };
+  });
+
   /* ---------- évolution de la ville 2000 → 2025 (GHSL, Commission européenne) : une image par ville et par date, dans img/evol ---------- */
   const EVOL = {"abidjan":{"coords":[[-4.172083,5.477084],[-3.807917,5.477084],[-3.807917,5.22625],[-4.172083,5.22625]],"km2":{"2000":106.7,"2005":110.9,"2010":116.5,"2015":123.3,"2020":130.4,"2025":131.9}},"daloa":{"coords":[[-6.495417,6.922084],[-6.392083,6.922084],[-6.392083,6.834584],[-6.495417,6.834584]],"km2":{"2000":10.2,"2005":11.0,"2010":12.1,"2015":13.3,"2020":14.3,"2025":14.4}},"yamoussoukro":{"coords":[[-5.322083,6.87625],[-5.207917,6.87625],[-5.207917,6.747084],[-5.322083,6.747084]],"km2":{"2000":7.5,"2005":8.0,"2010":8.6,"2015":9.5,"2020":10.5,"2025":10.7}},"bouake":{"coords":[[-5.07375,7.74375],[-4.975417,7.74375],[-4.975417,7.655417],[-5.07375,7.655417]],"km2":{"2000":19.0,"2005":19.5,"2010":20.1,"2015":20.8,"2020":21.9,"2025":22.0}}};
   const EV = EVOL[CITY.id], EP = [2000, 2005, 2010, 2015, 2020, 2025];
@@ -217,6 +272,7 @@
 
   /* ---------- les couches sur la carte (une seule à la fois) ---------- */
   let ndvi = !!SC && read('aq-ndvi', false); if (ndvi && on) on = false; if (evol && (on || ndvi)) evol = false;
+  let inond = !!DEMB && read('aq-inond', false); if (inond && (on || ndvi || evol)) inond = false;
   const tiles = () => ['occsol://{z}/{x}/{y}?v=' + ver];
   function ensure() {
     if (map.getSource('occsol')) return;
@@ -245,6 +301,14 @@
     if (map.getLayer('occ-bld')) map.setLayoutProperty('occ-bld', 'visibility', on && !off.has('bati') ? 'visible' : 'none');
     if (ndvi) { ensureNdvi(); map.setLayoutProperty('ndvi', 'visibility', 'visible'); }
     else if (map.getLayer('ndvi')) map.setLayoutProperty('ndvi', 'visibility', 'none');
+    if (inond) {
+      if (!map.getSource('inond')) {
+        map.addSource('inond', { type: 'raster', tiles: ['inond://{z}/{x}/{y}'], tileSize: 256, minzoom: 11, maxzoom: 15, bounds: [W, S, E, N],
+          attribution: 'Zones inondables : estimation à partir du relief Copernicus GLO-30 (ESA), via Microsoft Planetary Computer' });
+        map.addLayer({ id: 'inond', type: 'raster', source: 'inond', paint: { 'raster-opacity': .72, 'raster-fade-duration': 200 } }, map.getLayer('aeroway') ? 'aeroway' : undefined);
+      }
+      map.setLayoutProperty('inond', 'visibility', 'visible');
+    } else if (map.getLayer('inond')) map.setLayoutProperty('inond', 'visibility', 'none');
     if (evol) {
       const url = 'img/evol/' + CITY.id + '-' + year + '.png';
       if (!map.getSource('evol')) {
@@ -272,13 +336,18 @@
     <div class="evol-box"><div class="evol-head"><b class="evol-an"></b><span class="evol-km"></span></div>
     <input type="range" class="evol-range" min="0" max="5" step="1" aria-label="Année"><div class="evol-ticks">${EP.map(e => `<span>${e}</span>`).join('')}</div>
     <div class="evol-leg">${EVC.map(([n, c], i) => `<span data-i="${i}"><i style="background:${c}"></i>${n}</span>`).join('')}</div>
-    <p class="occ-src">GHSL 2023, Commission européenne (Landsat et Sentinel) · 100 m · surface bâtie</p></div>` : ''}`;
+    <p class="occ-src">GHSL 2023, Commission européenne (Landsat et Sentinel) · 100 m · surface bâtie</p></div>` : ''}
+    ${DEMB ? `<button type="button" class="occ-tog inond-tog" role="switch" aria-checked="false"><i class="sw sw-inond"></i><span><b>Zones inondables</b><small>Fonds de vallée et terres basses</small></span></button>
+    <div class="inond-box"><div class="evol-leg">${FL.map(([n, c]) => `<span><i style="background:rgb(${c})"></i>${n}</span>`).join('')}</div>
+    <p class="occ-src">Estimation à partir du relief (Copernicus GLO-30, 30 m) : zones plus basses que leurs alentours, où l'eau de pluie s'accumule${CITY.id === 'abidjan' ? ', et terres très basses au bord de la lagune' : ''}. Indicatif : ne remplace pas un plan officiel de prévention des risques.</p></div>` : ''}`;
   $('baseMenu').appendChild(box);
   const tog = box.querySelector('.occ-tog'), list = box.querySelector('.occ-list'), ntog = box.querySelector('.ndvi-tog'), nleg = box.querySelector('.ndvi-leg'),
-    etog = box.querySelector('.evol-tog'), ebox = box.querySelector('.evol-box'), erange = box.querySelector('.evol-range');
+    etog = box.querySelector('.evol-tog'), ebox = box.querySelector('.evol-box'), erange = box.querySelector('.evol-range'),
+    itog = box.querySelector('.inond-tog'), ibox = box.querySelector('.inond-box');
   function paint() {
     tog.setAttribute('aria-checked', on); list.hidden = !on;
     if (ntog) { ntog.setAttribute('aria-checked', ndvi); nleg.hidden = !ndvi; }
+    if (itog) { itog.setAttribute('aria-checked', inond); ibox.hidden = !inond; }
     if (etog) {
       etog.setAttribute('aria-checked', evol); ebox.hidden = !evol;
       const i = EP.indexOf(year); erange.value = i; box.querySelector('.evol-an').textContent = year;
@@ -290,16 +359,21 @@
   }
   const click = () => { if (typeof SFX !== 'undefined' && SFX.click) SFX.click(); };
   tog.onclick = e => {
-    e.stopPropagation(); on = !on; if (on) ndvi = false; evol = false; save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
+    e.stopPropagation(); on = !on; if (on) ndvi = false; evol = false; inond = false; save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
     if (typeof toast === 'function') toast(on ? 'Occupation du sol affichée' : 'Occupation du sol masquée', '', 900);
   };
   if (ntog) ntog.onclick = e => {
-    e.stopPropagation(); ndvi = !ndvi; if (ndvi) on = false; evol = false; save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
+    e.stopPropagation(); ndvi = !ndvi; if (ndvi) on = false; evol = false; inond = false; save('aq-inond', inond); save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
     if (typeof toast === 'function') toast(ndvi ? 'Indice de végétation affiché' : 'Indice de végétation masqué', '', 900);
+  };
+  if (itog) itog.onclick = e => {
+    e.stopPropagation(); inond = !inond; if (inond) { on = false; ndvi = false; evol = false; }
+    save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); save('aq-inond', inond); apply(); click();
+    if (typeof toast === 'function') toast(inond ? 'Zones inondables affichées' : 'Zones inondables masquées', '', 900);
   };
   if (etog) {
     etog.onclick = e => {
-      e.stopPropagation(); evol = !evol; if (evol) { on = false; ndvi = false; } save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
+      e.stopPropagation(); evol = !evol; if (evol) { on = false; ndvi = false; inond = false; save('aq-inond', inond); } save('aq-occsol', on); save('aq-ndvi', ndvi); save('aq-evol', evol); apply(); click();
       if (typeof toast === 'function') toast(evol ? 'Évolution de la ville affichée' : 'Évolution de la ville masquée', '', 900);
     };
     erange.oninput = () => { year = EP[+erange.value]; save('aq-evol-an', year); apply(); };
@@ -313,5 +387,5 @@
   paint();
   if (map.loaded() || map.isStyleLoaded()) apply(); else map.once('load', apply);
   window.AQ_OCCSOL = { set: v => { on = !!v; if (on) ndvi = false; save('aq-occsol', on); apply(); }, ndvi: v => { ndvi = !!v && !!SC; if (ndvi) on = false; save('aq-ndvi', ndvi); apply(); },
-    item: ITEM, bbox: [W, S, E, N], classes: CL.map(c => c[1]), scene: SC && SC[0], evol: (v, y) => { evol = !!v && !!EV; if (y) year = y; if (evol) { on = false; ndvi = false; } apply(); } };
+    item: ITEM, bbox: [W, S, E, N], classes: CL.map(c => c[1]), scene: SC && SC[0], inond: v => { inond = !!v && !!DEMB; if (inond) { on = false; ndvi = false; evol = false; } apply(); }, evol: (v, y) => { evol = !!v && !!EV; if (y) year = y; if (evol) { on = false; ndvi = false; } apply(); } };
 })();

@@ -949,3 +949,6 @@ html[data-city=bouake] body{--accent:#ad7ee0}       html[data-city=bouake] body.
 .evol-leg{display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;margin-top:8px;font-size:.72rem;color:var(--ink)}
 .evol-leg span{display:flex;align-items:center;gap:5px;transition:opacity .2s}
 .evol-leg i{width:12px;height:12px;border-radius:2px;flex:none}
+.sw-inond{background:linear-gradient(135deg,#143caa 0 35%,#3c82dc 35% 65%,#96c8f0 65%)}
+.inond-box{padding:4px 6px 6px}
+.inond-box .evol-leg{grid-template-columns:1fr;margin-top:2px}
