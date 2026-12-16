@@ -7,7 +7,7 @@ const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/img/icon-192.png',
   '/js/villes-zones.js', '/js/villes-centre.js', '/js/config.js', '/js/cookies.js', '/js/occsol.js', '/js/i18n.js', '/js/abidjan.js', '/js/abidjan-live.js', '/js/visites.js', '/js/iti-glow.js', '/js/sotra.js', '/js/ville.js',
   '/js/reseaux.js', '/js/filtre-commune.js', '/js/daloa-transport.js', '/js/portail.js', '/js/course3d.js', '/js/course.js', '/vendor/maplibre-gl.js', '/vendor/maplibre-gl.css', '/vendor/three.min.js',
   '/data/sotra.json', '/data/ville.json', '/data/reseaux.json', '/data/reseaux-trajets.json'];
-const MAP_HOSTS = ['tiles.openfreemap.org', 'server.arcgisonline.com', 'planetarycomputer.microsoft.com', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'api.fontshare.com', 'cdn.fontshare.com'];
+const MAP_HOSTS = ['tiles.openfreemap.org', 'server.arcgisonline.com', 'planetarycomputer.microsoft.com', 'ic.imagery1.arcgis.com', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'api.fontshare.com', 'cdn.fontshare.com'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));

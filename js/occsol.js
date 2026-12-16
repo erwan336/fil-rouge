@@ -13,7 +13,7 @@
     [20, 'arbustes', [255, 187, 34], 'Arbustes', 'Broussailles, jachères'],
     [30, 'herbe', [255, 255, 76], 'Savane et herbes', 'Prairies, pelouses'],
     [40, 'cultures', [240, 150, 255], 'Cultures', 'Champs, maraîchage'],
-    [50, 'bati', [85, 90, 105], 'Bâti', 'Maisons, routes, zones urbaines'],
+    [50, 'bati', [85, 90, 105], 'Bâti', 'Maisons, routes, port, zones aménagées'],
     [60, 'nu', [215, 160, 90], 'Sol nu', 'Sable, terre, chantiers']
   ];
   const BY = new Map(CL.map((c, i) => [c[0], i]));
@@ -49,6 +49,40 @@
     return m;
   }
 
+  /* croisement avec OpenStreetMap (contours exacts des bâtiments et des zones urbaines, déjà chargés pour la carte) :
+     sous un bâtiment OSM → bâti ; « sol nu » dans une zone d'habitat, d'industrie, de commerce ou de port → bâti / zone aménagée. */
+  const URBAN = ['residential', 'industrial', 'commercial', 'retail', 'railway', 'garages'];
+  let osmSeen = false;
+  function withOsm(cls, z, x, y) {
+    if (typeof OMT === 'undefined' || !map.getSource(OMT)) return;
+    const n = 2 ** z, w = (x / n) * 360 - 180, e = ((x + 1) / n) * 360 - 180;
+    const lat = t => Math.atan(Math.sinh(Math.PI * (1 - 2 * t / n))) * 180 / Math.PI, nn = lat(y), ss = lat(y + 1);
+    const draw = (feats, keep) => {
+      const c = canvas(), g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; let any = false;
+      feats.forEach(f => {
+        const gm = f.geometry; if (!gm || (gm.type !== 'Polygon' && gm.type !== 'MultiPolygon')) return;
+        const ps = gm.type === 'Polygon' ? [gm.coordinates] : gm.coordinates;
+        ps.forEach(p => {
+          const r0 = p[0]; let a = 180, b = -180, cc = 90, dd = -90;
+          for (const [lo, la] of r0) { if (lo < a) a = lo; if (lo > b) b = lo; if (la < cc) cc = la; if (la > dd) dd = la; }
+          if (b < w || a > e || dd < ss || cc > nn) return;
+          g.beginPath(); p.forEach(ring => ring.forEach(([lo, la], i) => { const px = (lon2x(lo, z) - x) * 256, py = (lat2y(la, z) - y) * 256; i ? g.lineTo(px, py) : g.moveTo(px, py); }));
+          g.fill('evenodd'); any = true;
+        });
+      });
+      if (!any) return;
+      const d = g.getImageData(0, 0, 256, 256).data;
+      for (let j = 0; j < 65536; j++) if (d[j * 4 + 3] > 127 && keep(cls[j])) cls[j] = BATI;
+    };
+    try {
+      const bld = map.querySourceFeatures(OMT, { sourceLayer: 'building' });
+      const lu = map.querySourceFeatures(OMT, { sourceLayer: 'landuse', filter: ['match', ['get', 'class'], URBAN, true, false] });
+      if (bld.length || lu.length) osmSeen = true;
+      draw(lu, k => k === NU);
+      draw(bld, k => k !== 255 && k !== BY.get(80));
+    } catch (e) { /* carte pas prête */ }
+  }
+
   /* correction de voisinage : en ville, toits en tôle et cours en terre ressemblent à du sol nu.
      Un pixel « sol nu » entouré à plus de 50 % de bâti (sur ~30 m autour) devient « bâti » ; les grands espaces nus restent nus. */
   const NU = BY.get(60), BATI = BY.get(50);
@@ -67,6 +101,28 @@
     out.forEach(j => { cls[j] = BATI; });
   }
 
+  /* mise à jour par une classification plus récente (Impact Observatory, Microsoft, Esri — Sentinel-2, 2024) :
+     ESA date de 2021 ; là où ESA voit du sable ou de l'eau mais 2024 voit du bâti (ex. nouveau terminal du port), 2024 l'emporte. */
+  const IO = 'https://ic.imagery1.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer/exportImage';
+  const T24 = Date.UTC(2024, 0, 1) + ',' + Date.UTC(2024, 11, 31);
+  async function recent(cls, z, x, y, signal) {
+    try {
+      const R = 20037508.342789244, s = 2 * R / 2 ** z, x0 = -R + x * s, y1 = R - y * s;
+      const r = await fetch(IO + '?bbox=' + [x0, y1 - s, x0 + s, y1].map(v => v.toFixed(2)).join(',') + '&bboxSR=3857&imageSR=3857&size=256,256&format=png&f=image' +
+        '&renderingRule=' + encodeURIComponent('{"rasterFunction":"None"}') + '&pixelType=U8&interpolation=RSP_NearestNeighbor&time=' + T24, { signal });
+      if (!r.ok) return;
+      const bmp = await createImageBitmap(await r.blob()), c = canvas(), g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(bmp, 0, 0, 256, 256); bmp.close && bmp.close();
+      const d = g.getImageData(0, 0, 256, 256).data, EAU = BY.get(80), NU = BY.get(60), BATI = BY.get(50);
+      for (let j = 0; j < 65536; j++) {
+        const k = cls[j]; if (k === 255) continue;
+        const v = d[j * 4];                                 // 1 eau, 2 arbres, 4 végétation inondée, 5 cultures, 7 bâti, 8 sol nu, 11 savane
+        if (v === 7 && (k === NU || k === EAU)) cls[j] = BATI;
+        else if (v === 8 && k === EAU) cls[j] = NU;         // terre-plein gagné sur la lagune
+      }
+    } catch (e) { if (e.name === 'AbortError') throw e; }
+  }
+
   /* tuiles brutes (code de classe par pixel, déjà découpé) gardées en mémoire : cocher / décocher ne retélécharge rien */
   const raw = new Map(), EMPTY = new Uint8Array(65536).fill(255);
   async function rawTile(z, x, y, signal) {
@@ -81,7 +137,7 @@
         const px = g.getImageData(0, 0, 256, 256).data, m = mask(z, x, y);
         cls = new Uint8Array(65536);
         for (let j = 0; j < 65536; j++) { const n = m[j] && px[j * 4 + 3] ? BY.get(px[j * 4]) : undefined; cls[j] = n == null ? 255 : n; }
-        unbare(cls, z);
+        await recent(cls, z, x, y, signal);
       } else if (r.status !== 404) throw new Error('occupation du sol ' + r.status);
     }
     raw.set(k, cls); if (raw.size > 400) raw.delete(raw.keys().next().value);
@@ -90,7 +146,8 @@
 
   maplibregl.addProtocol('occsol', async (params, ac) => {
     const [z, x, y] = params.url.slice(9).split('?')[0].split('/').map(Number);
-    const cls = await rawTile(z, x, y, ac.signal);
+    let cls = await rawTile(z, x, y, ac.signal);
+    if (cls !== EMPTY) { cls = cls.slice(); withOsm(cls, z, x, y); unbare(cls, z); }
     const c = canvas(), g = c.getContext('2d'), im = g.createImageData(256, 256), d = im.data;
     if (cls !== EMPTY) for (let j = 0, i = 0; j < 65536; j++, i += 4) {
       const n = cls[j]; if (n === 255 || off.has(CL[n][1])) continue;
@@ -164,9 +221,15 @@
   function ensure() {
     if (map.getSource('occsol')) return;
     map.addSource('occsol', { type: 'raster', tiles: tiles(), tileSize: 256, minzoom: 9, maxzoom: 15, bounds: [W, S, E, N],
-      attribution: 'Occupation du sol © <a href="https://esa-worldcover.org/">ESA WorldCover 2021</a> (CC BY 4.0), via Microsoft Planetary Computer' });
+      attribution: 'Occupation du sol © <a href="https://esa-worldcover.org/">ESA WorldCover 2021</a> (CC BY 4.0), mise à jour Impact Observatory, Microsoft, Esri 2024 (CC BY 4.0), bâtiments OpenStreetMap' });
     map.addLayer({ id: 'occsol', type: 'raster', source: 'occsol', paint: { 'raster-opacity': .7, 'raster-fade-duration': 200, 'raster-resampling': 'nearest' } },
       map.getLayer('aeroway') ? 'aeroway' : undefined);
+    // contours exacts des bâtiments OSM, en gris, par-dessus les pixels de 10 m (dès qu'on zoome)
+    if (typeof OMT !== 'undefined' && map.getSource(OMT)) map.addLayer({ id: 'occ-bld', type: 'fill', source: OMT, 'source-layer': 'building', minzoom: 14,
+      paint: { 'fill-color': 'rgb(85,90,105)', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14, .5, 16, .92], 'fill-outline-color': 'rgba(20,22,28,.6)' } },
+      map.getLayer('aeroway') ? 'aeroway' : undefined);
+    let tm = 0;                                            // les tuiles OSM arrivent après : on recolore une fois qu'elles sont là
+    map.on('sourcedata', e => { if (!on || e.sourceId !== OMT || !e.isSourceLoaded) return; clearTimeout(tm); tm = setTimeout(refresh, 700); });
   }
   function ensureNdvi() {
     if (map.getSource('ndvi')) return;
@@ -179,6 +242,7 @@
     if (!map.getStyle()) return;
     if (on) { ensure(); map.setLayoutProperty('occsol', 'visibility', 'visible'); }
     else if (map.getLayer('occsol')) map.setLayoutProperty('occsol', 'visibility', 'none');
+    if (map.getLayer('occ-bld')) map.setLayoutProperty('occ-bld', 'visibility', on && !off.has('bati') ? 'visible' : 'none');
     if (ndvi) { ensureNdvi(); map.setLayoutProperty('ndvi', 'visibility', 'visible'); }
     else if (map.getLayer('ndvi')) map.setLayoutProperty('ndvi', 'visibility', 'none');
     if (evol) {
@@ -200,7 +264,7 @@
   box.innerHTML = `<p class="kicker">Classification satellite</p>
     <button type="button" class="occ-tog" role="switch" aria-checked="false"><i class="sw sw-occ"></i><span><b>Occupation du sol</b><small>Dans les limites de ${CITY.name}</small></span></button>
     <div class="occ-list">${CL.map(([, id, c, n, s]) => `<label class="occ-it"><input type="checkbox" data-occ="${id}"><i style="background:rgb(${c})"></i><span>${n}${s ? `<small>${s}</small>` : ''}</span></label>`).join('')}
-    <p class="occ-src">ESA WorldCover 2021 · satellites Sentinel · 10 m</p></div>
+    <p class="occ-src">ESA WorldCover 2021, mis à jour avec la classification 2024 (Impact Observatory, Esri) et les bâtiments OpenStreetMap · 10 m</p></div>
     ${SC ? `<button type="button" class="occ-tog ndvi-tog" role="switch" aria-checked="false"><i class="sw sw-ndvi"></i><span><b>Indice de végétation</b><small>NDVI : quantité de verdure</small></span></button>
     <div class="ndvi-leg"><i class="ndvi-bar"></i><div class="ndvi-lab"><span>Sol nu, bâti</span><span>Herbes, jardins</span><span>Forêt dense</span></div>
     <p class="occ-src">Image Sentinel-2 du ${SC[0]} (saison sèche, sans nuages) · 10 m · eau masquée</p></div>` : ''}
@@ -243,7 +307,7 @@
   list.onchange = e => {
     const i = e.target.closest('[data-occ]'); if (!i) return;
     if (i.checked) off.delete(i.dataset.occ); else off.add(i.dataset.occ);
-    save('aq-occsol-off', [...off]); refresh();
+    save('aq-occsol-off', [...off]); refresh(); apply();
   };
   box.onclick = e => e.stopPropagation();
   paint();
