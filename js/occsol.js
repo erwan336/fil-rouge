@@ -275,7 +275,7 @@
   let hid = null;
   function heatId() {
     if (hid) return hid;
-    const k = 'aq-heat-' + CITY.id, c = read(k, null);
+    const k = 'aq-heat-' + CITY.id + '-' + HEAT[1].map(i => i.slice(10, 25)).join('-'), c = read(k, null);   // clé liée aux images : un changement d'image n'utilise pas l'ancien cache
     if (c && c.t > Date.now() - 18 * 3600e3) return (hid = Promise.resolve(c.id));
     return (hid = fetch(PC + 'register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ collections: ['landsat-c2-l2'], 'filter-lang': 'cql2-json', filter: { op: 'in', args: [{ property: 'id' }, HEAT[1]] } }) })
