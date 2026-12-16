@@ -81,6 +81,60 @@
     return { data: await (await new Promise(ok => c.toBlob(ok, 'image/png'))).arrayBuffer() };
   });
 
+  /* ---------- indice de végétation (NDVI) : une image Sentinel-2 sans nuages par ville, saison sèche ----------
+     NDVI = (proche infrarouge − rouge) / (proche infrarouge + rouge). Les images récentes ont un décalage de 1000 sur chaque bande. */
+  const SCENES = {
+    abidjan: ['29 janvier 2024', ['S2B_MSIL2A_20240129T103209_R108_T30NUM_20240129T151612', 'S2B_MSIL2A_20240129T103209_R108_T30NUL_20240129T151551']],
+    daloa: ['26 janvier 2025', ['S2B_MSIL2A_20250126T104229_R008_T29NQH_20250126T143250']],
+    yamoussoukro: ['26 janvier 2026', ['S2C_MSIL2A_20260126T104321_R008_T30NTN_20260126T142710']],
+    bouake: ['22 décembre 2025', ['S2B_MSIL2A_20251222T104349_R008_T30NTP_20251222T160519']]
+  };
+  const SC = SCENES[CITY.id];
+  const PC = 'https://planetarycomputer.microsoft.com/api/data/v1/mosaic/';
+  let sid = null;
+  function searchId() {                                   // le service demande d'« enregistrer » la sélection d'images (valable 24 h)
+    if (sid) return sid;
+    const k = 'aq-ndvi-' + CITY.id, c = read(k, null);
+    if (c && c.t > Date.now() - 18 * 3600e3) return (sid = Promise.resolve(c.id));
+    return (sid = fetch(PC + 'register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collections: ['sentinel-2-l2a'], 'filter-lang': 'cql2-json', filter: { op: 'in', args: [{ property: 'id' }, SC[1]] } }) })
+      .then(r => r.json()).then(j => { save(k, { id: j.searchid, t: Date.now() }); return j.searchid; })
+      .catch(e => { sid = null; throw e; }));
+  }
+  // dégradé : sol nu / bâti (brun) → végétation faible (jaune) → dense (vert foncé) ; NDVI de −0,2 à 0,9 codé de 0 à 255
+  const STOPS = [[0, [150, 95, 55]], [60, [196, 150, 95]], [95, [232, 210, 130]], [125, [200, 220, 110]], [160, [110, 180, 75]], [195, [35, 125, 45]], [255, [5, 70, 30]]];
+  const LUT = new Uint8Array(256 * 3);
+  for (let v = 0; v < 256; v++) {
+    let a = STOPS[0], b = STOPS[STOPS.length - 1];
+    for (let s = 1; s < STOPS.length; s++) if (v <= STOPS[s][0]) { a = STOPS[s - 1]; b = STOPS[s]; break; }
+    const t = b[0] === a[0] ? 0 : (v - a[0]) / (b[0] - a[0]);
+    for (let q = 0; q < 3; q++) LUT[v * 3 + q] = Math.round(a[1][q] + (b[1][q] - a[1][q]) * t);
+  }
+  const WATER = BY.get(80);
+  if (SC) maplibregl.addProtocol('ndvi', async (params, ac) => {
+    const [z, x, y] = params.url.slice(7).split('?')[0].split('/').map(Number);
+    const c = canvas(), g = c.getContext('2d', { willReadFrequently: true });
+    const cls = await rawTile(z, x, y, ac.signal);              // limites de la ville + eau (prises dans la carte ESA)
+    if (cls !== EMPTY) {
+      const id = await searchId();
+      const r = await fetch(PC + id + '/tiles/WebMercatorQuad/' + z + '/' + x + '/' + y + '@1x.png?collection=sentinel-2-l2a&expression=' +
+        encodeURIComponent('(B08_b1-B04_b1)/(B08_b1+B04_b1-2000)') + '&rescale=-0.2,0.9&nodata=0', { signal: ac.signal });
+      if (r.ok) {
+        const bmp = await createImageBitmap(await r.blob()); g.drawImage(bmp, 0, 0, 256, 256); bmp.close && bmp.close();
+        const im = g.getImageData(0, 0, 256, 256), d = im.data;
+        for (let j = 0, i = 0; j < 65536; j++, i += 4) {
+          const n = cls[j];
+          if (n === 255 || n === WATER || !d[i + 3]) { d[i + 3] = 0; continue; }
+          const v = d[i]; d[i] = LUT[v * 3]; d[i + 1] = LUT[v * 3 + 1]; d[i + 2] = LUT[v * 3 + 2]; d[i + 3] = 255;
+        }
+        g.putImageData(im, 0, 0);
+      } else if (r.status !== 404) throw new Error('NDVI ' + r.status);
+    }
+    return { data: await (await new Promise(ok => c.toBlob(ok, 'image/png'))).arrayBuffer() };
+  });
+
+  /* ---------- les deux couches sur la carte (une seule à la fois) ---------- */
+  let ndvi = !!SC && read('aq-ndvi', false); if (ndvi && on) on = false;
   const tiles = () => ['occsol://{z}/{x}/{y}?v=' + ver];
   function ensure() {
     if (map.getSource('occsol')) return;
@@ -89,39 +143,57 @@
     map.addLayer({ id: 'occsol', type: 'raster', source: 'occsol', paint: { 'raster-opacity': .7, 'raster-fade-duration': 200, 'raster-resampling': 'nearest' } },
       map.getLayer('aeroway') ? 'aeroway' : undefined);
   }
+  function ensureNdvi() {
+    if (map.getSource('ndvi')) return;
+    map.addSource('ndvi', { type: 'raster', tiles: ['ndvi://{z}/{x}/{y}'], tileSize: 256, minzoom: 9, maxzoom: 15, bounds: [W, S, E, N],
+      attribution: 'Indice de végétation : images Sentinel-2 du ' + SC[0] + ' (Copernicus, ESA), via Microsoft Planetary Computer' });
+    map.addLayer({ id: 'ndvi', type: 'raster', source: 'ndvi', paint: { 'raster-opacity': .78, 'raster-fade-duration': 200 } },
+      map.getLayer('aeroway') ? 'aeroway' : undefined);
+  }
   function apply() {
     if (!map.getStyle()) return;
     if (on) { ensure(); map.setLayoutProperty('occsol', 'visibility', 'visible'); }
     else if (map.getLayer('occsol')) map.setLayoutProperty('occsol', 'visibility', 'none');
+    if (ndvi) { ensureNdvi(); map.setLayoutProperty('ndvi', 'visibility', 'visible'); }
+    else if (map.getLayer('ndvi')) map.setLayoutProperty('ndvi', 'visibility', 'none');
     paint();
   }
   function refresh() { ver++; const s = map.getSource('occsol'); if (s && s.setTiles) s.setTiles(tiles()); }
 
-  /* ---------- le menu : interrupteur + une case par classe ---------- */
+  /* ---------- le menu : interrupteurs + une case par classe + légende du NDVI ---------- */
   const box = document.createElement('div');
   box.className = 'occsol';
   box.innerHTML = `<p class="kicker">Classification satellite</p>
     <button type="button" class="occ-tog" role="switch" aria-checked="false"><i class="sw sw-occ"></i><span><b>Occupation du sol</b><small>Dans les limites de ${CITY.name}</small></span></button>
     <div class="occ-list">${CL.map(([, id, c, n, s]) => `<label class="occ-it"><input type="checkbox" data-occ="${id}"><i style="background:rgb(${c})"></i><span>${n}${s ? `<small>${s}</small>` : ''}</span></label>`).join('')}
-    <p class="occ-src">ESA WorldCover 2021 · satellites Sentinel · 10 m</p></div>`;
+    <p class="occ-src">ESA WorldCover 2021 · satellites Sentinel · 10 m</p></div>
+    ${SC ? `<button type="button" class="occ-tog ndvi-tog" role="switch" aria-checked="false"><i class="sw sw-ndvi"></i><span><b>Indice de végétation</b><small>NDVI : quantité de verdure</small></span></button>
+    <div class="ndvi-leg"><i class="ndvi-bar"></i><div class="ndvi-lab"><span>Sol nu, bâti</span><span>Herbes, jardins</span><span>Forêt dense</span></div>
+    <p class="occ-src">Image Sentinel-2 du ${SC[0]} (saison sèche, sans nuages) · 10 m · eau masquée</p></div>` : ''}`;
   $('baseMenu').appendChild(box);
-  const tog = box.querySelector('.occ-tog'), list = box.querySelector('.occ-list');
+  const tog = box.querySelector('.occ-tog'), list = box.querySelector('.occ-list'), ntog = box.querySelector('.ndvi-tog'), nleg = box.querySelector('.ndvi-leg');
   function paint() {
     tog.setAttribute('aria-checked', on); list.hidden = !on;
+    if (ntog) { ntog.setAttribute('aria-checked', ndvi); nleg.hidden = !ndvi; }
     box.querySelectorAll('[data-occ]').forEach(i => { i.checked = !off.has(i.dataset.occ); });
   }
+  const click = () => { if (typeof SFX !== 'undefined' && SFX.click) SFX.click(); };
   tog.onclick = e => {
-    e.stopPropagation(); on = !on; save('aq-occsol', on); apply();
-    if (typeof SFX !== 'undefined' && SFX.click) SFX.click();
+    e.stopPropagation(); on = !on; if (on) ndvi = false; save('aq-occsol', on); save('aq-ndvi', ndvi); apply(); click();
     if (typeof toast === 'function') toast(on ? 'Occupation du sol affichée' : 'Occupation du sol masquée', '', 900);
+  };
+  if (ntog) ntog.onclick = e => {
+    e.stopPropagation(); ndvi = !ndvi; if (ndvi) on = false; save('aq-occsol', on); save('aq-ndvi', ndvi); apply(); click();
+    if (typeof toast === 'function') toast(ndvi ? 'Indice de végétation affiché' : 'Indice de végétation masqué', '', 900);
   };
   list.onchange = e => {
     const i = e.target.closest('[data-occ]'); if (!i) return;
     if (i.checked) off.delete(i.dataset.occ); else off.add(i.dataset.occ);
     save('aq-occsol-off', [...off]); refresh();
   };
-  list.onclick = e => e.stopPropagation();
+  box.onclick = e => e.stopPropagation();
   paint();
   if (map.loaded() || map.isStyleLoaded()) apply(); else map.once('load', apply);
-  window.AQ_OCCSOL = { set: v => { on = !!v; save('aq-occsol', on); apply(); }, item: ITEM, bbox: [W, S, E, N], classes: CL.map(c => c[1]) };
+  window.AQ_OCCSOL = { set: v => { on = !!v; if (on) ndvi = false; save('aq-occsol', on); apply(); }, ndvi: v => { ndvi = !!v && !!SC; if (ndvi) on = false; save('aq-ndvi', ndvi); apply(); },
+    item: ITEM, bbox: [W, S, E, N], classes: CL.map(c => c[1]), scene: SC && SC[0] };
 })();
