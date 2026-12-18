@@ -19,6 +19,8 @@
   const BY = new Map(CL.map((c, i) => [c[0], i]));
   const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* stockage plein */ } };
+  // pas de mémoire d'une visite à l'autre : la carte s'ouvre sur le fond simple, l'utilisateur active lui-même une couche satellite
+  try { ['aq-occsol', 'aq-ndvi', 'aq-evol', 'aq-inond', 'aq-pop', 'aq-heat', 'aq-acc'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* rien */ }
   let on = !!read('aq-occsol', false), off = new Set(read('aq-occsol-off', [])), ver = 0;
 
   /* ---------- limites de la ville : contour de découpe et emprise ---------- */
